@@ -562,15 +562,98 @@ test('generateWave introduces eels, splitters and aegis units at their unlock wa
   assert.equal(groupAt(8, 'aegis').shield, 124);
 });
 
+test('stage enemies define their exact stats and mechanical traits', () => {
+  assert.deepEqual(Engine.ENEMIES.frostbite, {
+    name: '冰霜潜伏者', baseHp: 64, speed: 26, damage: 15, scrap: 34, trait: 'immune_freeze', immuneFreeze: true,
+  });
+  assert.deepEqual(Engine.ENEMIES.jammer, {
+    name: '脉冲干扰鳐', baseHp: 78, speed: 22, damage: 14, scrap: 42, trait: 'jammer',
+    jamTargets: 1, jamDurationMs: 2600, jamIntervalMs: 5500,
+  });
+  assert.deepEqual(Engine.ENEMIES.bulwark, {
+    name: '重甲深渊壳', baseHp: 135, speed: 14, damage: 24, scrap: 54, trait: 'armor_resist',
+    armorResist: 0.45, immuneFreeze: true,
+  });
+});
+
+test('generateWave unlocks stage enemies with mechanical traits and capped counts', () => {
+  const groupAt = (wave, kind) => Engine.generateWave(wave).spawn.find((group) => group.kind === kind);
+  for (const [kind, firstWave, firstCount, step, maxCount] of [
+    ['frostbite', 11, 2, 3, 6],
+    ['jammer', 12, 1, 4, 4],
+    ['bulwark', 21, 1, 3, 5],
+  ]) {
+    assert.equal(groupAt(firstWave - 1, kind), undefined);
+    assert.equal(groupAt(firstWave, kind).count, firstCount);
+    assert.equal(groupAt(firstWave + step - 1, kind).count, firstCount);
+    assert.equal(groupAt(firstWave + step, kind).count, firstCount + 1);
+    assert.equal(groupAt(50, kind).count, maxCount);
+  }
+  assert.equal(groupAt(11, 'frostbite').immuneFreeze, true);
+  const jammer = groupAt(12, 'jammer');
+  assert.equal(jammer.jamTargets, 1);
+  assert.equal(jammer.jamDurationMs, 2600);
+  assert.equal(jammer.jamIntervalMs, 5500);
+  const bulwark = groupAt(21, 'bulwark');
+  assert.equal(bulwark.armorResist, 0.45);
+  assert.equal(bulwark.immuneFreeze, true);
+});
+
+test('getBossProfileForWave returns the four frozen stage boss profiles', () => {
+  assert.equal(Object.isFrozen(Engine.BOSS_PROFILES), true);
+  assert.deepEqual(Engine.BOSS_PROFILES, {
+    leviathan: {
+      id: 'leviathan', stage: 1, title: '深渊利维坦', sprite: 'boss-leviathan.svg',
+      shieldRatio: 0.35, immuneFreeze: false, armorResist: 0,
+      abilities: ['summon', 'shield_enrage'], jamCount: 0, jamDurationMs: 0,
+    },
+    siren: {
+      id: 'siren', stage: 2, title: '电弧海妖', sprite: 'boss-siren.svg',
+      shieldRatio: 0.45, immuneFreeze: false, armorResist: 0.15,
+      abilities: ['jam_towers', 'summon_eels'], jamCount: 3, jamDurationMs: 3200,
+    },
+    colossus: {
+      id: 'colossus', stage: 3, title: '高压巨像', sprite: 'boss-colossus.svg',
+      shieldRatio: 0.40, immuneFreeze: true, armorResist: 0.40,
+      abilities: ['armor_shell', 'shield_enrage'], jamCount: 0, jamDurationMs: 0,
+    },
+    overlord: {
+      id: 'overlord', stage: 4, title: '深渊主宰', sprite: 'boss-overlord.svg',
+      shieldRatio: 0.55, immuneFreeze: true, armorResist: 0.30,
+      abilities: ['jam_towers', 'summon', 'shield_enrage'], jamCount: 3, jamDurationMs: 3500,
+    },
+  });
+
+  for (const [id, waves] of [
+    ['leviathan', [-5, 1, 10, 10.9]],
+    ['siren', [11, 20]],
+    ['colossus', [21, 30]],
+    ['overlord', [31, 40, 41, 50]],
+  ]) {
+    for (const wave of waves) {
+      assert.equal(Engine.getBossProfileForWave(wave), Engine.BOSS_PROFILES[id], `wave ${wave}`);
+    }
+  }
+});
+
 test('generateWave gives bosses titles, scaled shields and abilities', () => {
   const giantAt = (wave) => Engine.generateWave(wave).spawn.find((group) => group.kind === 'giant');
   assert.equal(giantAt(5).isBossUnit, undefined);
-  for (const [wave, title] of [[10, '深渊利维坦'], [20, '午夜巨兽'], [30, '深渊主宰'], [40, '深渊主宰']]) {
+  for (const [wave, id] of [[10, 'leviathan'], [20, 'siren'], [30, 'colossus'], [40, 'overlord'], [50, 'overlord']]) {
+    const profile = Engine.BOSS_PROFILES[id];
     const boss = giantAt(wave);
     assert.equal(boss.isBossUnit, true);
-    assert.equal(boss.bossTitle, title);
-    assert.equal(boss.shield, Math.round(boss.hp * 0.35));
-    assert.deepEqual(boss.bossAbilities, ['summon', 'shield_enrage']);
+    assert.equal(boss.count, 1);
+    assert.equal(boss.bossId, id);
+    assert.equal(boss.bossTitle, profile.title);
+    assert.equal(boss.bossSprite, profile.sprite);
+    assert.equal(boss.shield, Math.round(boss.hp * profile.shieldRatio));
+    assert.equal(boss.immuneFreeze, profile.immuneFreeze);
+    assert.equal(boss.armorResist, profile.armorResist);
+    assert.deepEqual(boss.bossAbilities, profile.abilities);
+    assert.notEqual(boss.bossAbilities, profile.abilities);
+    assert.equal(boss.jamCount, profile.jamCount);
+    assert.equal(boss.jamDurationMs, profile.jamDurationMs);
   }
   assert.equal(giantAt(10).shield, 305);
 });

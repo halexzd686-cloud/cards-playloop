@@ -488,7 +488,39 @@
     eel: { name: '电鳗潜行者', baseHp: 11, speed: 44, damage: 9, scrap: 12, trait: 'fast' },
     splitter: { name: '分裂母体', baseHp: 68, speed: 19, damage: 16, scrap: 30, trait: 'split', splitCount: 2 },
     aegis: { name: '深海盾卫', baseHp: 85, baseShield: 55, speed: 17, damage: 18, scrap: 38, trait: 'shield' },
+    frostbite: { name: '冰霜潜伏者', baseHp: 64, speed: 26, damage: 15, scrap: 34, trait: 'immune_freeze', immuneFreeze: true },
+    jammer: {
+      name: '脉冲干扰鳐', baseHp: 78, speed: 22, damage: 14, scrap: 42, trait: 'jammer',
+      jamTargets: 1, jamDurationMs: 2600, jamIntervalMs: 5500,
+    },
+    bulwark: {
+      name: '重甲深渊壳', baseHp: 135, speed: 14, damage: 24, scrap: 54, trait: 'armor_resist',
+      armorResist: 0.45, immuneFreeze: true,
+    },
   };
+
+  const BOSS_PROFILES = Object.freeze({
+    leviathan: Object.freeze({
+      id: 'leviathan', stage: 1, title: '深渊利维坦', sprite: 'boss-leviathan.svg',
+      shieldRatio: 0.35, immuneFreeze: false, armorResist: 0,
+      abilities: Object.freeze(['summon', 'shield_enrage']), jamCount: 0, jamDurationMs: 0,
+    }),
+    siren: Object.freeze({
+      id: 'siren', stage: 2, title: '电弧海妖', sprite: 'boss-siren.svg',
+      shieldRatio: 0.45, immuneFreeze: false, armorResist: 0.15,
+      abilities: Object.freeze(['jam_towers', 'summon_eels']), jamCount: 3, jamDurationMs: 3200,
+    }),
+    colossus: Object.freeze({
+      id: 'colossus', stage: 3, title: '高压巨像', sprite: 'boss-colossus.svg',
+      shieldRatio: 0.40, immuneFreeze: true, armorResist: 0.40,
+      abilities: Object.freeze(['armor_shell', 'shield_enrage']), jamCount: 0, jamDurationMs: 0,
+    }),
+    overlord: Object.freeze({
+      id: 'overlord', stage: 4, title: '深渊主宰', sprite: 'boss-overlord.svg',
+      shieldRatio: 0.55, immuneFreeze: true, armorResist: 0.30,
+      abilities: Object.freeze(['jam_towers', 'summon', 'shield_enrage']), jamCount: 3, jamDurationMs: 3500,
+    }),
+  });
 
   function isValidBranch(type, branch) {
     return typeof branch === 'string' && Object.hasOwn(MODULES, type) && Object.hasOwn(MODULES[type].branches, branch);
@@ -910,6 +942,14 @@
     return { ok: true };
   }
 
+  function getBossProfileForWave(waveNumber) {
+    const stage = Math.floor((Math.max(1, Math.floor(waveNumber)) - 1) / 10) + 1;
+    if (stage === 1) return BOSS_PROFILES.leviathan;
+    if (stage === 2) return BOSS_PROFILES.siren;
+    if (stage === 3) return BOSS_PROFILES.colossus;
+    return BOSS_PROFILES.overlord;
+  }
+
   function generateWave(waveNumber) {
     const wave = Math.max(1, Math.floor(waveNumber));
     const tier = Math.floor((wave - 1) / 10);
@@ -952,18 +992,39 @@
       const shield = Math.round(ENEMIES.aegis.baseShield * hpScale);
       spawn.push({ ...makeGroup('aegis', aegisCount), shield });
     }
+    if (wave >= 11) {
+      const frostbiteCount = Math.min(6, 2 + Math.floor((wave - 11) / 3));
+      const { immuneFreeze } = ENEMIES.frostbite;
+      spawn.push({ ...makeGroup('frostbite', frostbiteCount), immuneFreeze });
+    }
+    if (wave >= 12) {
+      const jammerCount = Math.min(4, 1 + Math.floor((wave - 12) / 4));
+      const { jamTargets, jamDurationMs, jamIntervalMs } = ENEMIES.jammer;
+      spawn.push({ ...makeGroup('jammer', jammerCount), jamTargets, jamDurationMs, jamIntervalMs });
+    }
+    if (wave >= 21) {
+      const bulwarkCount = Math.min(5, 1 + Math.floor((wave - 21) / 3));
+      const { armorResist, immuneFreeze } = ENEMIES.bulwark;
+      spawn.push({ ...makeGroup('bulwark', bulwarkCount), armorResist, immuneFreeze });
+    }
     if (isMiniBoss) {
       spawn.push(makeGroup('giant', 1, 1.0, 1.2));
     }
     if (isBoss) {
-      const boss = makeGroup('giant', 1, 1.85, 2.5);
-      const bossTitle = wave >= 30 ? '深渊主宰' : wave >= 20 ? '午夜巨兽' : '深渊利维坦';
+      const boss = getBossProfileForWave(wave);
+      const group = makeGroup('giant', 1, 1.85, 2.5);
       spawn.push({
-        ...boss,
+        ...group,
         isBossUnit: true,
-        bossTitle,
-        shield: Math.round(boss.hp * 0.35),
-        bossAbilities: ['summon', 'shield_enrage'],
+        bossId: boss.id,
+        bossTitle: boss.title,
+        bossSprite: boss.sprite,
+        shield: Math.round(group.hp * boss.shieldRatio),
+        immuneFreeze: boss.immuneFreeze,
+        armorResist: boss.armorResist,
+        bossAbilities: [...boss.abilities],
+        jamCount: boss.jamCount,
+        jamDurationMs: boss.jamDurationMs,
       });
     }
 
@@ -996,6 +1057,7 @@
     OUTPOST_UPGRADES,
     MODULES,
     ENEMIES,
+    BOSS_PROFILES,
     isValidBranch,
     getModuleBranches,
     isBranchTaken,
@@ -1015,6 +1077,7 @@
     applyOutpostUpgrade,
     computeLoadoutStats,
     canPlaceModule,
+    getBossProfileForWave,
     generateWave,
   };
 
