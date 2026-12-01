@@ -3,3 +3,4 @@ data/review-cache/
 .env
 *.log
 .worktrees/
+docs/visual/*.png

@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ABYSS-07 · 视觉靶子（战斗状态）</title>
+<style>
+  :root{
+    --bg0:#04101a; --bg1:#07202b; --bg2:#0b3140;
+    --cy:#2ee6c9; --cy-dim:#127f6f; --cy-ghost:rgba(46,230,201,.14);
+    --alert:#ff7a3d; --danger:#ff5a3c;
+    --text:#dff3f7; --muted:#7fa3b3; --line:rgba(46,230,201,.16);
+    --mono:ui-monospace,"SFMono-Regular",Consolas,"Cascadia Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#03080d;color:var(--text);
+    font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .app{position:relative;width:100%;max-width:430px;height:100%;margin:0 auto;display:flex;flex-direction:column;
+    background:
+      radial-gradient(120% 60% at 50% -10%, rgba(46,230,201,.10), transparent 60%),
+      linear-gradient(180deg,var(--bg1),var(--bg0) 55%,#020a10);
+    overflow:hidden}
+
+  /* ---------- HUD ---------- */
+  .hud{display:flex;align-items:center;gap:10px;padding:12px 14px 8px;position:relative;z-index:3}
+  .emblem{width:30px;height:30px;flex:0 0 auto;color:var(--cy)}
+  .emblem svg{width:100%;height:100%;display:block}
+  .ident strong{display:block;font:600 13px/1.1 var(--mono);letter-spacing:.16em}
+  .ident span{display:block;font-size:10px;letter-spacing:.28em;color:var(--muted);margin-top:3px}
+  .spacer{flex:1}
+  .readouts{display:flex;align-items:stretch;gap:0}
+  .readout{padding:5px 10px;border:1px solid var(--line);background:rgba(8,32,42,.55);
+    border-radius:3px;min-width:64px}
+  .readout + .readout{margin-left:6px}
+  .readout b{display:block;font:600 15px/1.05 var(--mono);letter-spacing:.04em}
+  .readout i{display:block;font-style:normal;font-size:9px;letter-spacing:.18em;color:var(--muted);margin-bottom:3px}
+  .readout.low b{color:var(--danger)}
+  .readout.power b{color:var(--cy)}
+
+  /* ---------- phase rail ---------- */
+  .rail{display:flex;align-items:center;gap:14px;padding:0 14px 10px;position:relative;z-index:3;
+    border-bottom:1px solid rgba(46,230,201,.10)}
+  .phase{font-size:10.5px;letter-spacing:.22em;color:#4c6f7d;position:relative;padding-left:12px}
+  .phase::before{content:"";position:absolute;left:0;top:50%;width:5px;height:5px;margin-top:-2.5px;
+    border:1px solid currentColor;transform:rotate(45deg)}
+  .phase.on{color:var(--cy)}
+  .phase.on::before{background:var(--cy);border-color:var(--cy);box-shadow:0 0 8px var(--cy)}
+  .phase.done{color:#5b8b7f}
+  .rail .spacer{flex:1}
+  .timer{font:600 12px var(--mono);color:var(--cy);letter-spacing:.1em}
+  .timer em{font-style:normal;color:var(--muted);font-size:9px;letter-spacing:.18em;margin-right:6px}
+
+  /* ---------- arena ---------- */
+  .arena{position:relative;flex:1;overflow:hidden;isolation:isolate}
+  /* 体积光 */
+  .beam{position:absolute;inset:-10% -30% auto -10%;height:120%;z-index:0;pointer-events:none;
+    background:conic-gradient(from 186deg at 42% -8%, transparent 0 8deg,
+      rgba(120,235,225,.10) 12deg, rgba(120,235,225,.03) 22deg, transparent 30deg);
+    filter:blur(6px)}
+  /* 水体颗粒：两层视差 */
+  .motes,.motes2{position:absolute;inset:0;z-index:0;pointer-events:none}
+  .motes{background-image:
+    radial-gradient(1.4px 1.4px at 22% 28%, rgba(180,255,245,.55), transparent),
+    radial-gradient(1.2px 1.2px at 71% 18%, rgba(180,255,245,.35), transparent),
+    radial-gradient(1.6px 1.6px at 58% 62%, rgba(180,255,245,.42), transparent),
+    radial-gradient(1px 1px at 34% 74%, rgba(180,255,245,.30), transparent),
+    radial-gradient(1.3px 1.3px at 84% 52%, rgba(180,255,245,.30), transparent),
+    radial-gradient(1px 1px at 12% 58%, rgba(180,255,245,.25), transparent);
+    background-size:100% 100%;opacity:.9}
+  .motes2{background-image:
+    radial-gradient(2.4px 2.4px at 46% 36%, rgba(90,230,210,.16), transparent),
+    radial-gradient(3px 3px at 78% 70%, rgba(90,230,210,.12), transparent),
+    radial-gradient(2px 2px at 18% 44%, rgba(90,230,210,.14), transparent));
+    filter:blur(.4px)}
+
+  .field{position:absolute;inset:0;z-index:1;width:100%;height:100%}
+  .seabed{position:absolute;left:0;right:0;bottom:0;height:88px;z-index:2;pointer-events:none}
+  .seabed svg{width:100%;height:100%;display:block}
+
+  /* ---------- controls ---------- */
+  .controls{position:relative;z-index:3;padding:10px 14px 16px;
+    background:linear-gradient(180deg,rgba(3,12,18,0),rgba(3,10,15,.86) 40%)}
+  .wavebar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .wavebar .label{font:600 11px var(--mono);letter-spacing:.14em;color:var(--muted)}
+  .pips{display:flex;gap:5px;flex:1}
+  .pips i{height:3px;flex:1;background:rgba(46,230,201,.14);border-radius:2px}
+  .pips i.on{background:var(--cy);box-shadow:0 0 8px rgba(46,230,201,.7)}
+  .pips i.now{background:var(--alert);box-shadow:0 0 8px rgba(255,122,61,.8)}
+  .sonar{display:flex;align-items:center;gap:10px;width:100%;border:1px solid rgba(46,230,201,.45);
+    background:linear-gradient(180deg,rgba(46,230,201,.14),rgba(46,230,201,.05));
+    color:var(--text);border-radius:4px;padding:9px 12px;font-size:12.5px;letter-spacing:.08em}
+  .sonar svg{width:26px;height:26px;flex:0 0 auto;color:var(--cy)}
+  .sonar small{margin-left:auto;font-size:10px;letter-spacing:.18em;color:var(--cy)}
+  .sonar .ring{stroke:rgba(46,230,201,.22)}
+  .sonar .charge{stroke:var(--cy);stroke-linecap:round;stroke-dasharray:69;stroke-dashoffset:0}
+
+  /* ---------- 桌面 ---------- */
+  @media (min-width:900px){
+    body{display:flex;align-items:center;justify-content:center;gap:28px;padding:24px;
+      background:radial-gradient(80% 60% at 50% 20%,#04141d,#02080c 70%)}
+    .app{margin:0;max-width:none;width:420px;height:min(86vh,760px);border:1px solid rgba(46,230,201,.14);
+      border-radius:6px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.4) inset}
+    .side{width:236px;display:flex;flex-direction:column;gap:14px;align-self:center}
+    .side h2{font:600 10px var(--mono);letter-spacing:.26em;color:var(--muted);margin:0 0 8px;
+      display:flex;justify-content:space-between}
+    .panel{border:1px solid rgba(46,230,201,.12);background:rgba(6,22,30,.5);padding:12px}
+    .log{font:11px/1.9 var(--mono);color:#8fb6c4;letter-spacing:.04em}
+    .log .t{color:#3f6270;margin-right:8px}
+    .log .hi{color:var(--alert)}
+  }
+  @media (max-width:899px){ .side{display:none} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hud">
+    <div class="emblem"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4">
+      <path d="M16 2 29 9v14l-13 7L3 23V9Z"/><path d="m9 20 7-10 7 10m-10-2h6"/></svg></div>
+    <div class="ident"><strong>ABYSS-07</strong><span>深海前哨</span></div>
+    <div class="spacer"></div>
+    <div class="readouts">
+      <div class="readout power"><i>电力</i><b>2/6</b></div>
+      <div class="readout low"><i>完整度</i><b>38%</b></div>
+    </div>
+  </header>
+
+  <div class="rail">
+    <span class="phase done">开场</span><span class="phase done">布防</span>
+    <span class="phase done">离线回放</span><span class="phase on">夜袭</span>
+    <div class="spacer"></div>
+    <span class="timer"><em>WAVE 2/3</em>12s</span>
+  </div>
+
+  <main class="arena">
+    <div class="beam"></div><div class="motes"></div><div class="motes2"></div>
+
+    <svg class="field" viewBox="0 0 390 560" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="#9dfff2" stop-opacity=".95"/>
+          <stop offset="30%" stop-color="#2ee6c9" stop-opacity=".5"/>
+          <stop offset="100%" stop-color="#2ee6c9" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="tracer" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#b9fff4" stop-opacity="0"/>
+          <stop offset="60%" stop-color="#8ffff0" stop-opacity=".9"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="1"/>
+        </linearGradient>
+        <radialGradient id="vig" cx="50%" cy="46%" r="58%">
+          <stop offset="55%" stop-color="#000" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#000" stop-opacity=".55"/>
+        </radialGradient>
+        <linearGradient id="seabedFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#0a2632"/><stop offset="1" stop-color="#01080d"/>
+        </linearGradient>
+      </defs>
+
+      <!-- 深度标尺：用掉顶部空白，强化"深" -->
+      <g stroke="#2ee6c9" stroke-opacity=".14" font-size="8" fill="#4d7383" font-family="ui-monospace,monospace">
+        <path d="M14 96h10M14 176h16M14 256h10M14 336h16M14 416h10M14 496h16"/>
+        <text x="28" y="99" fill="#4d7383" stroke="none">-800m</text>
+        <text x="34" y="179" fill="#4d7383" stroke="none">-1600m</text>
+        <text x="28" y="259" fill="#4d7383" stroke="none">-2400m</text>
+        <text x="34" y="339" fill="#4d7383" stroke="none">-3200m</text>
+        <text x="28" y="419" fill="#4d7383" stroke="none">-4000m</text>
+        <text x="34" y="499" fill="#4d7383" stroke="none">-4800m</text>
+      </g>
+
+      <!-- 声呐圈：只留三层，越远越淡 -->
+      <g fill="none" stroke="#2ee6c9">
+        <circle cx="195" cy="300" r="196" stroke-opacity=".05"/>
+        <circle cx="195" cy="300" r="150" stroke-opacity=".09" stroke-dasharray="2 8"/>
+        <circle cx="195" cy="300" r="96" stroke-opacity=".18"/>
+        <path d="M195 300 m-96 0 a96 96 0 0 1 67 -91" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/>
+      </g>
+
+      <!-- 来袭方向弧（橙，压暗） -->
+      <path d="M78 268 A130 130 0 0 1 312 268" fill="none" stroke="#ff7a3d" stroke-opacity=".22"
+            stroke-width="7" stroke-linecap="round" stroke-dasharray="1 16"/>
+
+      <!-- 核心：亮、实、居中 -->
+      <circle cx="195" cy="300" r="74" fill="url(#coreGlow)" opacity=".5"/>
+      <circle cx="195" cy="300" r="34" fill="#02131a" stroke="#2ee6c9" stroke-opacity=".85" stroke-width="1.6"/>
+      <path d="M195 281 211 290v20l-16 9-16-9v-20Z" fill="none" stroke="#9dfff2" stroke-width="1.8"/>
+      <circle cx="195" cy="300" r="3.2" fill="#d7fff8"/>
+      <text x="195" y="348" text-anchor="middle" font-size="9" letter-spacing="4" fill="#8fb9c6">核心</text>
+
+      <!-- 三个舱位（r=96），空舱要看得见 -->
+      <g fill="none" stroke="#2ee6c9" stroke-opacity=".55" stroke-dasharray="5 5">
+        <path d="M195 187 213 198v22l-18 10-18-10v-22Z"/>
+        <path d="M104 353 122 364v22l-18 10-18-10v-22Z"/>
+        <path d="M286 353 304 364v22l-18 10-18-10v-22Z"/>
+      </g>
+      <g fill="#2ee6c9" fill-opacity=".55" font-size="11" text-anchor="middle">
+        <text x="195" y="210">+</text><text x="104" y="376">+</text><text x="286" y="376">+</text>
+      </g>
+
+      <!-- 已布防：炮塔（左下） -->
+      <g>
+        <path d="M104 353 122 364v22l-18 10-18-10v-22Z" fill="#0b303c" stroke="#2ee6c9" stroke-opacity=".9"/>
+        <circle cx="104" cy="372" r="8" fill="none" stroke="#9dfff2" stroke-width="1.5"/>
+        <circle cx="104" cy="372" r="3" fill="#d7fff8"/>
+        <path d="M104 364v-9" stroke="#9dfff2" stroke-width="1.8" stroke-linecap="round"/>
+      </g>
+
+      <!-- 弹道 + 命中 -->
+      <line x1="104" y1="358" x2="243" y2="236" stroke="url(#tracer)" stroke-width="1.7"/>
+      <circle cx="243" cy="236" r="3.6" fill="#ffffff"/>
+      <circle cx="243" cy="236" r="12" fill="none" stroke="#b9fff4" stroke-opacity=".8"/>
+      <circle cx="243" cy="236" r="20" fill="none" stroke="#2ee6c9" stroke-opacity=".3"/>
+
+      <!-- 小型水母：尺寸提到 22px 宽，沿来袭弧分布 -->
+      <g stroke="#2ee6c9" fill="none" stroke-width="1.5">
+        <g transform="translate(232 196) scale(1.15)">
+          <path d="M0-9c6.5 0 9 4.4 9 9 0 3.9-18 3.9-18 0 0-4.6 2.5-9 9-9Z" fill="#0e4451" fill-opacity=".9"/>
+          <path d="M-5.5 0v9M0 .8v10M5.5 0v9" stroke-opacity=".8"/>
+        </g>
+        <g transform="translate(171 172) scale(.95)">
+          <path d="M0-9c6.5 0 9 4.4 9 9 0 3.9-18 3.9-18 0 0-4.6 2.5-9 9-9Z" fill="#0e4451" fill-opacity=".9"/>
+          <path d="M-5.5 0v9M0 .8v10M5.5 0v9" stroke-opacity=".8"/>
+        </g>
+        <g transform="translate(296 244) scale(.9)">
+          <path d="M0-9c6.5 0 9 4.4 9 9 0 3.9-18 3.9-18 0 0-4.6 2.5-9 9-9Z" fill="#0e4451" fill-opacity=".9"/>
+          <path d="M-5.5 0v9M0 .8v10M5.5 0v9" stroke-opacity=".8"/>
+        </g>
+        <g transform="translate(266 214) scale(.8)" opacity=".75">
+          <path d="M0-9c6.5 0 9 4.4 9 9 0 3.9-18 3.9-18 0 0-4.6 2.5-9 9-9Z" fill="#0e4451"/>
+          <path d="M-5.5 0v9M0 .8v10M5.5 0v9" stroke-opacity=".7"/>
+        </g>
+      </g>
+
+      <!-- 中型蟹：橙色，唯一的高饱和 */
+      <g transform="translate(258 286) scale(1.15)" stroke="#ff8a4d" fill="none" stroke-width="1.6">
+        <path d="M-11 3c0-7.4 5-11 11-11s11 3.6 11 11c0 5-22 5-22 0Z" fill="#3d1a11" fill-opacity=".9"/>
+        <path d="M-11 2-16-4M-16-4l-4 2M11 2 16-4M16-4l4 2" stroke-linecap="round"/>
+        <path d="M-7 7v5M0 7.6v6M7 7v5" stroke-opacity=".85"/>
+        <circle cx="-4" cy="-1" r="1.4" fill="#ff8a4d"/><circle cx="4" cy="-1" r="1.4" fill="#ff8a4d"/>
+      </g>
+
+      <!-- 巨型：从左侧边缘探入，只画轮廓 + 三条触手 -->
+      <g transform="translate(28 292)">
+        <path d="M-40-34c26-10 52 2 58 26 7 27-14 52-42 54-30 2-52-18-54-40-2-20 12-34 38-40Z"
+              fill="#160810" stroke="#ff5a3c" stroke-opacity=".5" stroke-width="1.3"/>
+        <g stroke="#ff5a3c" stroke-opacity=".5" stroke-width="2.4" fill="none" stroke-linecap="round">
+          <path d="M10 30c14 16 10 34-4 44"/><path d="M22 18c20 10 30 30 26 46"/><path d="M-4 34c-10 18-30 22-44 16"/>
+        </g>
+        <circle cx="14" cy="-6" r="3" fill="#ff5a3c" fill-opacity=".85"/>
+        <circle cx="30" cy="4" r="2" fill="#ff5a3c" fill-opacity=".6"/>
+      </g>
+
+      <!-- 暗角：把注意力收回中心 -->
+      <rect x="0" y="0" width="390" height="560" fill="url(#vig)"/>
+    </svg>
+
+    <div class="seabed"><svg viewBox="0 0 390 88" preserveAspectRatio="none">
+      <path d="M0 42c40 6 62-10 101-2s56 22 92 14 52-20 94-10 60 16 103 6v38H0Z" fill="url(#seabedFill)"/>
+      <path d="M0 42c40 6 62-10 101-2s56 22 92 14 52-20 94-10 60 16 103 6"
+            fill="none" stroke="#2ee6c9" stroke-opacity=".18" stroke-width="1"/>
+    </svg></div>
+  </main>
+
+  <footer class="controls">
+    <div class="wavebar">
+      <span class="label">WAVE</span>
+      <span class="pips"><i class="on"></i><i class="now"></i><i></i></span>
+      <span class="label" style="color:#7fa3b3">剩 9 目标</span>
+    </div>
+    <button class="sonar">
+      <svg viewBox="0 0 28 28" fill="none" stroke-width="1.6">
+        <circle class="ring" cx="14" cy="14" r="11"/>
+        <circle class="charge" cx="14" cy="14" r="11" stroke-dashoffset="0" transform="rotate(-90 14 14)"/>
+        <path d="M8 15h3l2-5 2 8 2-4h3" stroke="currentColor" stroke-linecap="round"/>
+      </svg>
+      <span>声呐脉冲</span><small>已充能</small>
+    </button>
+  </footer>
+</div>
+
+<aside class="side">
+  <section class="panel">
+    <h2><span>THREAT LOG</span><span style="color:#ff7a3d">▲ 2</span></h2>
+    <div class="log">
+      <div><span class="t">00:31</span>小型群 ×8 进入 150m</div>
+      <div><span class="t">00:38</span>炮塔开火，命中 3</div>
+      <div><span class="t">00:41</span><span class="hi">核心受击 −8</span></div>
+      <div><span class="t">00:44</span>中型个体出现</div>
+      <div><span class="t">00:47</span>完整度 38%</div>
+    </div>
+  </section>
+  <section class="panel">
+    <h2><span>SONAR</span><span style="color:#2ee6c9">SWEEP 1</span></h2>
+    <svg viewBox="0 0 200 64" style="width:100%;height:64px" fill="none">
+      <path d="M0 32h18l6-14 7 28 8-20 6 6h14l7-10 5 20 6-10h12l6-6 6 12h10l5-8 7 16h12" stroke="#2ee6c9" stroke-opacity=".6"/>
+      <path d="M0 32h200" stroke="#2ee6c9" stroke-opacity=".12"/>
+    </svg>
+  </section>
+</aside>
+</body>
+</html>
