@@ -4,4 +4,3 @@ data/review-cache/
 *.log
 .worktrees/
 docs/visual/*.png
-public/vendor/
