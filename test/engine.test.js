@@ -122,6 +122,34 @@ test('level 6 exposes the stats and labels for all six branches', () => {
   assert.equal(Engine.isValidBranch('turret', ['plasma']), false);
 });
 
+test('branch availability counts only matching level 6 towers and can exclude a slot', () => {
+  const cryo = { type: 'sonar', slot: 4, level: 6, branch: 'cryo' };
+  const beacon = { type: 'sonar', level: 5, branch: 'beacon' };
+  const loadout = [null, cryo, beacon, { ...beacon, type: 'turret', level: 6 }];
+
+  assert.equal(Engine.isBranchTaken(null, 'sonar', 'cryo'), false);
+  assert.equal(Engine.isBranchTaken(loadout, 'turret', 'beacon'), false);
+  assert.equal(Engine.isBranchTaken(loadout, 'sonar', 'cryo'), true);
+  assert.equal(Engine.isBranchTaken(loadout, 'sonar', 'cryo', 1), false);
+  assert.equal(Engine.isBranchTaken(loadout, 'sonar', 'cryo', 4), false);
+  assert.equal(Engine.isBranchTaken(loadout, 'sonar', 'beacon'), false);
+
+  const [cryoDef, beaconDef] = Engine.getModuleBranches('sonar');
+  assert.deepEqual(Engine.getBranchAvailability('sonar', loadout), [
+    { ...cryoDef, taken: true },
+    { ...beaconDef, taken: false },
+  ]);
+  assert.deepEqual(Engine.getBranchAvailability('sonar', loadout, 4), Engine.getBranchAvailability('sonar'));
+  assert.deepEqual(Engine.getBranchAvailability('unknown', loadout), []);
+  assert.equal(Engine.hasAllBranchesTaken('unknown', loadout), false);
+  assert.equal(Engine.hasAllBranchesTaken('sonar'), false);
+  assert.equal(Engine.hasAllBranchesTaken('sonar', loadout), false);
+
+  loadout[2] = { ...beacon, level: 6 };
+  assert.equal(Engine.hasAllBranchesTaken('sonar', loadout), true);
+  assert.equal(Engine.hasAllBranchesTaken('sonar', loadout, 2), false);
+});
+
 test('moduleStats falls back to level 5 for missing or invalid level 6 branches', () => {
   for (const type of Object.keys(Engine.MODULES)) {
     const level5 = Engine.moduleStats(type, 5);
@@ -164,6 +192,43 @@ test('applyUpgrade returns a new module and deducts the cost only on success', (
   assert.deepEqual(Engine.canUpgradeModule(level5, 620, 'heavy'), { ok: true, cost: 620, nextLevel: 6, branch: 'heavy' });
   assert.deepEqual(Engine.applyUpgrade(Object.freeze(level5), 700, 'heavy'), { ok: true, module: level6, scrap: 80, cost: 620 });
   assert.deepEqual(Engine.applyUpgrade(level5, 700), { ok: false, reason: 'branch_required', requiresBranch: true });
+});
+
+test('a level 5 sonar can evolve into the free branch when cryo is taken', () => {
+  const level5 = Object.freeze({ type: 'sonar', slot: 1, level: 5, branch: null });
+  const cryo = Object.freeze({ ...level5, slot: 0, level: 6, branch: 'cryo' });
+  const loadout = Object.freeze([cryo, level5]);
+  const cost = Engine.moduleUpgradeCost('sonar', 5);
+
+  assert.deepEqual(Engine.canUpgradeModule(level5, cost, null, loadout), { ok: false, reason: 'branch_required', requiresBranch: true });
+  assert.deepEqual(Engine.canUpgradeModule(level5, cost, 'heavy', loadout), { ok: false, reason: 'invalid_branch' });
+  assert.deepEqual(Engine.canUpgradeModule(level5, 0, 'cryo', loadout), { ok: false, reason: 'branch_taken', branch: 'cryo' });
+  assert.deepEqual(Engine.applyUpgrade(level5, cost, 'cryo', loadout), { ok: false, reason: 'branch_taken', branch: 'cryo' });
+  assert.deepEqual(Engine.canUpgradeModule(level5, 0, 'beacon', loadout), { ok: false, reason: 'no_scrap', cost });
+  assert.deepEqual(Engine.applyUpgrade(level5, cost, 'beacon', loadout), {
+    ok: true, module: { ...level5, level: 6, branch: 'beacon' }, scrap: 0, cost,
+  });
+  assert.deepEqual(Engine.canUpgradeModule({ ...level5, slot: 0 }, cost, 'cryo', loadout), {
+    ok: true, cost, nextLevel: 6, branch: 'cryo',
+  });
+});
+
+test('a level 5 sonar stays capped until one of its occupied branches is freed', () => {
+  const level5 = { type: 'sonar', slot: 2, level: 5, branch: null };
+  const cryo = { ...level5, slot: 0, level: 6, branch: 'cryo' };
+  const beacon = { ...cryo, slot: 1, branch: 'beacon' };
+  const loadout = [cryo, beacon, level5];
+  const cost = Engine.moduleUpgradeCost('sonar', 5);
+  const blocked = { ok: false, reason: 'all_branches_taken' };
+
+  assert.deepEqual(Engine.canUpgradeModule(level5, 0, null, loadout), blocked);
+  assert.deepEqual(Engine.canUpgradeModule(level5, cost, 'heavy', loadout), blocked);
+  assert.deepEqual(Engine.applyUpgrade(level5, cost, 'cryo', loadout), blocked);
+
+  loadout[0] = null;
+  assert.deepEqual(Engine.applyUpgrade(level5, cost, 'cryo', loadout), {
+    ok: true, module: { ...level5, level: 6, branch: 'cryo' }, scrap: 0, cost,
+  });
 });
 
 test('base tier determines ring capacity and unlocked slots determine the minimum tier', () => {

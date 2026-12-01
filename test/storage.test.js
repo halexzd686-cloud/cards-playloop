@@ -73,11 +73,12 @@ test('loadState migrates legacy level 6 and level 8 modules from the V1 key', ()
 test('loadState migrates V2 outpost limits and preserves branch choices', () => {
   const mem = memoryStorage();
   const turret = { type: 'turret', slot: 5, level: 6, branch: 'plasma' };
+  const heavyTurret = { ...turret, slot: 6, branch: 'heavy' };
   mem.setItem(Storage.SAVE_KEY, JSON.stringify({
     version: 2,
     maxSlots: 8,
     maxPower: 14,
-    loadout: [null, null, null, null, null, turret, { ...turret, slot: 6 }],
+    loadout: [null, null, null, null, null, turret, heavyTurret],
   }));
 
   const { found, state } = Storage.loadState(mem, 9000);
@@ -87,7 +88,7 @@ test('loadState migrates V2 outpost limits and preserves branch choices', () => 
   assert.equal(state.maxSlots, 8);
   assert.equal(state.maxPower, 14);
   assert.deepEqual(state.tech, { firepower: 0, salvage: 0, hull: 0 });
-  assert.deepEqual(state.loadout, [null, null, null, null, null, turret, { ...turret, slot: 6 }, null]);
+  assert.deepEqual(state.loadout, [null, null, null, null, null, turret, heavyTurret, null]);
 });
 
 test('loadState infers tier 2 for a V3 save with five unlocked slots', () => {
@@ -167,6 +168,15 @@ test('sanitizeState clears invalid branches and branches assigned before level 6
     { type: 'armor', slot: 2, level: 4, branch: null },
     { type: 'turret', slot: 3, level: 5, branch: null },
   ]);
+});
+
+test('sanitizeState downgrades repeated level 6 branches and preserves distinct branches', () => {
+  const cryo = { type: 'sonar', slot: 0, level: 6, branch: 'cryo' };
+  const duplicate = { ...cryo, slot: 1 };
+  const beacon = { ...cryo, slot: 2, branch: 'beacon' };
+  const cleaned = Storage.sanitizeState({ version: 3, loadout: [cryo, duplicate, beacon] }, 2000);
+
+  assert.deepEqual(cleaned.loadout, [cryo, { ...duplicate, level: 5, branch: null }, beacon]);
 });
 
 test('sanitizeState recovers from corrupted or out-of-range fields', () => {

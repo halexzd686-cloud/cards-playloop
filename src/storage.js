@@ -49,6 +49,7 @@
 
     const loadout = Array(maxSlots).fill(null);
     if (Array.isArray(raw.loadout)) {
+      const seenBranches = new Set();
       for (let i = 0; i < Math.min(maxSlots, raw.loadout.length); i++) {
         const entry = raw.loadout[i];
         if (!entry || typeof entry !== 'object') continue;
@@ -56,7 +57,13 @@
         let level = Number.isInteger(entry.level) ? Math.max(1, entry.level) : 1;
         let branch = null;
         if (level === engine.MAX_LEVEL && engine.isValidBranch(entry.type, entry.branch)) {
-          branch = entry.branch;
+          const key = `${entry.type}:${entry.branch}`;
+          if (seenBranches.has(key)) {
+            level = engine.BRANCH_LEVEL - 1;
+          } else {
+            seenBranches.add(key);
+            branch = entry.branch;
+          }
         } else if (level >= engine.MAX_LEVEL) {
           level = engine.BRANCH_LEVEL - 1;
         }

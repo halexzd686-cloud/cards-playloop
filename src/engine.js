@@ -184,6 +184,26 @@
     return Object.hasOwn(MODULES, type) ? Object.values(MODULES[type].branches) : [];
   }
 
+  function isBranchTaken(loadout, type, branch, excludeSlot = null) {
+    if (!Array.isArray(loadout) || !isValidBranch(type, branch)) return false;
+    return loadout.some((item, index) => {
+      if (!item || (excludeSlot !== null && (index === excludeSlot || item.slot === excludeSlot))) return false;
+      return item.type === type && item.level === MAX_LEVEL && item.branch === branch;
+    });
+  }
+
+  function getBranchAvailability(type, loadout = null, excludeSlot = null) {
+    return getModuleBranches(type).map((branchDef) => ({
+      ...branchDef,
+      taken: isBranchTaken(loadout, type, branchDef.id, excludeSlot),
+    }));
+  }
+
+  function hasAllBranchesTaken(type, loadout = null, excludeSlot = null) {
+    const branches = getBranchAvailability(type, loadout, excludeSlot);
+    return branches.length > 0 && branches.every(({ taken }) => taken);
+  }
+
   function needsBranchChoice(moduleEntry) {
     return Boolean(moduleEntry && Object.hasOwn(MODULES, moduleEntry.type) &&
       moduleEntry.level === BRANCH_LEVEL - 1 && !moduleEntry.branch);
@@ -267,7 +287,7 @@
     };
   }
 
-  function canUpgradeModule(moduleEntry, scrap, branch = null) {
+  function canUpgradeModule(moduleEntry, scrap, branch = null, loadout = null) {
     if (!moduleEntry || !Object.hasOwn(MODULES, moduleEntry.type) ||
         !Number.isInteger(moduleEntry.level) || moduleEntry.level < 1) {
       return { ok: false, reason: 'invalid_module' };
@@ -276,8 +296,16 @@
     if (level >= MAX_LEVEL) return { ok: false, reason: 'max_level' };
     if (moduleEntry.branch) return { ok: false, reason: 'branch_locked' };
     if (level === BRANCH_LEVEL - 1) {
+      const hasLoadout = Array.isArray(loadout);
+      const excludeSlot = hasLoadout && Number.isInteger(moduleEntry.slot) ? moduleEntry.slot : null;
+      if (hasLoadout && hasAllBranchesTaken(type, loadout, excludeSlot)) {
+        return { ok: false, reason: 'all_branches_taken' };
+      }
       if (branch === null) return { ok: false, reason: 'branch_required', requiresBranch: true };
       if (!isValidBranch(type, branch)) return { ok: false, reason: 'invalid_branch' };
+      if (hasLoadout && isBranchTaken(loadout, type, branch, excludeSlot)) {
+        return { ok: false, reason: 'branch_taken', branch };
+      }
     } else if (branch !== null) {
       return { ok: false, reason: 'branch_too_early' };
     }
@@ -287,8 +315,8 @@
     return { ok: true, cost, nextLevel: level + 1, branch };
   }
 
-  function applyUpgrade(moduleEntry, scrap, branch = null) {
-    const result = canUpgradeModule(moduleEntry, scrap, branch);
+  function applyUpgrade(moduleEntry, scrap, branch = null, loadout = null) {
+    const result = canUpgradeModule(moduleEntry, scrap, branch, loadout);
     if (!result.ok) return result;
 
     const { cost, nextLevel, branch: chosenBranch } = result;
@@ -546,6 +574,9 @@
     ENEMIES,
     isValidBranch,
     getModuleBranches,
+    isBranchTaken,
+    getBranchAvailability,
+    hasAllBranchesTaken,
     needsBranchChoice,
     moduleUpgradeCost,
     moduleInvestedScrap,
