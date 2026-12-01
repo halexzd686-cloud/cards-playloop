@@ -6,19 +6,22 @@
   const Storage = globalThis.AbyssStorage;
   const Flow = globalThis.AbyssFlow;
   const Zones = globalThis.AbyssZones;
+  const Chest = globalThis.AbyssChest;
   const AudioMod = globalThis.AbyssAudio;
 
   const {
     CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, MAX_SLOTS, MAX_BASE_TIER,
-    SPEED_OPTIONS, SONAR_PULSE, MODULES, OUTPOST_UPGRADES, moduleUpgradeCost,
-    moduleRefundScrap, moduleStats, computeLoadoutStats, canPlaceModule, generateWave,
-    getModuleBranches, getBranchAvailability, hasAllBranchesTaken, needsBranchChoice,
-    applyUpgrade, getSlotCapacityForTier, getOutpostUpgradeCost,
-    canPurchaseOutpostUpgrade, applyOutpostUpgrade,
+    SPEED_OPTIONS, SONAR_PULSE, MODULES, OUTPOST_UPGRADES,
+    BASE_UNLOCKED_MODULES, CHEST_POOL_MODULES, ATTACKING_MODULE_TYPES,
+    moduleUpgradeCost, moduleRefundScrap, moduleStats, computeLoadoutStats,
+    canPlaceModule, generateWave, getModuleBranches, getBranchAvailability,
+    hasAllBranchesTaken, needsBranchChoice, applyUpgrade, getSlotCapacityForTier,
+    getOutpostUpgradeCost, canPurchaseOutpostUpgrade, applyOutpostUpgrade,
   } = Engine;
 
   const { PHASES } = Flow;
   const skills = Zones.createSkillManager();
+  const SPRITE_MODULE_TYPES = new Set(['turret', 'sonar', 'armor']);
 
   const percent = new Intl.NumberFormat('zh-CN', { style: 'percent' });
   const numFmt = new Intl.NumberFormat('zh-CN');
@@ -31,6 +34,14 @@
     armor: 'M12 3 20 6v6c0 4-4 7-8 9-4-2-8-5-8-9V6Z M8 12l3 3 5-6',
     turret: 'M6 19h12 M8 19v-5h8v5 M12 5v4 M5 8l3 3 M19 8l-3 3 M12 11v3',
     sonar: 'M12 19v-4 M9 12a4 4 0 0 1 6 0 M6 9a8 8 0 0 1 12 0 M3 6a12 12 0 0 1 18 0',
+    torpedo: 'M12 3l4 6v7l-4 5-4-5V9Z M9 13h6',
+    laser: 'M12 4v6 M12 14l-6 6 M12 14l6 6 M8 10h8',
+    emp: 'M13 3L6 13h5l-1 8 8-11h-5Z',
+    drone: 'M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M5 5l4 4 M19 5l-4 4 M5 19l4-4 M19 19l-4-4',
+    gravity: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M12 4a8 8 0 1 1 -6.9 4',
+    acid: 'M12 3c4 6 6 9 6 12a6 6 0 1 1 -12 0c0-3 2-6 6-12Z',
+    amplifier: 'M12 4l8 14H4Z M12 10v4',
+    harvester: 'M7 4h10v5l-5 11-5-11Z M9 9h6',
   };
 
   const $ = (id) => document.getElementById(id);
@@ -162,13 +173,49 @@
         <path class="pulse-core" d="M26 24 L35 31 L29 33 L38 41" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>`;
     }
-    // nano: Emerald hex-cell bio-nano repair dome
-    return `${svgStart}
-      <circle class="spin-slow" cx="32" cy="32" r="25" fill="none" stroke="#4ef29b88" stroke-width="1.8" stroke-dasharray="9 6"/>
-      <polygon points="32,9 51,20 51,44 32,55 13,44 13,20" fill="#0d2e22" stroke="#4ef29b" stroke-width="2"/>
-      <circle class="pulse-core" cx="32" cy="32" r="12" fill="#17543c" stroke="#9cffc9" stroke-width="1.6"/>
-      <path d="M32 24 V40 M24 32 H40" stroke="#d4ffea" stroke-width="3.6" stroke-linecap="round"/>
-    </svg>`;
+    if (branchId === 'nano') {
+      return `${svgStart}
+        <circle class="spin-slow" cx="32" cy="32" r="25" fill="none" stroke="#4ef29b88" stroke-width="1.8" stroke-dasharray="9 6"/>
+        <polygon points="32,9 51,20 51,44 32,55 13,44 13,20" fill="#0d2e22" stroke="#4ef29b" stroke-width="2"/>
+        <circle class="pulse-core" cx="32" cy="32" r="12" fill="#17543c" stroke="#9cffc9" stroke-width="1.6"/>
+        <path d="M32 24 V40 M24 32 H40" stroke="#d4ffea" stroke-width="3.6" stroke-linecap="round"/>
+      </svg>`;
+    }
+    // V4.1 16 new Lv.6 branch silhouettes (distinct per branch!)
+    const v41Art = {
+      cluster: `<rect x="16" y="7" width="8" height="24" rx="3" fill="#3a2010" stroke="#ffb84d" stroke-width="1.6"/><rect x="28" y="4" width="8" height="27" rx="3" fill="#4f2910" stroke="#ffe09e" stroke-width="1.8"/><rect x="40" y="7" width="8" height="24" rx="3" fill="#3a2010" stroke="#ffb84d" stroke-width="1.6"/><path d="M12 28h40l-4 24H16Z" fill="#241510" stroke="#ffb84d" stroke-width="1.8"/><circle class="pulse-core" cx="32" cy="40" r="7" fill="#ffb84d"/>`,
+      nuke: `<path d="M24 5h16l5 22H19Z" fill="#3d1410" stroke="#ff5238" stroke-width="2"/><path d="M14 27h36l6 24H8Z" fill="#241010" stroke="#ff8252" stroke-width="2"/><circle class="pulse-core" cx="32" cy="39" r="10" fill="#ff5238" stroke="#fff0b8" stroke-width="1.8"/><circle cx="32" cy="39" r="4" fill="#fff4cc"/>`,
+      meltdown: `<polygon points="32,4 40,26 24,26" fill="#ff3b7f" stroke="#ffd4e5" stroke-width="1.6"/><polygon points="16,26 48,26 52,52 12,52" fill="#2e1022" stroke="#ff3b7f" stroke-width="2"/><circle class="pulse-core" cx="32" cy="39" r="9" fill="#ff3b7f" stroke="#ffffff" stroke-width="1.5"/>`,
+      prism: `<g class="spin-slow"><polygon points="32,6 54,48 10,48" fill="none" stroke="#ff85d088" stroke-width="1.8"/></g><polygon points="32,12 50,46 14,46" fill="#2c1428" stroke="#ff85d0" stroke-width="2"/><circle class="pulse-core" cx="32" cy="34" r="7" fill="#ffd1ef"/>`,
+      breaker: `<circle class="spin-slow" cx="32" cy="32" r="24" fill="none" stroke="#52b8ff88" stroke-width="2" stroke-dasharray="10 5"/><polygon points="32,10 50,32 32,54 14,32" fill="#102742" stroke="#52b8ff" stroke-width="2"/><path class="pulse-core" d="M34 18 L24 33 H32 L30 46 L40 31 H32 Z" fill="#b8ecff"/>`,
+      storm: `<circle cx="32" cy="32" r="23" fill="#1b1438" stroke="#9c7bff" stroke-width="2"/><path class="pulse-core" d="M22 14 L34 26 L26 28 L42 46" fill="none" stroke="#e4d6ff" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="18" r="3" fill="#9c7bff"/><circle cx="50" cy="18" r="3" fill="#9c7bff"/><circle cx="50" cy="46" r="3" fill="#9c7bff"/><circle cx="14" cy="46" r="3" fill="#9c7bff"/>`,
+      swarm: `<circle cx="32" cy="32" r="22" fill="#0d2e29" stroke="#2ee6b8" stroke-width="1.8"/><g class="spin-slow"><polygon points="32,6 37,16 27,16" fill="#7effdc"/><polygon points="56,32 46,37 46,27" fill="#7effdc"/><polygon points="32,58 27,48 37,48" fill="#7effdc"/><polygon points="8,32 18,27 18,37" fill="#7effdc"/></g><circle class="pulse-core" cx="32" cy="32" r="7" fill="#2ee6b8"/>`,
+      support: `<polygon points="32,8 52,20 52,44 32,56 12,44 12,20" fill="#10362a" stroke="#7ef7b0" stroke-width="2"/><path d="M32 20V44 M20 32H44" stroke="#b8ffda" stroke-width="4" stroke-linecap="round"/><circle class="spin-slow" cx="32" cy="32" r="24" fill="none" stroke="#7ef7b0aa" stroke-width="1.5" stroke-dasharray="8 6"/>`,
+      blackhole: `<circle class="spin-slow" cx="32" cy="32" r="25" fill="none" stroke="#c47dff" stroke-width="2" stroke-dasharray="14 6"/><circle cx="32" cy="32" r="16" fill="#1b092b" stroke="#e3b8ff" stroke-width="2"/><circle class="pulse-core" cx="32" cy="32" r="8" fill="#06020d" stroke="#c47dff" stroke-width="2.5"/>`,
+      repulsor: `<circle class="pulse-core" cx="32" cy="32" r="24" fill="none" stroke="#6ec6ff88" stroke-width="2"/><circle cx="32" cy="32" r="16" fill="#0d2840" stroke="#6ec6ff" stroke-width="2"/><path d="M32 10 L38 18 H26 Z M54 32 L46 38 V26 Z M32 54 L26 46 H38 Z M10 32 L18 26 V38 Z" fill="#b8e6ff"/>`,
+      mist: `<circle class="pulse-core" cx="32" cy="32" r="23" fill="#183310" stroke="#7ef53b" stroke-width="2"/><circle cx="24" cy="26" r="6" fill="#7ef53b88"/><circle cx="40" cy="28" r="5" fill="#7ef53baa"/><circle cx="32" cy="40" r="6.5" fill="#b8ff6b"/>`,
+      corrosive: `<path d="M24 6h16v22H24Z" fill="#233b0c" stroke="#c9ff3b" stroke-width="1.8"/><path d="M14 28h36l-4 24H18Z" fill="#19290a" stroke="#c9ff3b" stroke-width="2"/><circle class="pulse-core" cx="32" cy="40" r="8" fill="#c9ff3b"/>`,
+      overclock: `<g class="spin-slow"><polygon points="32,4 56,32 32,60 8,32" fill="none" stroke="#ffea6b" stroke-width="1.8"/></g><polygon points="32,12 50,32 32,52 14,32" fill="#332c0d" stroke="#ffea6b" stroke-width="2"/><circle class="pulse-core" cx="32" cy="32" r="8" fill="#fff4a3"/>`,
+      focus: `<circle cx="32" cy="32" r="23" fill="#331f0a" stroke="#ffaa3b" stroke-width="2"/><polygon points="32,10 48,46 16,46" fill="#522f0c" stroke="#ffd280" stroke-width="2"/><circle class="pulse-core" cx="32" cy="35" r="7" fill="#ffe299"/>`,
+      miner: `<polygon points="16,10 48,10 52,32 32,56 12,32" fill="#0d3328" stroke="#3cf2b5" stroke-width="2"/><path d="M22 22h20 M24 30h16 M27 38h10" stroke="#9effdf" stroke-width="2.4" stroke-linecap="round"/>`,
+      smelter: `<rect x="12" y="14" width="40" height="38" rx="6" fill="#30230c" stroke="#ffd166" stroke-width="2"/><circle class="pulse-core" cx="32" cy="33" r="11" fill="#ff9e3b" stroke="#fff0b3" stroke-width="1.8"/>`,
+    };
+    return `${svgStart}${v41Art[branchId] || `<circle cx="32" cy="32" r="18" fill="#123846" stroke="#3fe0c4" stroke-width="2"/>`}</svg>`;
+  }
+
+  function moduleBaseSvg(type, className = 'slot-svg-base') {
+    const color = MODULES[type]?.color || '#3fe0c4';
+    const shapes = {
+      torpedo: `<rect x="24" y="8" width="16" height="24" rx="4" fill="#2c1912" stroke="${color}" stroke-width="2"/><path d="M16 30h32l-4 22H20Z" fill="#1b1414" stroke="${color}" stroke-width="1.8"/><circle cx="32" cy="40" r="6" fill="${color}"/>`,
+      laser: `<polygon points="32,8 46,48 18,48" fill="#281224" stroke="${color}" stroke-width="2"/><circle cx="32" cy="34" r="7" fill="${color}"/>`,
+      emp: `<circle cx="32" cy="32" r="20" fill="#10223b" stroke="${color}" stroke-width="2"/><path d="M35 16 L24 33 H32 L29 48 L40 31 H32 Z" fill="#b8ddff"/>`,
+      drone: `<circle cx="32" cy="32" r="18" fill="#0e2f2b" stroke="${color}" stroke-width="2"/><path d="M16 16l10 10 M48 16l-10 10 M16 48l10-10 M48 48l-10-10" stroke="${color}" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="32" r="6" fill="#b8fff0"/>`,
+      gravity: `<circle cx="32" cy="32" r="20" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="10 5"/><circle cx="32" cy="32" r="11" fill="#1d1033" stroke="${color}" stroke-width="2"/><circle cx="32" cy="32" r="4.5" fill="#e6c8ff"/>`,
+      acid: `<path d="M32 10 C42 24 48 32 48 40 A16 16 0 1 1 16 40 C16 32 22 24 32 10 Z" fill="#1a300e" stroke="${color}" stroke-width="2"/><circle cx="32" cy="40" r="6" fill="${color}"/>`,
+      amplifier: `<polygon points="32,10 52,48 12,48" fill="#2e240c" stroke="${color}" stroke-width="2"/><circle cx="32" cy="36" r="6.5" fill="${color}"/>`,
+      harvester: `<polygon points="18,12 46,12 48,30 32,52 16,30" fill="#0f3026" stroke="${color}" stroke-width="2"/><path d="M24 24h16 M27 33h10" stroke="#b8ffe6" stroke-width="2.4" stroke-linecap="round"/>`,
+    };
+    return `<svg class="${className}" style="--mod-color:${color}" viewBox="0 0 64 64" aria-hidden="true">${shapes[type] || `<circle cx="32" cy="32" r="16" fill="#123846" stroke="${color}" stroke-width="2"/>`}</svg>`;
   }
 
   let state = Storage.createDefaultState();
@@ -190,6 +237,8 @@
   let pendingOffline = null;
   let selectedSlot = null;
   let branchListKey = null;
+  let chestSelectedId = null;
+  let harvesterScrapAcc = 0;
   let outpostOpen = false;
   let outpostListBuilt = false;
   let zoneBannerTimer = null;
@@ -614,18 +663,139 @@
       slotViews.push({ element, chassis, label, levelBadge, pips, type: null, branch: null, level: 0, sprite: null, aim: 0 });
     });
 
-    $('tray').replaceChildren();
+    buildTray();
+  }
+
+  function buildTray() {
+    const trayEl = $('tray');
+    trayEl.replaceChildren();
     trayViews.clear();
-    Object.entries(MODULES).forEach(([type, def]) => {
+    const unlocked = Array.isArray(state.unlockedModules) && state.unlockedModules.length > 0
+      ? state.unlockedModules
+      : BASE_UNLOCKED_MODULES;
+    trayEl.classList.toggle('multi-tray', unlocked.length > 3);
+
+    for (const type of unlocked) {
+      const def = MODULES[type];
+      if (!def) continue;
       const element = document.createElement('div');
       element.className = 'plate panel tray-module';
-      element.innerHTML = `${iconSvg(type)}<div class="module-copy"><strong>${def.name}</strong><small>${def.detail}</small></div>
-        <span class="module-cost">⚙${def.buildScrap} ⚡${def.powerCost}</span>`;
-      addModuleSprite(element, type, 'tray-sprite');
+      if (SPRITE_MODULE_TYPES.has(type)) {
+        element.innerHTML = `${iconSvg(type)}<div class="module-copy"><strong>${def.name}</strong><small>${def.detail}</small></div>
+          <span class="module-cost">⚙${def.buildScrap} ⚡${def.powerCost}</span>`;
+        addModuleSprite(element, type, 'tray-sprite');
+      } else {
+        element.innerHTML = `${moduleBaseSvg(type, 'tray-svg-icon')}<div class="module-copy"><strong>${def.name}</strong><small>${def.detail}</small></div>
+          <span class="module-cost">⚙${def.buildScrap} ⚡${def.powerCost}</span>`;
+      }
       element.addEventListener('pointerdown', (event) => beginDrag(event, type, null));
-      $('tray').append(element);
+      trayEl.append(element);
       trayViews.set(type, element);
-    });
+    }
+  }
+
+  function openChestModal(chestData) {
+    if (!chestData || !Array.isArray(chestData.choices) || chestData.choices.length === 0) return false;
+    clearDrag();
+    selectedSlot = null;
+    outpostOpen = false;
+    $('outpost-drawer').hidden = true;
+    renderSlots();
+    renderInspector();
+    flow.openModal();
+    syncFlowUI();
+
+    chestSelectedId = null;
+    $('chest-kicker').textContent = `第 ${chestData.stage} 关通关补给宝箱 · 新塔种二选一`;
+    $('chest-heading').textContent = '选择一座新防御塔';
+    const choicesEl = $('chest-choices');
+    choicesEl.replaceChildren();
+
+    for (const modId of chestData.choices) {
+      const def = MODULES[modId];
+      if (!def) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chest-choice-card';
+      btn.dataset.modId = modId;
+      btn.style.setProperty('--mod-color', def.color || '#3fe0c4');
+      btn.innerHTML = `
+        ${moduleBaseSvg(modId, 'chest-choice-icon')}
+        <div class="chest-choice-meta">
+          <strong>${def.name}</strong>
+          <small>${def.detail}</small>
+          <span class="chest-choice-cost">⚙${def.buildScrap} · ⚡${def.powerCost}</span>
+        </div>`;
+      btn.addEventListener('click', () => selectChestChoice(modId));
+      choicesEl.append(btn);
+    }
+
+    $('chest-dossier').innerHTML = '<p class="chest-empty-hint">👆 点击上方任意新塔种，查看基础定位与 Lv.6 双分支详情</p>';
+    const confirmBtn = $('chest-confirm-btn');
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = '请先点击上方塔种预览详情';
+    $('chest-modal').hidden = false;
+    $('chest-heading').focus({ preventScroll: true });
+    audio?.playEvolve('beacon');
+    return true;
+  }
+
+  function selectChestChoice(modId) {
+    const def = MODULES[modId];
+    if (!def) return;
+    chestSelectedId = modId;
+    audio?.unlock();
+    audio?.playUiClick();
+    for (const card of $('chest-choices').children) {
+      card.classList.toggle('picked', card.dataset.modId === modId);
+    }
+    const branches = getModuleBranches(modId);
+    const branchHtml = branches.map((br) => `
+      <div class="chest-branch-preview" style="--branch-color:${br.color}">
+        <div class="chest-branch-preview-head">
+          ${branchArtSvg(br.id, 'branch-card-icon')}
+          <div>
+            <strong>${br.name}</strong>
+            <div class="branch-card-tag">${br.tag}</div>
+          </div>
+        </div>
+        <p>${br.summary}</p>
+      </div>`).join('');
+
+    $('chest-dossier').innerHTML = `
+      <div class="chest-dossier-head">
+        <strong>${def.name} · ${def.detail}</strong>
+        <span>建造成本 ⚙${def.buildScrap} · 电力 ⚡${def.powerCost}</span>
+      </div>
+      <p class="chest-dossier-desc">${def.description || def.detail}</p>
+      <p class="chest-dossier-branches-title">⚡ Lv.6 终极双分支预览（全场唯一 · 选定不可回退）：</p>
+      <div class="chest-dossier-branches">${branchHtml}</div>`;
+
+    const confirmBtn = $('chest-confirm-btn');
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = `确认解锁【${def.name}】并进入下一关（不可反悔）`;
+  }
+
+  function confirmChestPick() {
+    if (!state.pendingChest || !chestSelectedId) return;
+    const res = Chest.applyChestChoice(state.unlockedModules, state.pendingChest.choices, chestSelectedId);
+    if (!res.ok) return;
+    const pickedName = MODULES[res.pickedId]?.name || res.pickedId;
+    state.unlockedModules = res.unlockedModules;
+    state.pendingChest = null;
+    chestSelectedId = null;
+
+    $('chest-modal').hidden = true;
+    buildTray();
+    flow.closeModal({ startPlaying: true });
+    syncFlowUI();
+    audio?.unlock();
+    audio?.playEvolve('plasma');
+    logThreat(`🎁 已永久解锁新防御塔【${pickedName}】！进入第 ${Chest.getStageNumber(state.wave)} 关`);
+    applyZoneVisuals(state.wave, true);
+    nextWaveAt = simTimeMs + 1400;
+    persistNow();
+    renderHud();
   }
 
   function syncStats(keepHpRatio = false) {
@@ -653,7 +823,9 @@
     $('integrity-pill').classList.toggle('low', ratio < 0.5);
 
     const bossPrefix = currentWaveDef?.isBoss ? 'BOSS · ' : currentWaveDef?.isMiniBoss ? '精英 · ' : '';
-    $('wave').textContent = `${bossPrefix}第 ${state.wave} 波`;
+    const stageNum = Chest.getStageNumber(state.wave);
+    const stageWave = Chest.getWaveInStage(state.wave);
+    $('wave').textContent = `${bossPrefix}第${stageNum}关 · ${stageWave}/10波`;
     if (fs.phase === PHASES.TITLE) {
       $('wave-left').textContent = '待启动';
     } else if (fs.phase === PHASES.PAUSED) {
@@ -750,9 +922,12 @@
         } else if (isBranched) {
           label.innerHTML = `${branchArtSvg(branch, 'slot-branch-art')}<span class="slot-name">${displayName}</span>`;
           view.sprite = label.querySelector('.slot-branch-art');
-        } else {
+        } else if (SPRITE_MODULE_TYPES.has(type)) {
           label.innerHTML = `${iconSvg(type)}<span class="slot-name">${displayName}</span>`;
           view.sprite = addModuleSprite(label, type, 'slot-sprite');
+        } else {
+          label.innerHTML = `${moduleBaseSvg(type, 'slot-svg-base')}<span class="slot-name">${displayName}</span>`;
+          view.sprite = label.querySelector('.slot-svg-base');
         }
       }
 
@@ -822,14 +997,23 @@
       badge.hidden = true;
     }
 
-    if (installed.type === 'turret') {
+    if (installed.type === 'turret' || installed.type === 'torpedo' || installed.type === 'laser' ||
+        installed.type === 'emp' || installed.type === 'drone' || installed.type === 'gravity' ||
+        installed.type === 'acid') {
       const rate = (1000 / mStats.fireIntervalMs).toFixed(2);
-      const extra = mStats.aoeRadius > 0
-        ? ` · 溅射 ${mStats.aoeRadius}px`
-        : mStats.chainTargets > 0
-          ? ` · 弹射 ${mStats.chainTargets} 敌`
-          : '';
-      $('ins-stats').textContent = `单发 ${mStats.damagePerShot} · 射速 ${rate}/s · DPS ${mStats.dps}${extra}`;
+      const extras = [];
+      if (mStats.salvoCount > 1) extras.push(`齐射 ×${mStats.salvoCount}`);
+      if (mStats.beamTargets > 1) extras.push(`折射 ×${mStats.beamTargets}`);
+      if (mStats.rampMaxBonus > 0) extras.push(`升温 +${Math.round(mStats.rampMaxBonus * 100)}%`);
+      if (mStats.shieldDamageMult > 1) extras.push(`破盾 ×${mStats.shieldDamageMult}`);
+      if (mStats.stunDurationMs > 0) extras.push(`麻痹 ${(mStats.stunDurationMs / 1000).toFixed(2)}s`);
+      if (mStats.aoeRadius > 0) extras.push(`溅射 ${mStats.aoeRadius}px`);
+      if (mStats.chainTargets > 0) extras.push(`弹射 ${mStats.chainTargets}敌`);
+      if (mStats.pullStrength > 0) extras.push('聚怪');
+      if (mStats.knockback > 0) extras.push(`击退 ${mStats.knockback}`);
+      if (mStats.acidDps > 0) extras.push(`毒伤 ${mStats.acidDps}/s · 削甲 ${Math.round(mStats.armorShred * 100)}%`);
+      if (mStats.coreHealPerShot > 0) extras.push(`修核 +${mStats.coreHealPerShot}`);
+      $('ins-stats').textContent = `单发 ${mStats.damagePerShot} · 射速 ${rate}/s · DPS ${mStats.dps}${extras.length ? ' · ' + extras.join(' · ') : ''}`;
     } else if (installed.type === 'sonar') {
       const extra = mStats.freezeIntervalMs > 0
         ? ` · 冰冻 ${mStats.freezeDurationMs / 1000}s/${mStats.freezeIntervalMs / 1000}s`
@@ -837,6 +1021,12 @@
           ? ` · 暴击 +${Math.round(mStats.critBonus * 100)}% · 射程 +${mStats.rangeBonus}`
           : '';
       $('ins-stats').textContent = `减速 ${Math.round(mStats.slow * 100)}% · 易伤 +${Math.round(mStats.vulnerability * 100)}%${extra}`;
+    } else if (installed.type === 'amplifier') {
+      const critStr = mStats.critBonus > 0 ? ` · 暴击 +${Math.round(mStats.critBonus * 100)}%` : '';
+      $('ins-stats').textContent = `全塔伤害 +${Math.round(mStats.auraDamageBonus * 100)}% · 射速 +${Math.round(mStats.auraFireRateBonus * 100)}%${critStr}`;
+    } else if (installed.type === 'harvester') {
+      const waveStr = mStats.waveBonusScrap > 0 ? ` · 波次分红 +⚙${mStats.waveBonusScrap}` : '';
+      $('ins-stats').textContent = `自动产骸 +${mStats.scrapPerSec}/s · 击杀残骸 +${Math.round(mStats.scrapBonus * 100)}%${waveStr}`;
     } else {
       const extra = mStats.thornsDamage > 0
         ? ` · 反伤 ${mStats.thornsDamage} · 减伤 ${Math.round(mStats.damageReduction * 100)}%`
@@ -1080,6 +1270,7 @@
       maxSlots: state.maxSlots,
       maxPower: state.maxPower,
       originSlot: origin,
+      unlockedModules: state.unlockedModules,
     });
     if (!check.ok) {
       flash(slotViews[slot].element, 'rejected');
@@ -1191,14 +1382,17 @@
     tag.textContent = `+⚙${amount}`;
   }
 
-  function applyDamageToEnemy(enemy, dmg, styleClass = '') {
+  function applyDamageToEnemy(enemy, dmg, styleClass = '', shieldMult = 1) {
     if (!enemy || enemy.hp <= 0 || dmg <= 0) return;
-    let remaining = dmg;
+    const shredMult = 1 + (enemy.armorShred && simTimeMs < (enemy.acidUntil || -Infinity) ? enemy.armorShred : 0);
+    let remaining = dmg * shredMult;
     let absorbed = 0;
     if (enemy.shield > 0) {
-      absorbed = Math.min(enemy.shield, remaining);
+      const shieldDmg = remaining * Math.max(1, shieldMult);
+      absorbed = Math.min(enemy.shield, shieldDmg);
       enemy.shield -= absorbed;
-      remaining -= absorbed;
+      const usedBase = absorbed / Math.max(1, shieldMult);
+      remaining = Math.max(0, remaining - usedBase);
     }
     const hpShown = Math.min(enemy.hp, remaining);
     enemy.hp -= remaining;
@@ -1306,9 +1500,24 @@
       if (simTimeMs >= shockwaves[i].expiresAt) shockwaves.splice(i, 1);
     }
 
-    // Passive core regeneration
+    // Passive core regeneration & Harvester economy income
     if (state.hp < stats.maxHp && state.hp > 0) {
       state.hp = Math.min(stats.maxHp, state.hp + stats.regen * dt);
+    }
+    if (stats.scrapPerSec > 0) {
+      harvesterScrapAcc += stats.scrapPerSec * dt;
+      if (harvesterScrapAcc >= 1) {
+        const gained = Math.floor(harvesterScrapAcc);
+        harvesterScrapAcc -= gained;
+        state.scrap += gained;
+      }
+    }
+
+    // Acid DOT ticks on afflicted enemies
+    for (const enemy of enemies) {
+      if (enemy.hp > 0 && enemy.acidDps > 0 && simTimeMs < (enemy.acidUntil || -Infinity)) {
+        applyDamageToEnemy(enemy, enemy.acidDps * dt);
+      }
     }
 
     // Nano-Repair Bay periodic temporary shield
@@ -1344,94 +1553,221 @@
       }
     }
 
-    // Turrets fire by true attack interval (with branch mechanics, tech & overdrive)
+    // All attacking towers fire by true attack interval (turret, torpedo, laser, emp, drone, gravity, acid)
     const vulnMult = 1 + stats.vulnerability;
-    const techDmgMult = stats.firepowerMult || 1;
-    const overdriveMult = skills.isOverdriveActive(simTimeMs) ? 2 : 1;
+    const techDmgMult = (stats.firepowerMult || 1) * (1 + (stats.auraDamageBonus || 0));
+    const rateMult = (skills.isOverdriveActive(simTimeMs) ? 2 : 1) * (1 + (stats.auraFireRateBonus || 0));
+    const attackingSet = new Set(ATTACKING_MODULE_TYPES);
+
     for (const mod of state.loadout) {
-      if (!mod || mod.type !== 'turret') continue;
-      const mStats = moduleStats('turret', mod.level, mod.branch);
-      const effectiveRange = mStats.range + stats.rangeBonus;
+      if (!mod || !attackingSet.has(mod.type)) continue;
+      const mStats = moduleStats(mod.type, mod.level, mod.branch);
+      const effectiveRange = (mStats.range || 195) + stats.rangeBonus;
       const { x, y } = positions[mod.slot];
 
-      let target = null;
+      const inRange = [];
       for (const enemy of enemies) {
-        if (enemy.hp <= 0 || (target && enemy.radius >= target.radius)) continue;
+        if (enemy.hp <= 0) continue;
         const dist = Math.hypot(enemy.radius * Math.cos(enemy.angle) - x, enemy.radius * Math.sin(enemy.angle) - y);
-        if (dist <= effectiveRange) target = enemy;
+        if (dist <= effectiveRange) inRange.push(enemy);
       }
+      inRange.sort((a, b) => a.radius - b.radius);
+      const target = inRange[0] || null;
       mod.target = target;
-      mod.fireCooldownMs = Math.max(0, (mod.fireCooldownMs || 0) - ms * overdriveMult);
 
+      // Track laser focus ramp time
+      if (mod.type === 'laser') {
+        if (target && mod.lockedTarget === target) {
+          mod.lockTimeMs = Math.min(3000, (mod.lockTimeMs || 0) + ms);
+        } else {
+          mod.lockedTarget = target;
+          mod.lockTimeMs = 0;
+        }
+      }
+
+      mod.fireCooldownMs = Math.max(0, (mod.fireCooldownMs || 0) - ms * rateMult);
       if (!target || mod.fireCooldownMs > 0) continue;
       mod.fireCooldownMs = mStats.fireIntervalMs;
-      audio?.playShoot(mod.branch || null);
+
+      audio?.playShoot(mod.branch === 'heavy' || mod.type === 'torpedo' ? 'heavy' : mod.branch === 'plasma' || mod.type === 'emp' ? 'plasma' : null);
 
       const isCrit = stats.critChance > 0 && Math.random() < stats.critChance;
       const critMult = isCrit ? stats.critMultiplier : 1;
+      const rampMult = mod.type === 'laser' && mStats.rampMaxBonus > 0
+        ? 1 + mStats.rampMaxBonus * ((mod.lockTimeMs || 0) / 3000)
+        : 1;
       const penMult = (mStats.armorPenBonus > 0 && (target.kind === 'medium' || target.kind === 'giant' || target.kind === 'aegis'))
         ? (1 + mStats.armorPenBonus)
         : 1;
-      const shotDamage = mStats.damagePerShot * techDmgMult * vulnMult * penMult * critMult;
-
+      const shotDamage = mStats.damagePerShot * techDmgMult * vulnMult * penMult * critMult * rampMult;
+      const shieldMult = mStats.shieldDamageMult || 1;
       const tx = Math.cos(target.angle) * target.radius;
       const ty = Math.sin(target.angle) * target.radius;
 
-      if (mStats.aoeRadius > 0) {
-        // Deep-Sea Heavy Cannon fires a heavy shell projectile
-        projectiles.push({
-          sx: x, sy: y, x, y, tx, ty, target,
-          speed: 380,
-          damage: shotDamage,
-          aoeRadius: mStats.aoeRadius,
-          aoeDamageRatio: mStats.aoeDamageRatio,
-          color: mStats.color || '#ff7b3b',
-          isCrit,
+      // Projectile-based towers: Heavy Cannon & Torpedo Launcher
+      if ((mod.type === 'turret' && mStats.aoeRadius > 0) || mod.type === 'torpedo') {
+        const salvo = mStats.salvoCount || 1;
+        for (let s = 0; s < salvo; s++) {
+          const tUnit = inRange[s % inRange.length];
+          const ttx = Math.cos(tUnit.angle) * tUnit.radius;
+          const tty = Math.sin(tUnit.angle) * tUnit.radius;
+          projectiles.push({
+            sx: x, sy: y, x, y, tx: ttx, ty: tty, target: tUnit,
+            speed: mStats.projectileSpeed || 380,
+            damage: shotDamage,
+            aoeRadius: mStats.aoeRadius,
+            aoeDamageRatio: mStats.aoeDamageRatio,
+            color: mStats.color || '#ff7b3b',
+            isCrit,
+          });
+        }
+        continue;
+      }
+
+      // Multi-beam Laser (Prism / Meltdown)
+      if (mod.type === 'laser') {
+        const beamCount = Math.min(inRange.length, mStats.beamTargets || 1);
+        for (let b = 0; b < beamCount; b++) {
+          const tUnit = inRange[b];
+          const ttx = Math.cos(tUnit.angle) * tUnit.radius;
+          const tty = Math.sin(tUnit.angle) * tUnit.radius;
+          shotEffects.push({
+            x1: x, y1: y, x2: ttx, y2: tty,
+            color: mStats.color || '#ff5ca8',
+            width: mod.branch === 'meltdown' ? 3.4 : 2.4,
+            createdAt: simTimeMs, expiresAt: simTimeMs + 190,
+          });
+          applyDamageToEnemy(tUnit, shotDamage, isCrit ? 'crit' : '');
+        }
+        continue;
+      }
+
+      // Gravity Singularity Tower (pull / repulsor AOE)
+      if (mod.type === 'gravity') {
+        shockwaves.push({
+          x: tx, y: ty, maxRadius: mStats.aoeRadius || 72, color: mStats.color || '#a36bff',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 340,
         });
-      } else {
-        // Direct pulse / Plasma Repeater bolt + optional chain lightning
+        for (const enemy of enemies) {
+          if (enemy.hp <= 0) continue;
+          const ex = Math.cos(enemy.angle) * enemy.radius;
+          const ey = Math.sin(enemy.angle) * enemy.radius;
+          const d = Math.hypot(ex - tx, ey - ty);
+          if (d <= (mStats.aoeRadius || 72)) {
+            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.7), isCrit ? 'crit' : '');
+            if (mStats.pullRadius > 0 && d > 6) {
+              // Pull enemy toward singularity impact center
+              const pull = Math.min(d - 4, mStats.pullStrength || 24);
+              const nx = ex + ((tx - ex) / d) * pull;
+              const ny = ey + ((ty - ey) / d) * pull;
+              enemy.angle = Math.atan2(ny, nx);
+              enemy.radius = Math.max(CORE_RADIUS + 18, Math.hypot(nx, ny));
+            }
+            if (mStats.knockback > 0) {
+              enemy.radius += mStats.knockback * (enemy.isBossUnit ? 0.35 : 1);
+            }
+          }
+        }
+        continue;
+      }
+
+      // Acid Corrosive Tower (splash DOT + armor shred)
+      if (mod.type === 'acid') {
         shotEffects.push({
           x1: x, y1: y, x2: tx, y2: ty,
-          color: mStats.color || '#2ee6c9',
-          width: mod.branch === 'plasma' ? 2.6 : 2,
-          createdAt: simTimeMs,
-          expiresAt: simTimeMs + (mod.branch === 'plasma' ? 120 : 150),
+          color: mStats.color || '#95f042', width: 2.5,
+          createdAt: simTimeMs, expiresAt: simTimeMs + 160,
         });
-        applyDamageToEnemy(target, shotDamage, isCrit ? 'crit' : '');
-
-        if (mStats.chainTargets > 0) {
-          const hitSet = new Set([target]);
-          let prevX = tx;
-          let prevY = ty;
-          for (let c = 0; c < mStats.chainTargets; c++) {
-            let bestNext = null;
-            let bestDist = mStats.chainRange;
-            for (const other of enemies) {
-              if (other.hp <= 0 || hitSet.has(other)) continue;
-              const ox = Math.cos(other.angle) * other.radius;
-              const oy = Math.sin(other.angle) * other.radius;
-              const d = Math.hypot(ox - prevX, oy - prevY);
-              if (d <= bestDist) {
-                bestDist = d;
-                bestNext = other;
-              }
-            }
-            if (!bestNext) break;
-            hitSet.add(bestNext);
-            const nx = Math.cos(bestNext.angle) * bestNext.radius;
-            const ny = Math.sin(bestNext.angle) * bestNext.radius;
-            shotEffects.push({
-              x1: prevX, y1: prevY, x2: nx, y2: ny,
-              color: '#80f7ff',
-              width: 2,
-              jagged: true,
-              createdAt: simTimeMs,
-              expiresAt: simTimeMs + 160,
-            });
-            applyDamageToEnemy(bestNext, shotDamage * mStats.chainDamageRatio);
-            prevX = nx;
-            prevY = ny;
+        shockwaves.push({
+          x: tx, y: ty, maxRadius: mStats.aoeRadius || 36, color: mStats.color || '#95f042',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 280,
+        });
+        for (const enemy of enemies) {
+          if (enemy.hp <= 0) continue;
+          const ex = Math.cos(enemy.angle) * enemy.radius;
+          const ey = Math.sin(enemy.angle) * enemy.radius;
+          const d = Math.hypot(ex - tx, ey - ty);
+          if (enemy === target || d <= (mStats.aoeRadius || 36)) {
+            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.6), isCrit ? 'crit' : '');
+            enemy.acidDps = Math.max(enemy.acidDps || 0, mStats.acidDps || 0);
+            enemy.armorShred = Math.max(enemy.armorShred || 0, mStats.armorShred || 0);
+            enemy.acidUntil = Math.max(enemy.acidUntil || 0, simTimeMs + (mStats.acidDurationMs || 4000));
           }
+        }
+        continue;
+      }
+
+      // EMP / Drone / Direct Turret (bolt + optional AOE stun + optional chain + optional core heal)
+      shotEffects.push({
+        x1: x, y1: y, x2: tx, y2: ty,
+        color: mStats.color || '#2ee6c9',
+        width: mod.branch === 'plasma' || mod.type === 'emp' ? 2.6 : 2,
+        jagged: mod.type === 'emp',
+        createdAt: simTimeMs,
+        expiresAt: simTimeMs + (mod.branch === 'plasma' ? 120 : 160),
+      });
+      if (mod.type === 'drone' && mStats.coreHealPerShot > 0 && state.hp > 0) {
+        state.hp = Math.min(stats.maxHp, state.hp + mStats.coreHealPerShot);
+      }
+      if (mod.type === 'emp' && mStats.aoeRadius > 0) {
+        shockwaves.push({
+          x: tx, y: ty, maxRadius: mStats.aoeRadius, color: mStats.color || '#6e9eff',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 280,
+        });
+        for (const enemy of enemies) {
+          if (enemy.hp <= 0) continue;
+          const ex = Math.cos(enemy.angle) * enemy.radius;
+          const ey = Math.sin(enemy.angle) * enemy.radius;
+          const d = Math.hypot(ex - tx, ey - ty);
+          if (enemy === target || d <= mStats.aoeRadius) {
+            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.6), isCrit ? 'crit' : '', shieldMult);
+            if (mStats.stunDurationMs > 0) {
+              enemy.stunUntil = Math.max(enemy.stunUntil || 0, simTimeMs + mStats.stunDurationMs * (enemy.isBossUnit ? 0.35 : 1));
+            }
+          }
+        }
+      } else {
+        applyDamageToEnemy(target, shotDamage, isCrit ? 'crit' : '', shieldMult);
+        if (mStats.stunDurationMs > 0) {
+          target.stunUntil = Math.max(target.stunUntil || 0, simTimeMs + mStats.stunDurationMs * (target.isBossUnit ? 0.35 : 1));
+        }
+      }
+
+      if (mStats.chainTargets > 0) {
+        const hitSet = new Set([target]);
+        let prevX = tx;
+        let prevY = ty;
+        for (let c = 0; c < mStats.chainTargets; c++) {
+          let bestNext = null;
+          let bestDist = mStats.chainRange;
+          for (const other of enemies) {
+            if (other.hp <= 0 || hitSet.has(other)) continue;
+            const ox = Math.cos(other.angle) * other.radius;
+            const oy = Math.sin(other.angle) * other.radius;
+            const d = Math.hypot(ox - prevX, oy - prevY);
+            if (d <= bestDist) {
+              bestDist = d;
+              bestNext = other;
+            }
+          }
+          if (!bestNext) break;
+          hitSet.add(bestNext);
+          const nx = Math.cos(bestNext.angle) * bestNext.radius;
+          const ny = Math.sin(bestNext.angle) * bestNext.radius;
+          shotEffects.push({
+            x1: prevX, y1: prevY, x2: nx, y2: ny,
+            color: mod.type === 'emp' ? '#b8a3ff' : '#80f7ff',
+            width: 2,
+            jagged: true,
+            createdAt: simTimeMs,
+            expiresAt: simTimeMs + 170,
+          });
+          applyDamageToEnemy(bestNext, shotDamage * mStats.chainDamageRatio, '', shieldMult);
+          if (mStats.stunDurationMs > 0) {
+            bestNext.stunUntil = Math.max(bestNext.stunUntil || 0, simTimeMs + mStats.stunDurationMs * (bestNext.isBossUnit ? 0.35 : 1));
+          }
+          prevX = nx;
+          prevY = ny;
         }
       }
     }
@@ -1484,7 +1820,7 @@
         enemies.splice(i, 1);
         continue;
       }
-      const isFrozen = simTimeMs < (enemy.frozenUntil || -Infinity);
+      const isFrozen = simTimeMs < (enemy.frozenUntil || -Infinity) || simTimeMs < (enemy.stunUntil || -Infinity);
       const speedFactor = isFrozen ? 0 : (1 - activeSlow);
       enemy.radius -= enemy.speed * speedFactor * dt;
 
@@ -1531,16 +1867,31 @@
       }
     }
 
-    // Wave clear -> bonus & schedule next endless wave
-    if (enemies.length === 0 && currentWaveDef) {
+    // Wave clear -> bonus, stage-clear supply chest (every 10 waves), or next wave
+    if (enemies.length === 0 && !currentWaveDef && nextWaveAt !== null && simTimeMs >= nextWaveAt) {
+      spawnWave(state.wave);
+    } else if (enemies.length === 0 && currentWaveDef) {
       if (nextWaveAt === null) {
         const prevWave = state.wave;
         const zone = Zones.getZoneForWave(prevWave);
-        const bonus = Math.round(currentWaveDef.clearBonus * zone.scrapMult * (1 + stats.scrapBonus));
+        const bonus = Math.round(currentWaveDef.clearBonus * zone.scrapMult * (1 + stats.scrapBonus)) + (stats.waveBonusScrap || 0);
         state.scrap += bonus;
         logThreat(`第 ${prevWave} 波清剿完成 · 奖励 ⚙ ${bonus}`);
         state.wave += 1;
         if (state.wave > state.bestWave) state.bestWave = state.wave;
+
+        if (Chest.isStageClearWave(prevWave)) {
+          const choices = Chest.drawChestChoices(CHEST_POOL_MODULES, state.unlockedModules, 2);
+          if (choices.length > 0) {
+            state.pendingChest = { stage: Chest.getStageNumber(prevWave), choices };
+            currentWaveDef = null;
+            nextWaveAt = null;
+            persistNow();
+            openChestModal(state.pendingChest);
+            return;
+          }
+        }
+
         if (Zones.isZoneTransition(prevWave, state.wave)) {
           applyZoneVisuals(state.wave, true);
         }
@@ -1972,6 +2323,9 @@
     }
     if (flow.startGame()) {
       syncFlowUI();
+      if (state.pendingChest && openChestModal(state.pendingChest)) {
+        return;
+      }
       if (!currentWaveDef) spawnWave(state.wave);
       renderSlots();
       renderHud();
@@ -2030,6 +2384,7 @@
   $('sonar').addEventListener('click', useSonar);
   $('skill-orbital').addEventListener('click', useOrbitalStrike);
   $('skill-overdrive').addEventListener('click', useOverdrive);
+  $('chest-confirm-btn').addEventListener('click', confirmChestPick);
 
   $('outpost-btn').addEventListener('click', () => {
     if (!flow.getState().canInteract) return;

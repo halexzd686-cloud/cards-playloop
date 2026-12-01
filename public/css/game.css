@@ -1381,6 +1381,186 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
   font: 700 11px/1.4 system-ui, sans-serif;
 }
 
+/* ===== V4.1 Dynamic Multi-Tower Tray & Stage-Clear Supply Chest ===== */
+.tray.multi-tray {
+  display: flex;
+  overflow-x: auto;
+  gap: 5px;
+  padding-bottom: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(63, 224, 196, 0.4) transparent;
+}
+.tray.multi-tray .tray-module {
+  flex: 0 0 132px;
+}
+.tray-module .tray-svg-icon {
+  grid-area: sprite;
+  width: 32px;
+  height: 32px;
+  justify-self: center;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mod-color, var(--accent)) 55%, transparent));
+}
+.slot-svg-base {
+  width: 48px;
+  height: 48px;
+  display: block;
+  rotate: var(--aim, 0rad);
+  transition: rotate 90ms linear;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mod-color, var(--accent)) 55%, transparent));
+}
+
+.chest-overlay {
+  z-index: 38;
+}
+.chest-card {
+  width: min(100%, 560px);
+  max-height: min(90dvh, 680px);
+  overflow-y: auto;
+}
+.chest-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chest-emblem {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 209, 102, 0.65);
+  background: radial-gradient(circle, rgba(255, 209, 102, 0.25), rgba(14, 34, 48, 0.92));
+  font-size: 24px;
+  box-shadow: 0 0 18px rgba(255, 209, 102, 0.28);
+}
+.chest-card h1 {
+  font-size: 20px;
+  color: var(--gold);
+}
+.chest-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 10px;
+}
+.chest-choice-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--mod-color, var(--accent)) 45%, transparent);
+  background: linear-gradient(155deg, rgba(10, 32, 46, 0.92), rgba(5, 16, 25, 0.96));
+  color: var(--text);
+  text-align: left;
+  text-shadow: none;
+  font-weight: 500;
+  transition: transform 120ms, border-color 140ms, box-shadow 140ms;
+}
+.chest-choice-card::before {
+  display: none;
+}
+.chest-choice-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--mod-color, var(--accent));
+}
+.chest-choice-card.picked {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.35), 0 0 20px color-mix(in srgb, var(--mod-color, var(--gold)) 35%, transparent);
+  background: linear-gradient(155deg, rgba(22, 46, 58, 0.96), rgba(8, 22, 34, 0.98));
+}
+.chest-choice-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.chest-choice-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.chest-choice-meta strong {
+  color: #f4feff;
+  font-size: 14px;
+}
+.chest-choice-meta small {
+  color: var(--mod-color, var(--accent));
+  font: 700 11px/1.2 var(--mono);
+}
+.chest-choice-cost {
+  color: var(--gold);
+  font: 800 11px/1.2 var(--mono);
+}
+.chest-dossier {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(63, 224, 196, 0.3);
+  background: rgba(5, 18, 28, 0.88);
+}
+.chest-empty-hint {
+  margin: 14px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.chest-dossier-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.chest-dossier-head strong {
+  color: var(--gold);
+  font-size: 15px;
+}
+.chest-dossier-head span {
+  color: var(--accent);
+  font: 700 11px/1 var(--mono);
+}
+.chest-dossier-desc {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.chest-dossier-branches-title {
+  margin: 0 0 6px;
+  color: var(--gold);
+  font: 700 11px/1.2 var(--mono);
+}
+.chest-dossier-branches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.chest-branch-preview {
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--branch-color, var(--accent)) 55%, transparent);
+  background: rgba(8, 24, 36, 0.9);
+}
+.chest-branch-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+.chest-branch-preview-head strong {
+  color: var(--branch-color, var(--accent));
+  font-size: 12px;
+}
+.chest-branch-preview p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+
 
 
 

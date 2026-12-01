@@ -42,7 +42,8 @@
     const random = typeof rng === 'function' ? rng : Math.random;
 
     for (let i = shuffled.length - 1; i > 0; i--) {
-      const raw = Number.isFinite(random()) ? random() : 0;
+      const sample = random();
+      const raw = Number.isFinite(sample) ? sample : 0;
       const clamped = Math.max(0, Math.min(raw, 1 - Number.EPSILON));
       const j = Math.floor(clamped * (i + 1));
       const tmp = shuffled[i];

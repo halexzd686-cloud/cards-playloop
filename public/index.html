@@ -186,6 +186,27 @@
       <div id="outpost-list" class="outpost-grid"></div>
     </aside>
 
+    <!-- Stage-Clear Supply Chest Modal (2-Pick-1 with Tower & Lv.6 Branch Dossier Preview) -->
+    <section id="chest-modal" class="full-overlay chest-overlay" aria-labelledby="chest-heading" hidden>
+      <div class="plate panel card chest-card">
+        <div class="chest-head">
+          <span class="chest-emblem" aria-hidden="true">🎁</span>
+          <div>
+            <p class="title-kicker" id="chest-kicker">第 1 关通关补给宝箱</p>
+            <h1 id="chest-heading" tabindex="-1">选择一座新防御塔</h1>
+          </div>
+        </div>
+        <p class="modal-sub" id="chest-sub">点击下方新塔种预览完整档案与 Lv.6 双分支，确认后永久加入本局防线（不可反悔）。</p>
+        <div id="chest-choices" class="chest-choices"></div>
+        <div id="chest-dossier" class="chest-dossier">
+          <p class="chest-empty-hint">👆 点击上方任意新塔种，查看基础定位与 Lv.6 双分支详情</p>
+        </div>
+        <div class="result-actions">
+          <button type="button" class="primary" id="chest-confirm-btn" disabled>请先选择并预览一座新塔</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Full-screen Start Game Overlay -->
     <section id="title-modal" class="full-overlay" aria-labelledby="title-heading">
       <div class="plate panel card title-card">
@@ -235,6 +256,7 @@
   <script src="../src/storage.js"></script>
   <script src="../src/flow.js"></script>
   <script src="../src/zones.js"></script>
+  <script src="../src/chest.js"></script>
   <script src="../src/audio.js"></script>
   <script src="js/game.js"></script>
   <script type="module" src="js/three-stage.js"></script>
