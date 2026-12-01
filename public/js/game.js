@@ -2743,27 +2743,55 @@
     audio?.playUiClick();
   });
 
-  $('codex-btn').addEventListener('click', () => {
-    const ph = flow.getState().phase;
-    if (ph === PHASES.PAUSED || ph === PHASES.RESUMING) return;
-    audio?.unlock();
-    audio?.playUiClick();
-    codexOpen = !codexOpen;
-    $('codex-modal').hidden = !codexOpen;
-    if (codexOpen) {
-      renderCodex(codexTab);
-      $('codex-heading').focus({ preventScroll: true });
-    }
-  });
-  $('codex-close').addEventListener('click', () => {
+  function closeCodex() {
+    if (!codexOpen) return;
     codexOpen = false;
     $('codex-modal').hidden = true;
     audio?.playUiClick();
+    if (flow.getState().phase === PHASES.MODAL) {
+      flow.closeModal();
+      // If returning into active combat, trigger the 3-second resume countdown
+      if (flow.getState().phase === PHASES.PLAYING) {
+        flow.pause();
+        flow.resume();
+        lastFrameNow = performance.now();
+      }
+      syncFlowUI();
+      renderHud();
+    }
+  }
+
+  $('codex-btn').addEventListener('click', () => {
+    const ph = flow.getState().phase;
+    if (ph === PHASES.PAUSED || ph === PHASES.RESUMING || (ph === PHASES.MODAL && !codexOpen)) return;
+    audio?.unlock();
+    audio?.playUiClick();
+    if (codexOpen) {
+      closeCodex();
+      return;
+    }
+    codexOpen = true;
+    clearDrag();
+    selectedSlot = null;
+    outpostOpen = false;
+    $('outpost-drawer').hidden = true;
+    renderSlots();
+    renderInspector();
+    flow.openModal();
+    syncFlowUI();
+    $('codex-modal').hidden = false;
+    renderCodex(codexTab);
+    $('codex-heading').focus({ preventScroll: true });
   });
+  $('codex-close').addEventListener('click', closeCodex);
   $('codex-tab-towers').addEventListener('click', () => { audio?.playUiClick(); renderCodex('towers'); });
   $('codex-tab-enemies').addEventListener('click', () => { audio?.playUiClick(); renderCodex('enemies'); });
 
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && codexOpen) {
+      closeCodex();
+      return;
+    }
     if (!flow.getState().canInteract) return;
     if (event.target?.tagName === 'INPUT' || event.target?.tagName === 'TEXTAREA') return;
     if (event.key === '1') useSonar();
