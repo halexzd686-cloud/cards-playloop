@@ -575,6 +575,10 @@
     combat.translate(Math.cos(angle) * radius, Math.sin(angle) * radius);
     combat.rotate(angle - Math.PI / 2);
     const hitAge = motion.matches ? Infinity : elapsedBattle - (enemyHits.get(enemy)?.at ?? -Infinity);
+    if (hitAge < 120) {
+      const scale = enemyHitScale(hitAge);
+      combat.scale(scale, scale);
+    }
     const { image: sprite, width: spriteWidth, height: spriteHeight } = enemySprites[kind];
     if (sprite?.complete && sprite.naturalWidth > 0) {
       if (!motion.matches && kind === 'small') {
@@ -587,10 +591,6 @@
       combat.filter = 'none';
       combat.restore();
       return;
-    }
-    if (hitAge < 120) {
-      const scale = enemyHitScale(hitAge);
-      combat.scale(scale, scale);
     }
     const hit = hitAge < 90;
     combat.strokeStyle = hit ? '#fff' : kind === 'small' ? '#2ee6c9' : kind === 'medium' ? '#ff7a3d' : '#ff5a3c';

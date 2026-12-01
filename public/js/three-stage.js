@@ -70,8 +70,10 @@ function buildWater(scene, quad, time) {
       float depth = smoothstep(0.18, 0.72, length(vUv - 0.5));
       vec3 color = mix(uAbyss, uTeal, (0.23 + rays * 0.64) * (1.0 - 0.66 * depth));
       color = mix(color, uAmber, uPressure);
+      float edgeFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x) *
+                       smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
       float alpha = (0.022 + rays * (0.067 + 0.021 * caustic)) *
-                    (0.45 + 0.55 * vUv.y) * (1.0 - 0.43 * depth);
+                    (0.45 + 0.55 * vUv.y) * (1.0 - 0.43 * depth) * edgeFade;
       gl_FragColor = vec4(color, min(alpha, 0.11));
       #include <colorspace_fragment>
     }
