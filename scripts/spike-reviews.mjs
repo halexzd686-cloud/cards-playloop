@@ -8,17 +8,22 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(ROOT, "data", "review-cache");
-const OUT = join(ROOT, "data", "reviews.json");
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`);
-  return i > -1 ? Number(process.argv[i + 1]) : dflt;
+  return i > -1 ? process.argv[i + 1] : dflt;
 };
-const APP_LIMIT = arg("apps", 6);
-const PAGES = arg("pages", 10);
+const APP_LIMIT = Number(arg("apps", 6));
+const PAGES = Number(arg("pages", 10));
+const OUT = join(ROOT, arg("out", "data/reviews.json"));
 const COUNTRIES = ["us", "gb", "ca"];
-// 休闲/合成/装饰类：用官方搜索接口按关键词发现，不硬编码榜单
-const TERMS = ["merge puzzle", "decorate match", "relaxing puzzle", "sort puzzle"];
+// 品类语料：用官方搜索接口按关键词发现，不硬编码榜单。默认「末日/基地建造/海战」品类。
+const TERMS = String(
+  arg("terms", "survival base build,war base defense,shelter survival,idle survival,ocean war strategy"),
+)
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -93,6 +98,8 @@ async function fetchPage(appId, cc, page) {
 
 async function main() {
   await mkdir(CACHE, { recursive: true });
+  await mkdir(dirname(OUT), { recursive: true });
+  console.log(`terms=${JSON.stringify(TERMS)}\nout=${OUT}`);
   const apps = await discoverApps();
   console.log(`discovered ${apps.length} apps`);
   await writeFile(join(ROOT, "data", "apps.json"), JSON.stringify(apps, null, 2));
@@ -121,6 +128,7 @@ async function main() {
     version: 1,
     source: "iTunes RSS customerreviews (public, no key)",
     fetched_at: new Date().toISOString(),
+    terms: TERMS,
     apps,
     countries: COUNTRIES,
     count: reviews.length,

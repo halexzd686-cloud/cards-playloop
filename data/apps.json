@@ -1,80 +1,108 @@
 [
   {
-    "id": 1482155847,
-    "name": "Royal Match",
-    "seller": "Dream Games Dijital Teknolojiler A.S.",
+    "id": 991153141,
+    "name": "Fallout Shelter",
+    "seller": "Bethesda Softworks LLC",
+    "genres": [
+      "Games",
+      "Simulation",
+      "Roleplaying"
+    ],
+    "rating": 4.76926,
+    "ratingCount": 567554,
+    "url": "https://apps.apple.com/us/app/fallout-shelter/id991153141?uo=4"
+  },
+  {
+    "id": 6443575749,
+    "name": "Whiteout Survival",
+    "seller": "Century Games Pte. Ltd.",
+    "genres": [
+      "Games",
+      "Strategy",
+      "Simulation"
+    ],
+    "rating": 4.59051,
+    "ratingCount": 481285,
+    "url": "https://apps.apple.com/us/app/whiteout-survival/id6443575749?uo=4"
+  },
+  {
+    "id": 1452474937,
+    "name": "State of Survival: Zombie War",
+    "seller": "FunPlus International AG",
+    "genres": [
+      "Games",
+      "Roleplaying",
+      "Strategy"
+    ],
+    "rating": 4.64509,
+    "ratingCount": 381773,
+    "url": "https://apps.apple.com/us/app/state-of-survival-zombie-war/id1452474937?uo=4"
+  },
+  {
+    "id": 672150402,
+    "name": "Boom Beach: War Strategy Game",
+    "seller": "Supercell Oy",
+    "genres": [
+      "Games",
+      "Action",
+      "Strategy"
+    ],
+    "rating": 4.70679,
+    "ratingCount": 299778,
+    "url": "https://apps.apple.com/us/app/boom-beach-war-strategy-game/id672150402?uo=4"
+  },
+  {
+    "id": 1601984093,
+    "name": "Uboat Attack",
+    "seller": "Voodoo",
+    "genres": [
+      "Games",
+      "Simulation",
+      "Action"
+    ],
+    "rating": 4.54517,
+    "ratingCount": 247678,
+    "url": "https://apps.apple.com/us/app/uboat-attack/id1601984093?uo=4"
+  },
+  {
+    "id": 1579356887,
+    "name": "Tower War - Tactical Conquest",
+    "seller": "SayGames LTD",
     "genres": [
       "Games",
       "Casual",
-      "Puzzle"
-    ],
-    "rating": 4.69025,
-    "ratingCount": 3907519,
-    "url": "https://apps.apple.com/us/app/royal-match/id1482155847?uo=4"
-  },
-  {
-    "id": 1502447854,
-    "name": "Match 3D",
-    "seller": "Lion Studios Plus LLC",
-    "genres": [
-      "Games",
-      "Puzzle",
-      "Board"
-    ],
-    "rating": 4.79441,
-    "ratingCount": 971103,
-    "url": "https://apps.apple.com/us/app/match-3d/id1502447854?uo=4"
-  },
-  {
-    "id": 6499209744,
-    "name": "Magic Sort!",
-    "seller": "GRAND GAMES OYUN VE YAZILIM ANONIM SIRKETI",
-    "genres": [
-      "Games",
-      "Casual",
-      "Puzzle"
-    ],
-    "rating": 4.71711,
-    "ratingCount": 768059,
-    "url": "https://apps.apple.com/us/app/magic-sort/id6499209744?uo=4"
-  },
-  {
-    "id": 1452227871,
-    "name": "Blockudoku - Block Puzzle Game",
-    "seller": "Easybrain Ltd",
-    "genres": [
-      "Games",
       "Entertainment",
-      "Puzzle",
-      "Board"
+      "Strategy"
     ],
-    "rating": 4.65158,
-    "ratingCount": 668709,
-    "url": "https://apps.apple.com/us/app/blockudoku-block-puzzle-game/id1452227871?uo=4"
+    "rating": 4.63915,
+    "ratingCount": 187859,
+    "url": "https://apps.apple.com/us/app/tower-war-tactical-conquest/id1579356887?uo=4"
   },
   {
-    "id": 1660171117,
-    "name": "Zen Word® - Relax Puzzle Game",
-    "seller": "OAKEVER GAMES PTE. LTD.",
+    "id": 6444187655,
+    "name": "Fight For America: Country War",
+    "seller": "HOMA GAMES",
     "genres": [
       "Games",
-      "Word"
+      "Casual",
+      "Entertainment",
+      "Strategy"
     ],
-    "rating": 4.88863,
-    "ratingCount": 499168,
-    "url": "https://apps.apple.com/us/app/zen-word-relax-puzzle-game/id1660171117?uo=4"
+    "rating": 4.58833,
+    "ratingCount": 148452,
+    "url": "https://apps.apple.com/us/app/fight-for-america-country-war/id6444187655?uo=4"
   },
   {
-    "id": 6752672568,
-    "name": "Block Out! - Color Sort Puzzle",
-    "seller": "GRAND GAMES OYUN VE YAZILIM ANONIM SIRKETI",
+    "id": 1241932094,
+    "name": "Last Day on Earth: Survival",
+    "seller": "AP KEFIR LTD",
     "genres": [
       "Games",
-      "Puzzle",
-      "Casual"
+      "Action",
+      "Strategy"
     ],
-    "rating": 4.71968,
-    "ratingCount": 402553,
-    "url": "https://apps.apple.com/us/app/block-out-color-sort-puzzle/id6752672568?uo=4"
+    "rating": 4.56275,
+    "ratingCount": 103786,
+    "url": "https://apps.apple.com/us/app/last-day-on-earth-survival/id1241932094?uo=4"
   }
 ]
