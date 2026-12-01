@@ -1678,6 +1678,163 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
   color: #ffb8f2;
 }
 
+/* ===== V5.0 Targeting Priority, Damage Readout & Tactical Codex ===== */
+.ins-combat-stats {
+  margin: 2px 0 4px;
+  color: var(--gold);
+  font: 700 11px/1.2 var(--mono);
+}
+.ins-priority-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+.ins-priority-label {
+  color: var(--muted);
+  font: 700 11px/1 var(--mono);
+  flex: none;
+}
+.ins-priority-btns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1;
+}
+.priority-pill {
+  min-height: 26px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(63, 224, 196, 0.32);
+  background: rgba(6, 20, 30, 0.85);
+  color: var(--muted);
+  font: 700 11px/1 system-ui, sans-serif;
+  text-shadow: none;
+}
+.priority-pill::before { display: none; }
+.priority-pill[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: rgba(255, 209, 102, 0.2);
+  color: var(--gold);
+}
+
+.codex-overlay {
+  z-index: 36;
+}
+.codex-card {
+  width: min(100%, 640px);
+  max-height: min(88dvh, 680px);
+  display: flex;
+  flex-direction: column;
+}
+.codex-card h1 {
+  font-size: 20px;
+  color: var(--gold);
+}
+.codex-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.codex-tab {
+  flex: 1;
+}
+.codex-tab[aria-selected="true"]::before {
+  border-image-source: url(../art/ui/btn-gold.png);
+}
+.codex-tab[aria-selected="true"] {
+  color: #4a2c00;
+}
+.codex-body {
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding-right: 4px;
+}
+.codex-entry {
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(63, 224, 196, 0.28);
+  background: rgba(6, 20, 30, 0.88);
+}
+.codex-entry.locked {
+  opacity: 0.72;
+  border-style: dashed;
+}
+.codex-entry-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.codex-sprite {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  object-fit: contain;
+}
+.codex-entry-meta {
+  flex: 1;
+  min-width: 0;
+}
+.codex-entry-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.codex-entry-title strong {
+  color: #f2feff;
+  font-size: 13px;
+}
+.codex-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(63, 224, 196, 0.16);
+  color: var(--accent);
+  font: 700 10px/1.3 var(--mono);
+}
+.codex-tag.warn {
+  background: rgba(255, 107, 74, 0.2);
+  color: #ffb8a3;
+}
+.codex-tag.gold {
+  background: rgba(255, 209, 102, 0.2);
+  color: var(--gold);
+}
+.codex-desc {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.codex-branches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 7px;
+}
+.codex-branch-mini {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--branch-color, var(--accent)) 45%, transparent);
+  background: rgba(8, 26, 38, 0.85);
+}
+.codex-branch-mini strong {
+  display: block;
+  color: var(--branch-color, var(--accent));
+  font-size: 11px;
+}
+.codex-branch-mini small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+
 
 
 

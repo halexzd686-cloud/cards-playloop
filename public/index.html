@@ -36,6 +36,7 @@
         </div>
         <div class="speed-controls" role="group" aria-label="战斗控制">
           <button type="button" class="mini-btn" id="outpost-btn" title="前哨扩建与基地科技">扩建</button>
+          <button type="button" class="mini-btn" id="codex-btn" title="深海防御塔与敌军图鉴">图鉴</button>
           <button type="button" class="mini-btn" id="speed-btn" title="切换战斗倍速">1×</button>
           <button type="button" class="mini-btn" id="pause-btn" title="暂停战斗">暂停</button>
           <button type="button" class="mini-btn mute-btn" id="mute-btn" title="开关音效" aria-label="开关音效" aria-pressed="false">🔊</button>
@@ -122,6 +123,11 @@
           <button type="button" class="mini-btn" id="ins-close" aria-label="关闭面板">✕</button>
         </div>
         <p class="ins-stats" id="ins-stats"></p>
+        <p class="ins-combat-stats" id="ins-combat-stats" hidden></p>
+        <div id="ins-priority-row" class="ins-priority-row" hidden>
+          <span class="ins-priority-label">索敌</span>
+          <div id="ins-priority-btns" class="ins-priority-btns" role="group" aria-label="索敌优先级"></div>
+        </div>
         <p class="ins-perk" id="ins-perk"></p>
 
         <div id="ins-branches" class="branch-picker" hidden>
@@ -229,6 +235,21 @@
         <div class="result-actions">
           <button type="button" class="primary" id="intel-start-btn">开始第 1 关</button>
         </div>
+      </div>
+    </section>
+
+    <!-- Deep-Sea Tactical Codex Modal (Towers & Enemies Reference) -->
+    <section id="codex-modal" class="full-overlay codex-overlay" aria-labelledby="codex-heading" hidden>
+      <div class="plate panel card codex-card">
+        <div class="inspector-head">
+          <h1 id="codex-heading" tabindex="-1">深海战术图鉴</h1>
+          <button type="button" class="mini-btn" id="codex-close" aria-label="关闭图鉴">✕</button>
+        </div>
+        <div class="codex-tabs" role="tablist">
+          <button type="button" class="mini-btn codex-tab" id="codex-tab-towers" role="tab" aria-selected="true">防御塔 (11)</button>
+          <button type="button" class="mini-btn codex-tab" id="codex-tab-enemies" role="tab" aria-selected="false">深海敌军 (13)</button>
+        </div>
+        <div id="codex-body" class="codex-body"></div>
       </div>
     </section>
 

@@ -12,12 +12,13 @@
 
   const {
     CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, MAX_SLOTS, MAX_BASE_TIER,
-    SPEED_OPTIONS, SONAR_PULSE, MODULES, OUTPOST_UPGRADES,
+    SPEED_OPTIONS, SONAR_PULSE, MODULES, ENEMIES, BOSS_PROFILES, OUTPOST_UPGRADES,
     BASE_UNLOCKED_MODULES, CHEST_POOL_MODULES, ATTACKING_MODULE_TYPES,
+    TARGET_PRIORITIES, TARGET_PRIORITY_LABELS,
     moduleUpgradeCost, moduleRefundScrap, moduleStats, computeLoadoutStats,
     canPlaceModule, generateWave, getModuleBranches, getBranchAvailability,
     hasAllBranchesTaken, needsBranchChoice, applyUpgrade, getSlotCapacityForTier,
-    getOutpostUpgradeCost, canPurchaseOutpostUpgrade, applyOutpostUpgrade,
+    getOutpostUpgradeCost, canPurchaseOutpostUpgrade, applyOutpostUpgrade, sortTargets,
   } = Engine;
 
   const { PHASES } = Flow;
@@ -256,6 +257,9 @@
   let harvesterScrapAcc = 0;
   let outpostOpen = false;
   let outpostListBuilt = false;
+  let codexOpen = false;
+  let codexTab = 'towers';
+  let priorityRowBuilt = false;
   let zoneBannerTimer = null;
   let initialized = false;
   let resettingSave = false;
@@ -365,10 +369,15 @@
     $('speed-btn').disabled = !fs.canInteract;
     $('outpost-btn').disabled = !fs.canInteract;
     $('outpost-btn').setAttribute('aria-pressed', String(outpostOpen));
+    $('codex-btn').disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING;
     $('reset-save').disabled = !fs.canInteract;
     if (!fs.canInteract && outpostOpen) {
       outpostOpen = false;
       $('outpost-drawer').hidden = true;
+    }
+    if ((fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING) && codexOpen) {
+      codexOpen = false;
+      $('codex-modal').hidden = true;
     }
   }
 
@@ -1037,6 +1046,101 @@
     });
   }
 
+  function renderCodex(tab = codexTab) {
+    codexTab = tab;
+    $('codex-tab-towers').setAttribute('aria-selected', String(tab === 'towers'));
+    $('codex-tab-enemies').setAttribute('aria-selected', String(tab === 'enemies'));
+    const body = $('codex-body');
+    body.replaceChildren();
+
+    if (tab === 'towers') {
+      const unlockedSet = new Set(state.unlockedModules || BASE_UNLOCKED_MODULES);
+      for (const [id, def] of Object.entries(MODULES)) {
+        const unlocked = unlockedSet.has(id);
+        const card = document.createElement('div');
+        card.className = `codex-entry${unlocked ? '' : ' locked'}`;
+        const iconHtml = SPRITE_MODULE_TYPES.has(id)
+          ? `<img class="codex-sprite" src="art/sprite/${id}.png" alt="">`
+          : moduleBaseSvg(id, 'codex-sprite');
+        const branches = getModuleBranches(id).map((br) => `
+          <div class="codex-branch-mini" style="--branch-color:${br.color}">
+            ${branchArtSvg(br.id, 'branch-card-icon')}
+            <div><strong>${br.name}</strong><small>${br.tag}</small></div>
+          </div>`).join('');
+        card.innerHTML = `
+          <div class="codex-entry-head">
+            ${iconHtml}
+            <div class="codex-entry-meta">
+              <div class="codex-entry-title">
+                <strong>${def.name}</strong>
+                <span class="codex-tag">${def.detail}</span>
+                <span class="codex-tag gold">⚙${def.buildScrap} ⚡${def.powerCost}</span>
+                <span class="codex-tag${unlocked ? '' : ' warn'}">${unlocked ? '已解锁' : '待宝箱解锁'}</span>
+              </div>
+              <p class="codex-desc">${def.description || def.detail}</p>
+            </div>
+          </div>
+          <div class="codex-branches">${branches}</div>`;
+        body.append(card);
+      }
+      return;
+    }
+
+    // Enemies + 4 Stage Bosses
+    const enemyOrder = ['small', 'medium', 'eel', 'splitter', 'aegis', 'frostbite', 'jammer', 'bulwark', 'giant'];
+    const traitLabels = {
+      fast: '高速突袭',
+      split: '死亡分裂 ×2',
+      shield: '前置护盾',
+      immune_freeze: '免疫冰冻',
+      jammer: '干扰 1 塔瘫痪',
+      armor_resist: '45% 减伤 · 免冻',
+    };
+    for (const kind of enemyOrder) {
+      const def = ENEMIES[kind];
+      if (!def) continue;
+      const sp = enemySprites[kind];
+      const card = document.createElement('div');
+      card.className = 'codex-entry';
+      const traitTag = def.trait ? `<span class="codex-tag warn">${traitLabels[def.trait] || def.trait}</span>` : '';
+      card.innerHTML = `
+        <div class="codex-entry-head">
+          <img class="codex-sprite" src="art/sprite/${sp?.file || 'jelly.png'}" alt="">
+          <div class="codex-entry-meta">
+            <div class="codex-entry-title">
+              <strong>${def.name}</strong>
+              <span class="codex-tag">HP ${def.baseHp} · 速度 ${def.speed}</span>
+              ${traitTag}
+            </div>
+            <p class="codex-desc">撞击伤害 ${def.damage} · 基础残骸 ⚙${def.scrap}${def.baseShield ? ` · 基础护盾 ${def.baseShield}` : ''}</p>
+          </div>
+        </div>`;
+      body.append(card);
+    }
+
+    for (const boss of Object.values(BOSS_PROFILES)) {
+      const card = document.createElement('div');
+      card.className = 'codex-entry';
+      const tags = [];
+      if (boss.immuneFreeze) tags.push('<span class="codex-tag warn">免疫冰冻</span>');
+      if (boss.armorResist > 0) tags.push(`<span class="codex-tag warn">${Math.round(boss.armorResist * 100)}% 减伤</span>`);
+      if (boss.jamCount > 0) tags.push(`<span class="codex-tag warn">干扰 ${boss.jamCount} 塔</span>`);
+      card.innerHTML = `
+        <div class="codex-entry-head">
+          <img class="codex-sprite" src="art/sprite/${boss.sprite}" alt="">
+          <div class="codex-entry-meta">
+            <div class="codex-entry-title">
+              <strong>第 ${boss.stage} 关 BOSS · ${boss.title}</strong>
+              <span class="codex-tag gold">护盾 ${Math.round(boss.shieldRatio * 100)}%</span>
+              ${tags.join('')}
+            </div>
+            <p class="codex-desc">${Intel?.getStageIntel(boss.stage)?.boss?.warning || ''}</p>
+          </div>
+        </div>`;
+      body.append(card);
+    }
+  }
+
   function renderInspector() {
     const panel = $('inspector');
     const fs = flow.getState();
@@ -1104,6 +1208,45 @@
             ? ` · 减伤 ${Math.round(mStats.damageReduction * 100)}%`
             : '';
       $('ins-stats').textContent = `核心上限 +${mStats.maxHp} · 自修 +${mStats.regen}/s${extra}`;
+    }
+
+    const isAttacker = ATTACKING_MODULE_TYPES.includes(installed.type);
+    const combatStatsEl = $('ins-combat-stats');
+    const priorityRow = $('ins-priority-row');
+    if (isAttacker) {
+      combatStatsEl.hidden = false;
+      combatStatsEl.textContent = `本局输出 ${numFmt.format(Math.round(installed.totalDamage || 0))} · 击杀 ${numFmt.format(installed.kills || 0)}`;
+      priorityRow.hidden = false;
+      const btnsEl = $('ins-priority-btns');
+      if (!priorityRowBuilt) {
+        priorityRowBuilt = true;
+        btnsEl.replaceChildren();
+        for (const p of TARGET_PRIORITIES) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'priority-pill';
+          b.dataset.priority = p;
+          b.textContent = TARGET_PRIORITY_LABELS[p] || p;
+          b.addEventListener('click', () => {
+            if (!flow.getState().canInteract || selectedSlot === null) return;
+            const cur = state.loadout[selectedSlot];
+            if (!cur) return;
+            cur.priority = p;
+            audio?.unlock();
+            audio?.playUiClick();
+            renderInspector();
+            persistNow();
+          });
+          btnsEl.append(b);
+        }
+      }
+      const activeP = installed.priority || 'nearest';
+      for (const b of btnsEl.children) {
+        b.setAttribute('aria-pressed', String(b.dataset.priority === activeP));
+      }
+    } else {
+      combatStatsEl.hidden = true;
+      priorityRow.hidden = true;
     }
 
     const branchAvailability = isBranchStep
@@ -1488,7 +1631,7 @@
     return picked.length;
   }
 
-  function applyDamageToEnemy(enemy, dmg, styleClass = '', shieldMult = 1) {
+  function applyDamageToEnemy(enemy, dmg, styleClass = '', shieldMult = 1, sourceMod = null) {
     if (!enemy || enemy.hp <= 0 || dmg <= 0) return;
     const shred = enemy.armorShred && simTimeMs < (enemy.acidUntil || -Infinity) ? enemy.armorShred : 0;
     const effectiveResist = Math.max(0, (enemy.armorResist || 0) - shred);
@@ -1505,7 +1648,11 @@
     }
     const hpShown = Math.min(enemy.hp, remaining);
     enemy.hp -= remaining;
-    showEnemyHit(enemy, absorbed + hpShown, simTimeMs, styleClass);
+    const dealt = absorbed + hpShown;
+    if (sourceMod && dealt > 0) {
+      sourceMod.totalDamage = (sourceMod.totalDamage || 0) + dealt;
+    }
+    showEnemyHit(enemy, dealt, simTimeMs, styleClass);
 
     // Boss phase abilities at 60% HP and 30% HP
     if (enemy.isBossUnit && enemy.hp > 0) {
@@ -1569,6 +1716,7 @@
 
     if (enemy.hp <= 0) {
       state.totalKills += 1;
+      if (sourceMod) sourceMod.kills = (sourceMod.kills || 0) + 1;
       const gain = Math.max(1, Math.round(enemy.scrap * (1 + stats.scrapBonus)));
       state.scrap += gain;
       audio?.playKill(enemy.kind === 'giant' ? 'giant' : enemy.kind === 'small' || enemy.kind === 'eel' ? 'small' : 'medium');
@@ -1703,8 +1851,8 @@
         const dist = Math.hypot(enemy.radius * Math.cos(enemy.angle) - x, enemy.radius * Math.sin(enemy.angle) - y);
         if (dist <= effectiveRange) inRange.push(enemy);
       }
-      inRange.sort((a, b) => a.radius - b.radius);
-      const target = inRange[0] || null;
+      const ordered = sortTargets(inRange, mod.priority || 'nearest');
+      const target = ordered[0] || null;
       mod.target = target;
 
       // Track laser focus ramp time
@@ -1740,7 +1888,7 @@
       if ((mod.type === 'turret' && mStats.aoeRadius > 0) || mod.type === 'torpedo') {
         const salvo = mStats.salvoCount || 1;
         for (let s = 0; s < salvo; s++) {
-          const tUnit = inRange[s % inRange.length];
+          const tUnit = ordered[s % ordered.length];
           const ttx = Math.cos(tUnit.angle) * tUnit.radius;
           const tty = Math.sin(tUnit.angle) * tUnit.radius;
           projectiles.push({
@@ -1751,6 +1899,7 @@
             aoeDamageRatio: mStats.aoeDamageRatio,
             color: mStats.color || '#ff7b3b',
             isCrit,
+            sourceMod: mod,
           });
         }
         continue;
@@ -1758,9 +1907,9 @@
 
       // Multi-beam Laser (Prism / Meltdown)
       if (mod.type === 'laser') {
-        const beamCount = Math.min(inRange.length, mStats.beamTargets || 1);
+        const beamCount = Math.min(ordered.length, mStats.beamTargets || 1);
         for (let b = 0; b < beamCount; b++) {
-          const tUnit = inRange[b];
+          const tUnit = ordered[b];
           const ttx = Math.cos(tUnit.angle) * tUnit.radius;
           const tty = Math.sin(tUnit.angle) * tUnit.radius;
           shotEffects.push({
@@ -1769,7 +1918,7 @@
             width: mod.branch === 'meltdown' ? 3.4 : 2.4,
             createdAt: simTimeMs, expiresAt: simTimeMs + 190,
           });
-          applyDamageToEnemy(tUnit, shotDamage, isCrit ? 'crit' : '');
+          applyDamageToEnemy(tUnit, shotDamage, isCrit ? 'crit' : '', 1, mod);
         }
         continue;
       }
@@ -1786,7 +1935,7 @@
           const ey = Math.sin(enemy.angle) * enemy.radius;
           const d = Math.hypot(ex - tx, ey - ty);
           if (d <= (mStats.aoeRadius || 72)) {
-            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.7), isCrit ? 'crit' : '');
+            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.7), isCrit ? 'crit' : '', 1, mod);
             if (mStats.pullRadius > 0 && d > 6) {
               // Pull enemy toward singularity impact center
               const pull = Math.min(d - 4, mStats.pullStrength || 24);
@@ -1820,7 +1969,7 @@
           const ey = Math.sin(enemy.angle) * enemy.radius;
           const d = Math.hypot(ex - tx, ey - ty);
           if (enemy === target || d <= (mStats.aoeRadius || 36)) {
-            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.6), isCrit ? 'crit' : '');
+            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.6), isCrit ? 'crit' : '', 1, mod);
             enemy.acidDps = Math.max(enemy.acidDps || 0, mStats.acidDps || 0);
             enemy.armorShred = Math.max(enemy.armorShred || 0, mStats.armorShred || 0);
             enemy.acidUntil = Math.max(enemy.acidUntil || 0, simTimeMs + (mStats.acidDurationMs || 4000));
@@ -1852,14 +2001,14 @@
           const ey = Math.sin(enemy.angle) * enemy.radius;
           const d = Math.hypot(ex - tx, ey - ty);
           if (enemy === target || d <= mStats.aoeRadius) {
-            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.6), isCrit ? 'crit' : '', shieldMult);
+            applyDamageToEnemy(enemy, enemy === target ? shotDamage : shotDamage * (mStats.aoeDamageRatio || 0.6), isCrit ? 'crit' : '', shieldMult, mod);
             if (mStats.stunDurationMs > 0) {
               enemy.stunUntil = Math.max(enemy.stunUntil || 0, simTimeMs + mStats.stunDurationMs * (enemy.isBossUnit ? 0.35 : 1));
             }
           }
         }
       } else {
-        applyDamageToEnemy(target, shotDamage, isCrit ? 'crit' : '', shieldMult);
+        applyDamageToEnemy(target, shotDamage, isCrit ? 'crit' : '', shieldMult, mod);
         if (mStats.stunDurationMs > 0) {
           target.stunUntil = Math.max(target.stunUntil || 0, simTimeMs + mStats.stunDurationMs * (target.isBossUnit ? 0.35 : 1));
         }
@@ -1894,7 +2043,7 @@
             createdAt: simTimeMs,
             expiresAt: simTimeMs + 170,
           });
-          applyDamageToEnemy(bestNext, shotDamage * mStats.chainDamageRatio, '', shieldMult);
+          applyDamageToEnemy(bestNext, shotDamage * mStats.chainDamageRatio, '', shieldMult, mod);
           if (mStats.stunDurationMs > 0) {
             bestNext.stunUntil = Math.max(bestNext.stunUntil || 0, simTimeMs + mStats.stunDurationMs * (bestNext.isBossUnit ? 0.35 : 1));
           }
@@ -1930,9 +2079,9 @@
           const ey = Math.sin(enemy.angle) * enemy.radius;
           const d = Math.hypot(ex - proj.tx, ey - proj.ty);
           if (enemy === proj.target) {
-            applyDamageToEnemy(enemy, proj.damage, proj.isCrit ? 'crit' : 'heavy');
+            applyDamageToEnemy(enemy, proj.damage, proj.isCrit ? 'crit' : 'heavy', 1, proj.sourceMod);
           } else if (d <= proj.aoeRadius) {
-            applyDamageToEnemy(enemy, proj.damage * proj.aoeDamageRatio, 'heavy');
+            applyDamageToEnemy(enemy, proj.damage * proj.aoeDamageRatio, 'heavy', 1, proj.sourceMod);
           }
         }
       } else {
@@ -2333,6 +2482,27 @@
     combat.save();
     combat.translate(width / 2, height / 2);
 
+    // Selected tower live range ring preview
+    if (selectedSlot !== null && flow.getState().canInteract) {
+      const sel = state.loadout[selectedSlot];
+      const selPos = positions[selectedSlot];
+      if (sel && selPos && ATTACKING_MODULE_TYPES.includes(sel.type)) {
+        const selStats = moduleStats(sel.type, sel.level, sel.branch);
+        const r = (selStats.range || 195) + stats.rangeBonus;
+        const ringColor = selStats.color || '#3fe0c4';
+        combat.save();
+        combat.fillStyle = `${ringColor}16`;
+        combat.strokeStyle = `${ringColor}99`;
+        combat.lineWidth = 1.6;
+        combat.setLineDash([7, 5]);
+        combat.beginPath();
+        combat.arc(selPos.x, selPos.y, r, 0, fullTurn);
+        combat.fill();
+        combat.stroke();
+        combat.restore();
+      }
+    }
+
     // Core temporary shield ring (Nano-Repair Bay)
     if (shieldHp > 0) {
       combat.save();
@@ -2572,6 +2742,26 @@
     $('outpost-btn').setAttribute('aria-pressed', 'false');
     audio?.playUiClick();
   });
+
+  $('codex-btn').addEventListener('click', () => {
+    const ph = flow.getState().phase;
+    if (ph === PHASES.PAUSED || ph === PHASES.RESUMING) return;
+    audio?.unlock();
+    audio?.playUiClick();
+    codexOpen = !codexOpen;
+    $('codex-modal').hidden = !codexOpen;
+    if (codexOpen) {
+      renderCodex(codexTab);
+      $('codex-heading').focus({ preventScroll: true });
+    }
+  });
+  $('codex-close').addEventListener('click', () => {
+    codexOpen = false;
+    $('codex-modal').hidden = true;
+    audio?.playUiClick();
+  });
+  $('codex-tab-towers').addEventListener('click', () => { audio?.playUiClick(); renderCodex('towers'); });
+  $('codex-tab-enemies').addEventListener('click', () => { audio?.playUiClick(); renderCodex('enemies'); });
 
   document.addEventListener('keydown', (event) => {
     if (!flow.getState().canInteract) return;
