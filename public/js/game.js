@@ -5,6 +5,7 @@
   const Progression = globalThis.AbyssProgression;
   const Storage = globalThis.AbyssStorage;
   const Flow = globalThis.AbyssFlow;
+  const AudioMod = globalThis.AbyssAudio;
 
   const {
     CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, SPEED_OPTIONS, SONAR_PULSE,
@@ -59,6 +60,111 @@
   document.body.append(preview);
 
   const flow = Flow.createFlowController({ initialPhase: PHASES.TITLE });
+  const audio = AudioMod?.createAudioEngine
+    ? AudioMod.createAudioEngine({ storage: globalThis.localStorage })
+    : null;
+
+  function renderMuteButton() {
+    const btn = $('mute-btn');
+    if (!btn) return;
+    const muted = Boolean(audio?.isMuted());
+    btn.textContent = muted ? '🔇' : '🔊';
+    btn.setAttribute('aria-pressed', String(muted));
+    btn.title = muted ? '音效已静音（点击开启）' : '音效已开启（点击静音）';
+  }
+
+  function renderChassisSvg(level, branch, color) {
+    if (!level || level <= 1) return '';
+    const stroke = branch ? (color || '#ffd166') : level >= 4 ? '#ffd166' : '#3fe0c4';
+    let parts = '';
+    // Lv.2+: Twin side stabilizer fins
+    parts += `<path d="M5 32 L13 26 L13 54 L5 48 Z M79 32 L71 26 L71 54 L79 48 Z" fill="${stroke}26" stroke="${stroke}" stroke-width="1.3"/>`;
+    if (level >= 3) {
+      // Lv.3+: Top & bottom armor chevrons + inner technical ring
+      parts += `<path d="M29 6 L42 1 L55 6 M29 74 L42 79 L55 74" fill="none" stroke="${stroke}" stroke-width="1.7" stroke-linecap="round"/>`;
+      parts += `<circle cx="42" cy="40" r="27" fill="none" stroke="${stroke}55" stroke-width="1.2" stroke-dasharray="6 4"/>`;
+    }
+    if (level >= 4) {
+      // Lv.4+: Rotating segmented energy halo
+      parts += `<circle class="chassis-spin" cx="42" cy="40" r="33" fill="none" stroke="${stroke}aa" stroke-width="1.6" stroke-dasharray="10 8"/>`;
+    }
+    if (level >= 5) {
+      // Lv.5 & Lv.6: Pulsing high-energy outer aura ring
+      parts += `<circle class="chassis-pulse" cx="42" cy="40" r="37" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-dasharray="${branch ? '18 6' : '4 5'}"/>`;
+    }
+    return parts;
+  }
+
+  function branchArtSvg(branchId, className = 'slot-branch-art') {
+    const svgStart = `<svg class="${className}" viewBox="0 0 64 64" aria-hidden="true">`;
+    if (branchId === 'plasma') {
+      // Triple-barrel high-speed cyan plasma gatling
+      return `${svgStart}
+        <defs>
+          <radialGradient id="plCore" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#e8ffff"/><stop offset="60%" stop-color="#38f0ff"/><stop offset="100%" stop-color="#0b4e66"/></radialGradient>
+        </defs>
+        <circle class="spin-slow" cx="32" cy="34" r="24" fill="none" stroke="#38f0ff66" stroke-width="1.5" stroke-dasharray="6 6"/>
+        <rect x="20" y="6" width="5" height="26" rx="2" fill="#133d4f" stroke="#38f0ff" stroke-width="1.4"/>
+        <rect x="29.5" y="3" width="5" height="29" rx="2" fill="#1b596e" stroke="#a6fbff" stroke-width="1.5"/>
+        <rect x="39" y="6" width="5" height="26" rx="2" fill="#133d4f" stroke="#38f0ff" stroke-width="1.4"/>
+        <path d="M16 26 L48 26 L52 42 L42 52 L22 52 L12 42 Z" fill="#0c2b3a" stroke="#38f0ff" stroke-width="1.8"/>
+        <path d="M12 33 L18 33 M46 33 L52 33 M14 40 L20 40 M44 40 L50 40" stroke="#7ef6ff" stroke-width="2" stroke-linecap="round"/>
+        <circle class="pulse-core" cx="32" cy="38" r="8.5" fill="url(#plCore)" stroke="#ffffff" stroke-width="1.2"/>
+        <circle cx="22.5" cy="9" r="2" fill="#b4ffff"/><circle cx="32" cy="6" r="2.3" fill="#ffffff"/><circle cx="41.5" cy="9" r="2" fill="#b4ffff"/>
+      </svg>`;
+    }
+    if (branchId === 'heavy') {
+      // Massive broad-bore abyssal siege rail-cannon
+      return `${svgStart}
+        <defs>
+          <radialGradient id="hvCore" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff4cc"/><stop offset="55%" stop-color="#ff7b3b"/><stop offset="100%" stop-color="#5e1b0a"/></radialGradient>
+        </defs>
+        <rect x="22" y="4" width="20" height="28" rx="3" fill="#2a1917" stroke="#ff7b3b" stroke-width="2"/>
+        <rect x="27" y="4" width="10" height="24" rx="1.5" fill="#ff9e52" opacity="0.85"/>
+        <path d="M12 24 L22 20 L42 20 L52 24 L56 44 L44 56 L20 56 L8 44 Z" fill="#1e1416" stroke="#ff7b3b" stroke-width="2.2"/>
+        <path d="M14 30 L20 30 L20 46 L14 46 Z M44 30 L50 30 L50 46 L44 46 Z" fill="#3a201b" stroke="#ffb870" stroke-width="1.3"/>
+        <circle class="pulse-core" cx="32" cy="39" r="9.5" fill="url(#hvCore)" stroke="#ffe0a3" stroke-width="1.6"/>
+        <path d="M22 10 L42 10 M22 16 L42 16" stroke="#ffcf8c" stroke-width="1.6"/>
+      </svg>`;
+    }
+    if (branchId === 'cryo') {
+      // 6-point crystalline frost prism array
+      return `${svgStart}
+        <g class="spin-slow">
+          <polygon points="32,4 38,22 56,18 44,32 56,46 38,42 32,60 26,42 8,46 20,32 8,18 26,22" fill="#10384e" stroke="#6ce8ff" stroke-width="1.8"/>
+        </g>
+        <polygon points="32,14 46,23 46,41 32,50 18,41 18,23" fill="#1a5875" stroke="#c8f8ff" stroke-width="1.8"/>
+        <circle class="pulse-core" cx="32" cy="32" r="7.5" fill="#b8f7ff" stroke="#ffffff" stroke-width="1.5"/>
+      </svg>`;
+    }
+    if (branchId === 'beacon') {
+      // Golden orbital targeting radar array
+      return `${svgStart}
+        <circle cx="32" cy="32" r="24" fill="#1f1b10" stroke="#ffc857" stroke-width="1.8" stroke-dasharray="12 5"/>
+        <g class="spin-slow">
+          <path d="M32 6 L32 16 M32 48 L32 58 M6 32 L16 32 M48 32 L58 32" stroke="#ffe28a" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="32" cy="32" r="16" fill="none" stroke="#ffc857" stroke-width="1.6"/>
+        </g>
+        <polygon points="32,17 44,32 32,47 20,32" fill="#3b2d0c" stroke="#ffe28a" stroke-width="1.8"/>
+        <circle class="pulse-core" cx="32" cy="32" r="6" fill="#fff0a8" stroke="#ff9900" stroke-width="1.6"/>
+      </svg>`;
+    }
+    if (branchId === 'thorns') {
+      // Spiked violet Tesla bulwark
+      return `${svgStart}
+        <polygon points="32,3 39,15 54,12 49,26 61,32 49,38 54,52 39,49 32,61 25,49 10,52 15,38 3,32 15,26 10,12 25,15" fill="#211438" stroke="#b47cff" stroke-width="1.8"/>
+        <polygon points="32,15 47,23 47,41 32,49 17,41 17,23" fill="#321d54" stroke="#dec2ff" stroke-width="1.8"/>
+        <path class="pulse-core" d="M26 24 L35 31 L29 33 L38 41" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    }
+    // nano: Emerald hex-cell bio-nano repair dome
+    return `${svgStart}
+      <circle class="spin-slow" cx="32" cy="32" r="25" fill="none" stroke="#4ef29b88" stroke-width="1.8" stroke-dasharray="9 6"/>
+      <polygon points="32,9 51,20 51,44 32,55 13,44 13,20" fill="#0d2e22" stroke="#4ef29b" stroke-width="2"/>
+      <circle class="pulse-core" cx="32" cy="32" r="12" fill="#17543c" stroke="#9cffc9" stroke-width="1.6"/>
+      <path d="M32 24 V40 M24 32 H40" stroke="#d4ffea" stroke-width="3.6" stroke-linecap="round"/>
+    </svg>`;
+  }
 
   let state = Storage.createDefaultState();
   let stats = computeLoadoutStats(state.loadout, state.maxPower, CORE_HP);
@@ -175,6 +281,7 @@
         const numEl = $('countdown-num');
         numEl.textContent = String(fs.resumeSeconds);
         flash(numEl, 'pop', 650);
+        audio?.playCountdown(fs.resumeSeconds);
       }
     } else {
       lastCountdownNum = 0;
@@ -238,13 +345,17 @@
       element.style.setProperty('--dy', `${y}px`);
       element.innerHTML = `
         <div class="slot-face">
+          <svg class="slot-chassis" viewBox="0 0 84 80" aria-hidden="true"></svg>
           <svg class="hexagon" viewBox="0 0 76 72" aria-hidden="true"><path d="M38 2 74 19v34L38 70 2 53V19Z"/></svg>
           <span class="slot-label"></span>
         </div>
-        <span class="slot-level" hidden></span>`;
+        <span class="slot-level" hidden></span>
+        <div class="slot-pips" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>`;
       const face = element.querySelector('.slot-face');
+      const chassis = element.querySelector('.slot-chassis');
       const label = element.querySelector('.slot-label');
       const levelBadge = element.querySelector('.slot-level');
+      const pips = element.querySelector('.slot-pips');
       face.addEventListener('pointerdown', (event) => {
         if (!flow.getState().canInteract) return;
         const installed = state.loadout[slot];
@@ -252,7 +363,7 @@
         beginDrag(event, installed.type, slot);
       });
       $('slots').append(element);
-      slotViews.push({ element, label, levelBadge, type: null, branch: null, sprite: null, aim: 0 });
+      slotViews.push({ element, chassis, label, levelBadge, pips, type: null, branch: null, level: 0, sprite: null, aim: 0 });
     });
 
     $('tray').replaceChildren();
@@ -342,27 +453,48 @@
 
   function renderSlots() {
     slotViews.forEach((view, slot) => {
-      const { element, label, levelBadge } = view;
+      const { element, chassis, label, levelBadge, pips } = view;
       const installed = state.loadout[slot];
       const type = installed?.type ?? null;
       const branch = installed?.branch ?? null;
+      const level = installed?.level ?? 0;
       const mStats = installed ? moduleStats(installed.type, installed.level, installed.branch) : null;
       const displayName = mStats?.branchName || (type ? MODULES[type].name : '');
+      const isBranched = Boolean(installed && installed.level === MAX_LEVEL && installed.branch);
+      const isBranchReady = Boolean(installed && needsBranchChoice(installed));
 
       if (view.type !== type || view.branch !== branch || !label.hasChildNodes()) {
         view.type = type;
         view.branch = branch;
         view.aim = 0;
         element.classList.toggle('loaded', Boolean(type));
-        label.innerHTML = type ? `${iconSvg(type)}<span class="slot-name">${displayName}</span>` : '空舱';
-        view.sprite = type ? addModuleSprite(label, type, 'slot-sprite') : null;
+        if (!type) {
+          label.textContent = '空舱';
+          view.sprite = null;
+        } else if (isBranched) {
+          label.innerHTML = `${branchArtSvg(branch, 'slot-branch-art')}<span class="slot-name">${displayName}</span>`;
+          view.sprite = label.querySelector('.slot-branch-art');
+        } else {
+          label.innerHTML = `${iconSvg(type)}<span class="slot-name">${displayName}</span>`;
+          view.sprite = addModuleSprite(label, type, 'slot-sprite');
+        }
       }
 
-      const isBranched = Boolean(installed && installed.level === MAX_LEVEL && installed.branch);
-      const isBranchReady = Boolean(installed && needsBranchChoice(installed));
+      if (view.level !== level || view.chassisBranch !== branch) {
+        view.level = level;
+        view.chassisBranch = branch;
+        chassis.innerHTML = renderChassisSvg(level, isBranched ? branch : null, mStats?.color);
+      }
+
       element.classList.toggle('selected', selectedSlot === slot && Boolean(installed));
       element.classList.toggle('branched', isBranched);
       element.classList.toggle('branch-ready', isBranchReady);
+      if (installed) {
+        element.dataset.tier = String(level);
+      } else {
+        delete element.dataset.tier;
+      }
+
       if (isBranched && mStats?.color) {
         element.dataset.branch = installed.branch;
         element.style.setProperty('--branch-color', mStats.color);
@@ -374,6 +506,14 @@
       levelBadge.hidden = !installed;
       if (installed) {
         levelBadge.textContent = isBranched ? 'MAX' : isBranchReady ? 'Lv.5⚡' : `Lv.${installed.level}`;
+      }
+
+      pips.hidden = !installed;
+      if (installed) {
+        const litCount = isBranched ? 5 : Math.min(5, level);
+        Array.from(pips.children).forEach((pip, idx) => {
+          pip.classList.toggle('lit', idx < litCount);
+        });
       }
     });
   }
@@ -460,6 +600,7 @@
           btn.style.setProperty('--branch-color', br.color);
           btn.innerHTML = `
             <div class="branch-card-head">
+              ${branchArtSvg(br.id, 'branch-card-icon')}
               <span class="branch-card-name">${br.name}</span>
             </div>
             <span class="branch-card-tag">${br.tag}</span>
@@ -493,6 +634,8 @@
   function selectSlot(slot) {
     if (!flow.getState().canInteract) return;
     selectedSlot = selectedSlot === slot ? null : slot;
+    audio?.unlock();
+    audio?.playUiClick();
     renderSlots();
     renderInspector();
   }
@@ -509,6 +652,11 @@
     renderSlots();
     renderInspector();
     renderHud();
+    if (!motion.matches && slotViews[selectedSlot]) {
+      flash(slotViews[selectedSlot].element, 'upgrading', 360);
+    }
+    audio?.unlock();
+    audio?.playUpgrade(result.module.level);
     logThreat(`${MODULES[installed.type].name} 升至 Lv.${result.module.level}`);
     persistNow();
   }
@@ -526,6 +674,18 @@
     renderSlots();
     renderInspector();
     renderHud();
+    if (!motion.matches && slotViews[selectedSlot]) {
+      flash(slotViews[selectedSlot].element, 'evolving', 580);
+      const pos = positions[selectedSlot];
+      if (pos) {
+        shockwaves.push({
+          x: pos.x, y: pos.y, maxRadius: 68, color: mStats.color || '#ffd166',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 420,
+        });
+      }
+    }
+    audio?.unlock();
+    audio?.playEvolve(branchId);
     logThreat(`⚡ 终极进化：【${mStats.branchName}】（不可回退）`);
     persistNow();
   }
@@ -538,6 +698,8 @@
     const refund = moduleRefundScrap(installed.type, installed.level);
     state.scrap += refund;
     state.loadout[selectedSlot] = null;
+    audio?.unlock();
+    audio?.playSell();
     logThreat(`拆除 ${mStats.branchName || MODULES[installed.type].name}，回收 ⚙ ${refund}`);
     selectedSlot = null;
     syncStats(false);
@@ -646,6 +808,8 @@
       logThreat(`部署 ${MODULES[type].name} 至 ${slot + 1} 号舱`);
     }
 
+    audio?.unlock();
+    audio?.playPlace();
     syncStats(true);
     renderSlots();
     renderInspector();
@@ -683,6 +847,7 @@
 
     nextWaveAt = null;
     if (!motion.matches) flash(waveBanner, 'wave-start', 300);
+    audio?.playWaveStart(Boolean(currentWaveDef.isBoss));
     if (currentWaveDef.isBoss) {
       logThreat(`⚠ 深渊 BOSS 降临 · 第 ${waveNumber} 波！`);
     } else {
@@ -724,6 +889,7 @@
       state.totalKills += 1;
       const gain = Math.max(1, Math.round(enemy.scrap * (1 + stats.scrapBonus)));
       state.scrap += gain;
+      audio?.playKill(enemy.kind);
       showScrapGain(Math.cos(enemy.angle) * enemy.radius, Math.sin(enemy.angle) * enemy.radius, gain);
     }
   }
@@ -788,6 +954,7 @@
           x: 0, y: 0, maxRadius: DISTANCE_TO_SLOT + 180, color: '#6ce8ff',
           createdAt: simTimeMs, expiresAt: simTimeMs + 520,
         });
+        audio?.playFreeze();
         logThreat(`❄ 极寒共鸣释放 · 冻结敌群 ${(stats.freezeDurationMs / 1000).toFixed(1)}s`);
       }
     }
@@ -811,6 +978,7 @@
 
       if (!target || mod.fireCooldownMs > 0) continue;
       mod.fireCooldownMs = mStats.fireIntervalMs;
+      audio?.playShoot(mod.branch || null);
 
       const isCrit = stats.critChance > 0 && Math.random() < stats.critChance;
       const critMult = isCrit ? stats.critMultiplier : 1;
@@ -895,6 +1063,7 @@
       if (dist <= step + 8) {
         // Impact & AOE splash!
         projectiles.splice(i, 1);
+        audio?.playExplosion();
         shockwaves.push({
           x: proj.tx, y: proj.ty, maxRadius: proj.aoeRadius, color: proj.color,
           createdAt: simTimeMs, expiresAt: simTimeMs + 280,
@@ -944,6 +1113,7 @@
           state.hp = Math.max(0, state.hp - taken);
         }
         lastHitAt = simTimeMs;
+        audio?.playCoreHit();
         if (!motion.matches) {
           if (threeActive) threeStage.triggerCoreHit();
           flash(game, 'core-pulse', 400);
@@ -952,6 +1122,7 @@
 
         // Thorns Bastion retaliation shockwave
         if (stats.thornsDamage > 0) {
+          audio?.playThorns();
           shockwaves.push({
             x: 0, y: 0, maxRadius: DISTANCE_TO_SLOT * 1.15, color: '#b47cff',
             createdAt: simTimeMs, expiresAt: simTimeMs + 300,
@@ -993,6 +1164,8 @@
     if (!flow.getState().canInteract || simTimeMs < sonarCooldownUntil) return;
     sonarActiveUntil = simTimeMs + SONAR_PULSE.durationMs;
     sonarCooldownUntil = simTimeMs + SONAR_PULSE.cooldownMs;
+    audio?.unlock();
+    audio?.playSonar();
     if (!motion.matches) {
       if (threeActive) threeStage.triggerSonarPulse();
       else addEffect('sonar-ring', 3000);
@@ -1229,6 +1402,7 @@
       const tickRes = flow.tick(rawDt);
       syncFlowUI();
       if (tickRes.resumed) {
+        audio?.playCountdown(0);
         logThreat('防线恢复运转！');
       }
     }
@@ -1263,6 +1437,8 @@
 
   $('start-game-btn').addEventListener('click', () => {
     if (!initialized) return;
+    audio?.unlock();
+    audio?.playUiClick();
     if (pendingOffline) {
       flow.openModal();
       syncFlowUI();
@@ -1288,14 +1464,28 @@
 
   $('speed-btn').addEventListener('click', () => {
     if (!flow.getState().canInteract) return;
+    audio?.unlock();
+    audio?.playUiClick();
     const idx = SPEED_OPTIONS.indexOf(state.speed);
     state.speed = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length];
     renderHud();
     persistNow();
   });
 
+  $('mute-btn').addEventListener('click', () => {
+    if (!audio) return;
+    const muted = audio.toggleMute();
+    renderMuteButton();
+    if (!muted) {
+      audio.unlock();
+      audio.playUiClick();
+    }
+  });
+
   $('pause-btn').addEventListener('click', () => {
     if (!flow.pause()) return;
+    audio?.unlock();
+    audio?.playPause();
     clearDrag();
     selectedSlot = null;
     renderSlots();
@@ -1307,6 +1497,7 @@
 
   $('resume-game-btn').addEventListener('click', () => {
     if (!flow.resume()) return;
+    audio?.unlock();
     lastFrameNow = performance.now();
     syncFlowUI();
     renderHud();
@@ -1408,6 +1599,7 @@
     }
 
     initialized = true;
+    renderMuteButton();
     renderTitleScreen();
     syncFlowUI();
     renderHud();
