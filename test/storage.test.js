@@ -13,26 +13,31 @@ function memoryStorage() {
   };
 }
 
-test('saveState and loadState round-trip state safely', () => {
+test('saveState and loadState round-trip V3 outpost expansion and tech', () => {
   const mem = memoryStorage();
   const initial = Storage.createDefaultState(1000);
   initial.scrap = 320;
   initial.wave = 7;
   initial.bestWave = 9;
+  initial.maxSlots = 6;
+  initial.maxPower = 12;
+  initial.tech = { firepower: 1, salvage: 2, hull: 3 };
+  initial.hp = 280;
   initial.loadout[0] = { type: 'turret', slot: 0, level: 4 };
+  initial.loadout[5] = { type: 'sonar', slot: 5, level: 6, branch: 'beacon' };
 
   const saved = Storage.saveState(initial, mem, 5000);
   assert.equal(saved.ok, true);
-  assert.equal(Storage.SCHEMA_VERSION, 2);
-  assert.equal(saved.state.version, 2);
+  assert.equal(Storage.SCHEMA_VERSION, 3);
+  assert.deepEqual(saved.state, {
+    ...initial,
+    version: 3,
+    savedAt: 5000,
+    loadout: [{ ...initial.loadout[0], branch: null }, null, null, null, null, initial.loadout[5]],
+  });
 
   const loaded = Storage.loadState(mem, 9000);
-  assert.equal(loaded.found, true);
-  assert.equal(loaded.state.scrap, 320);
-  assert.equal(loaded.state.wave, 7);
-  assert.equal(loaded.state.bestWave, 9);
-  assert.equal(loaded.state.savedAt, 5000);
-  assert.deepEqual(loaded.state.loadout[0], { type: 'turret', slot: 0, level: 4, branch: null });
+  assert.deepEqual(loaded, { found: true, state: saved.state });
 });
 
 test('loadState migrates legacy level 6 and level 8 modules from the V1 key', () => {
@@ -48,16 +53,53 @@ test('loadState migrates legacy level 6 and level 8 modules from the V1 key', ()
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 2);
+  assert.equal(state.version, 3);
   assert.equal(state.savedAt, 5000);
   assert.equal(state.wave, 12);
   assert.equal(state.bestWave, 14);
   assert.equal(state.scrap, 800);
+  assert.equal(state.maxSlots, 3);
+  assert.equal(state.maxPower, 6);
+  assert.deepEqual(state.tech, { firepower: 0, salvage: 0, hull: 0 });
   assert.deepEqual(state.loadout, [
     { type: 'turret', slot: 0, level: 5, branch: null },
     null,
     { type: 'sonar', slot: 2, level: 5, branch: null },
   ]);
+});
+
+test('loadState migrates V2 outpost limits and preserves branch choices', () => {
+  const mem = memoryStorage();
+  const turret = { type: 'turret', slot: 5, level: 6, branch: 'plasma' };
+  mem.setItem(Storage.SAVE_KEY, JSON.stringify({
+    version: 2,
+    maxSlots: 8,
+    maxPower: 14,
+    loadout: [null, null, null, null, null, turret, { ...turret, slot: 6 }],
+  }));
+
+  const { found, state } = Storage.loadState(mem, 9000);
+  assert.equal(found, true);
+  assert.equal(state.version, 3);
+  assert.equal(state.maxSlots, 6);
+  assert.equal(state.maxPower, 12);
+  assert.deepEqual(state.tech, { firepower: 0, salvage: 0, hull: 0 });
+  assert.deepEqual(state.loadout, [null, null, null, null, null, turret]);
+});
+
+test('sanitizeState bounds outpost values and caps HP using hull tech', () => {
+  const cleaned = Storage.sanitizeState({
+    maxSlots: 1,
+    maxPower: 4,
+    tech: { firepower: -1, salvage: 2.9, hull: 8, extra: 5 },
+    hp: 999,
+  }, 2000);
+
+  assert.equal(cleaned.maxSlots, 3);
+  assert.equal(cleaned.maxPower, 6);
+  assert.deepEqual(cleaned.tech, { firepower: 0, salvage: 2, hull: 5 });
+  assert.equal(cleaned.hp, 420);
+  assert.deepEqual(Storage.createDefaultState(2000).tech, { firepower: 0, salvage: 0, hull: 0 });
 });
 
 test('a valid level 6 branch round-trips and its HP applies during sanitization', () => {

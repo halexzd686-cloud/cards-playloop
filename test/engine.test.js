@@ -8,6 +8,12 @@ test('browser global and CommonJS export expose the same AbyssEngine API', () =>
   assert.equal(globalThis.AbyssEngine, Engine);
   assert.equal(Engine.MAX_LEVEL, 6);
   assert.equal(Engine.BRANCH_LEVEL, 6);
+  assert.equal(Engine.MAX_SLOTS, 6);
+  assert.equal(Engine.MAX_POWER, 12);
+  assert.equal(Engine.POWER_STEP, 2);
+  assert.equal(Engine.TECH_MAX_LEVEL, 5);
+  assert.deepEqual(Engine.DEFAULT_TECH, { firepower: 0, salvage: 0, hull: 0 });
+  assert.equal(Object.isFrozen(Engine.DEFAULT_TECH), true);
 });
 
 test('moduleUpgradeCost uses the steeper cost curve for each module', () => {
@@ -157,6 +163,65 @@ test('applyUpgrade returns a new module and deducts the cost only on success', (
   assert.deepEqual(Engine.applyUpgrade(level5, 700), { ok: false, reason: 'branch_required', requiresBranch: true });
 });
 
+test('outpost upgrades charge each tier and stop at the slot, power and tech caps', () => {
+  const costsByKind = {
+    slots: [220, 520, 1080],
+    power: [160, 380, 820],
+    firepower: [140, 290, 540, 920, 1450],
+    salvage: [120, 260, 480, 840, 1320],
+    hull: [110, 240, 450, 780, 1240],
+  };
+  const turret = Object.freeze({ type: 'turret', level: 1, slot: 0 });
+  const loadout = Object.freeze([turret, null, null]);
+
+  for (const [kind, costs] of Object.entries(costsByKind)) {
+    assert.deepEqual(Engine.OUTPOST_UPGRADES[kind].costs, costs);
+    let state = { loadout, scrap: costs.reduce((total, cost) => total + cost, 0) };
+    for (const [index, cost] of costs.entries()) {
+      Object.freeze(state);
+      assert.equal(Engine.getOutpostUpgradeCost(state, kind), cost);
+      assert.deepEqual(Engine.canPurchaseOutpostUpgrade(state, kind), { ok: true, cost });
+      const upgrade = Engine.applyOutpostUpgrade(state, kind);
+      assert.equal(upgrade.ok, true);
+      assert.equal(upgrade.cost, cost);
+      const next = upgrade.state;
+      assert.notEqual(next, state);
+      assert.equal(next.scrap, state.scrap - cost);
+      const level = index + 1;
+      if (kind === 'slots') {
+        assert.equal(next.maxSlots, 3 + level);
+        assert.notEqual(next.loadout, state.loadout);
+        assert.deepEqual(next.loadout, [...state.loadout, null]);
+        assert.equal(next.loadout.length, next.maxSlots);
+        Object.freeze(next.loadout);
+      } else if (kind === 'power') {
+        assert.equal(next.maxPower, 6 + 2 * level);
+      } else {
+        assert.notEqual(next.tech, state.tech);
+        assert.deepEqual(next.tech, { ...Engine.DEFAULT_TECH, [kind]: level });
+        Object.freeze(next.tech);
+      }
+      state = next;
+    }
+    assert.equal(state.scrap, 0);
+    assert.equal(Engine.getOutpostUpgradeCost(state, kind), null);
+    assert.deepEqual(Engine.canPurchaseOutpostUpgrade(state, kind), { ok: false, reason: 'maxed' });
+    assert.deepEqual(Engine.applyOutpostUpgrade(state, kind), { ok: false, reason: 'maxed' });
+  }
+});
+
+test('outpost upgrade checks reject unknown kinds and insufficient scrap', () => {
+  const state = Object.freeze({ scrap: 159 });
+  assert.equal(Engine.getOutpostUpgradeCost(state, 'constructor'), null);
+  assert.deepEqual(Engine.canPurchaseOutpostUpgrade(state, 'constructor'), { ok: false, reason: 'unknown' });
+  assert.deepEqual(Engine.applyOutpostUpgrade(state, 'power'), { ok: false, reason: 'no_scrap', cost: 160 });
+
+  const oddPower = { scrap: 820, maxPower: 11 };
+  assert.deepEqual(Engine.applyOutpostUpgrade(oddPower, 'power'), {
+    ok: true, cost: 820, state: { scrap: 0, maxPower: 12 },
+  });
+});
+
 test('computeLoadoutStats aggregates power, HP, regen, slow, and vulnerability-boosted DPS', () => {
   const loadout = [
     { type: 'turret', slot: 0 },
@@ -165,7 +230,7 @@ test('computeLoadoutStats aggregates power, HP, regen, slow, and vulnerability-b
   ];
   assert.deepEqual(Engine.computeLoadoutStats(loadout), {
     powerUsed: 5, powerLeft: 1, maxHp: 165, regen: 1.6, passiveSlow: 0.48, vulnerability: 0.2,
-    damageReduction: 0, totalDps: 16.6, critChance: 0, critMultiplier: 1, rangeBonus: 0,
+    damageReduction: 0, totalDps: 16.6, firepowerMult: 1, critChance: 0, critMultiplier: 1, rangeBonus: 0,
     freezeIntervalMs: 0, freezeDurationMs: 0, thornsDamage: 0, thornsKnockback: 0,
     shieldMax: 0, shieldIntervalMs: 0, scrapBonus: 0,
   });
@@ -188,12 +253,27 @@ test('computeLoadoutStats combines branches and caps stacked armor effects', () 
   ];
   const expected = {
     powerUsed: 15, powerLeft: 1, maxHp: 1300, regen: 37.9, passiveSlow: 0.72, vulnerability: 0.55,
-    damageReduction: 0.65, totalDps: 318.8, critChance: 0.25, critMultiplier: 1.75, rangeBonus: 35,
+    damageReduction: 0.65, totalDps: 318.8, firepowerMult: 1, critChance: 0.25, critMultiplier: 1.75, rangeBonus: 35,
     freezeIntervalMs: 6000, freezeDurationMs: 1400, thornsDamage: 110, thornsKnockback: 42,
-    shieldMax: 225, shieldIntervalMs: 12000, scrapBonus: 0.6,
+    shieldMax: 225, shieldIntervalMs: 12000, scrapBonus: 0.75,
   };
   assert.deepEqual(Engine.computeLoadoutStats(loadout, 16, 150), expected);
   assert.deepEqual(Engine.computeLoadoutStats([...loadout].reverse(), 16, 150), expected);
+  assert.equal(Engine.computeLoadoutStats(loadout, 16, 150, { salvage: 5 }).scrapBonus, 1.2);
+});
+
+test('computeLoadoutStats combines tech bonuses with module stats', () => {
+  const loadout = [
+    { type: 'turret', level: 1 },
+    { type: 'sonar', level: 6, branch: 'beacon' },
+    { type: 'armor', level: 6, branch: 'nano' },
+  ];
+  const stats = Engine.computeLoadoutStats(loadout, 10, 150, { firepower: 2, salvage: 3, hull: 2 });
+  assert.equal(stats.firepowerMult, 1.2);
+  assert.equal(stats.totalDps, 30.5);
+  assert.equal(stats.maxHp, 480);
+  assert.equal(stats.scrapBonus, 0.61);
+  assert.deepEqual(Engine.computeLoadoutStats(loadout, 10, 150, null), Engine.computeLoadoutStats(loadout, 10, 150));
 });
 
 test('canPlaceModule enforces scrap, power, slot bounds, and free moves', () => {
@@ -230,4 +310,35 @@ test('generateWave scales HP and scrap and marks every 5th/10th wave as elite/bo
   assert.equal(w10.isBoss, true);
   assert.ok(w10.clearBonus > w1.clearBonus * 3);
   assert.ok(w10.spawn.some((g) => g.kind === 'giant'));
+});
+
+test('generateWave introduces eels, splitters and aegis units at their unlock waves', () => {
+  const groupAt = (wave, kind) => Engine.generateWave(wave).spawn.find((group) => group.kind === kind);
+  for (const [kind, firstWave, firstCount, nextWave, maxCount] of [
+    ['eel', 4, 2, 6, 10],
+    ['splitter', 6, 1, 9, 5],
+    ['aegis', 8, 1, 11, 5],
+  ]) {
+    assert.equal(groupAt(firstWave - 1, kind), undefined);
+    assert.equal(groupAt(firstWave, kind).count, firstCount);
+    assert.equal(groupAt(nextWave, kind).count, firstCount + 1);
+    assert.equal(groupAt(50, kind).count, maxCount);
+  }
+  assert.equal(groupAt(4, 'eel').speed, 44);
+  assert.equal(Engine.ENEMIES.splitter.trait, 'split');
+  assert.equal(Engine.ENEMIES.splitter.splitCount, 2);
+  assert.equal(groupAt(8, 'aegis').shield, 124);
+});
+
+test('generateWave gives bosses titles, scaled shields and abilities', () => {
+  const giantAt = (wave) => Engine.generateWave(wave).spawn.find((group) => group.kind === 'giant');
+  assert.equal(giantAt(5).isBossUnit, undefined);
+  for (const [wave, title] of [[10, '深渊利维坦'], [20, '午夜巨兽'], [30, '深渊主宰'], [40, '深渊主宰']]) {
+    const boss = giantAt(wave);
+    assert.equal(boss.isBossUnit, true);
+    assert.equal(boss.bossTitle, title);
+    assert.equal(boss.shield, Math.round(boss.hp * 0.35));
+    assert.deepEqual(boss.bossAbilities, ['summon', 'shield_enrage']);
+  }
+  assert.equal(giantAt(10).shield, 305);
 });

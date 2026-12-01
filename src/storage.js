@@ -6,7 +6,7 @@
     : globalThis.AbyssEngine;
 
   const SAVE_KEY = 'abyss07_idle_save_v1';
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
 
   function createDefaultState(now = Date.now()) {
     return {
@@ -18,22 +18,29 @@
       totalKills: 0,
       maxSlots: engine.BASE_SLOTS,
       maxPower: engine.BASE_POWER,
+      tech: { ...engine.DEFAULT_TECH },
       speed: 1,
       hp: engine.CORE_HP,
       loadout: Array(engine.BASE_SLOTS).fill(null),
     };
   }
 
+  function clampInteger(value, min, max) {
+    if (!Number.isFinite(value)) return min;
+    return Math.min(max, Math.max(min, Math.floor(value)));
+  }
+
   function sanitizeState(raw, now = Date.now()) {
     const base = createDefaultState(now);
     if (!raw || typeof raw !== 'object') return base;
 
-    const maxSlots = Number.isInteger(raw.maxSlots) && raw.maxSlots >= engine.BASE_SLOTS && raw.maxSlots <= 12
-      ? raw.maxSlots
-      : base.maxSlots;
-    const maxPower = Number.isFinite(raw.maxPower) && raw.maxPower >= engine.BASE_POWER
-      ? Math.floor(raw.maxPower)
-      : base.maxPower;
+    const maxSlots = clampInteger(raw.maxSlots, engine.BASE_SLOTS, engine.MAX_SLOTS);
+    const maxPower = clampInteger(raw.maxPower, engine.BASE_POWER, engine.MAX_POWER);
+    const tech = {
+      firepower: clampInteger(raw.tech?.firepower, 0, engine.TECH_MAX_LEVEL),
+      salvage: clampInteger(raw.tech?.salvage, 0, engine.TECH_MAX_LEVEL),
+      hull: clampInteger(raw.tech?.hull, 0, engine.TECH_MAX_LEVEL),
+    };
 
     const loadout = Array(maxSlots).fill(null);
     if (Array.isArray(raw.loadout)) {
@@ -52,7 +59,7 @@
       }
     }
 
-    const stats = engine.computeLoadoutStats(loadout, maxPower, engine.CORE_HP);
+    const stats = engine.computeLoadoutStats(loadout, maxPower, engine.CORE_HP, tech);
     const wave = Number.isInteger(raw.wave) && raw.wave >= 1 ? raw.wave : 1;
     const bestWave = Number.isInteger(raw.bestWave) && raw.bestWave >= wave ? raw.bestWave : wave;
     const scrap = Number.isFinite(raw.scrap) && raw.scrap >= 0 ? Math.floor(raw.scrap) : base.scrap;
@@ -70,6 +77,7 @@
       totalKills,
       maxSlots,
       maxPower,
+      tech,
       speed,
       hp,
       loadout,

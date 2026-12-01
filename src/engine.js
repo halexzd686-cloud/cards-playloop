@@ -4,14 +4,42 @@
   const CORE_HP = 120;
   const CORE_RADIUS = 36;
   const BASE_POWER = 6;
+  const MAX_POWER = 12;
+  const POWER_STEP = 2;
   const DISTANCE_TO_SLOT = 96;
   const BASE_SLOTS = 3;
+  const MAX_SLOTS = 6;
+  const TECH_MAX_LEVEL = 5;
+  const DEFAULT_TECH = Object.freeze({ firepower: 0, salvage: 0, hull: 0 });
   const MAX_LEVEL = 6;
   const BRANCH_LEVEL = 6;
   const STARTING_SCRAP = 60;
   const REFUND_RATE = 0.7;
   const SPEED_OPTIONS = [1, 2, 4];
   const SONAR_PULSE = { durationMs: 4000, cooldownMs: 14000, slow: 0.65 };
+
+  const OUTPOST_UPGRADES = {
+    slots: {
+      id: 'slots', name: '扩建舱位', detail: '增加 1 个防御模块槽位',
+      costs: [220, 520, 1080], max: MAX_SLOTS,
+    },
+    power: {
+      id: 'power', name: '反应堆扩容', detail: '电力上限 +2 ⚡',
+      costs: [160, 380, 820], step: POWER_STEP, max: MAX_POWER,
+    },
+    firepower: {
+      id: 'firepower', name: '武器超频科技', detail: '全体炮塔伤害 +10%',
+      costs: [140, 290, 540, 920, 1450], perLevel: 0.10, max: TECH_MAX_LEVEL,
+    },
+    salvage: {
+      id: 'salvage', name: '残骸精炼科技', detail: '击杀与波次残骸 +12%',
+      costs: [120, 260, 480, 840, 1320], perLevel: 0.12, max: TECH_MAX_LEVEL,
+    },
+    hull: {
+      id: 'hull', name: '钛合金龙骨', detail: '核心最大生命 +60',
+      costs: [110, 240, 450, 780, 1240], perLevel: 60, max: TECH_MAX_LEVEL,
+    },
+  };
 
   const MODULES = {
     turret: {
@@ -137,6 +165,9 @@
     small: { name: '发光水母', baseHp: 14, speed: 28, damage: 7, scrap: 8 },
     medium: { name: '装甲蟹', baseHp: 52, speed: 21, damage: 14, scrap: 24 },
     giant: { name: '深渊巨兽', baseHp: 180, speed: 14, damage: 32, scrap: 90 },
+    eel: { name: '电鳗潜行者', baseHp: 11, speed: 44, damage: 9, scrap: 12, trait: 'fast' },
+    splitter: { name: '分裂母体', baseHp: 68, speed: 19, damage: 16, scrap: 30, trait: 'split', splitCount: 2 },
+    aegis: { name: '深海盾卫', baseHp: 85, baseShield: 55, speed: 17, damage: 18, scrap: 38, trait: 'shield' },
   };
 
   function isValidBranch(type, branch) {
@@ -263,9 +294,57 @@
     };
   }
 
-  function computeLoadoutStats(loadout, maxPower = BASE_POWER, baseHp = CORE_HP) {
+  function getOutpostUpgradeCost(state, kind) {
+    if (kind === 'slots') {
+      const maxSlots = state.maxSlots ?? BASE_SLOTS;
+      const index = maxSlots - BASE_SLOTS;
+      return maxSlots < MAX_SLOTS ? OUTPOST_UPGRADES.slots.costs[index] ?? null : null;
+    }
+    if (kind === 'power') {
+      const maxPower = state.maxPower ?? BASE_POWER;
+      const index = Math.floor((maxPower - BASE_POWER) / POWER_STEP);
+      return maxPower < MAX_POWER ? OUTPOST_UPGRADES.power.costs[index] ?? null : null;
+    }
+    if (Object.hasOwn(DEFAULT_TECH, kind)) {
+      const level = state.tech?.[kind] ?? 0;
+      return level < TECH_MAX_LEVEL ? OUTPOST_UPGRADES[kind].costs[level] ?? null : null;
+    }
+    return null;
+  }
+
+  function canPurchaseOutpostUpgrade(state, kind) {
+    if (!Object.hasOwn(OUTPOST_UPGRADES, kind)) return { ok: false, reason: 'unknown' };
+    const cost = getOutpostUpgradeCost(state, kind);
+    if (cost === null) return { ok: false, reason: 'maxed' };
+    if (!(state.scrap >= cost)) return { ok: false, reason: 'no_scrap', cost };
+    return { ok: true, cost };
+  }
+
+  function applyOutpostUpgrade(state, kind) {
+    const check = canPurchaseOutpostUpgrade(state, kind);
+    if (!check.ok) return check;
+
+    const { cost } = check;
+    const next = { ...state, scrap: state.scrap - cost };
+    if (kind === 'slots') {
+      const currentSlots = state.maxSlots ?? BASE_SLOTS;
+      next.maxSlots = currentSlots + 1;
+      next.loadout = Array.from({ length: currentSlots }, (_, slot) => state.loadout?.[slot] ?? null);
+      next.loadout.push(null);
+    } else if (kind === 'power') {
+      next.maxPower = Math.min(MAX_POWER, (state.maxPower ?? BASE_POWER) + POWER_STEP);
+    } else {
+      next.tech = { ...DEFAULT_TECH, ...state.tech, [kind]: (state.tech?.[kind] ?? 0) + 1 };
+    }
+    return { ok: true, cost, state: next };
+  }
+
+  function computeLoadoutStats(loadout, maxPower = BASE_POWER, baseHp = CORE_HP, tech = null) {
+    const hullBonus = (tech?.hull ?? 0) * OUTPOST_UPGRADES.hull.perLevel;
+    const firepowerMult = Math.round((1 + (tech?.firepower ?? 0) * OUTPOST_UPGRADES.firepower.perLevel) * 100) / 100;
+    const salvageBonus = (tech?.salvage ?? 0) * OUTPOST_UPGRADES.salvage.perLevel;
     let powerUsed = 0;
-    let maxHp = baseHp;
+    let maxHp = baseHp + hullBonus;
     let regen = 0.4; // Base core micro-repair so idle play stabilizes between waves
     let passiveSlow = 0;
     let vulnerability = 0;
@@ -315,7 +394,7 @@
 
     critChance = Math.min(0.5, critChance);
     const critDpsMultiplier = 1 + critChance * (critMultiplier - 1);
-    const effectiveDps = Math.round(totalDps * (1 + vulnerability) * critDpsMultiplier * 10) / 10;
+    const effectiveDps = Math.round(totalDps * firepowerMult * (1 + vulnerability) * critDpsMultiplier * 10) / 10;
     return {
       powerUsed,
       powerLeft: maxPower - powerUsed,
@@ -325,6 +404,7 @@
       vulnerability,
       damageReduction: Math.min(0.65, damageReduction),
       totalDps: effectiveDps,
+      firepowerMult,
       critChance,
       critMultiplier,
       rangeBonus,
@@ -334,7 +414,7 @@
       thornsKnockback,
       shieldMax,
       shieldIntervalMs,
-      scrapBonus: Math.min(0.6, scrapBonus),
+      scrapBonus: Math.round(Math.min(1.2, scrapBonus + salvageBonus) * 100) / 100,
     };
   }
 
@@ -380,11 +460,32 @@
       const medCount = Math.min(8, 1 + Math.floor((wave - 2) / 2));
       spawn.push(makeGroup('medium', medCount));
     }
+    if (wave >= 4) {
+      const eelCount = Math.min(10, 2 + Math.floor((wave - 4) / 2));
+      spawn.push(makeGroup('eel', eelCount));
+    }
+    if (wave >= 6) {
+      const splitterCount = Math.min(5, 1 + Math.floor((wave - 6) / 3));
+      spawn.push(makeGroup('splitter', splitterCount));
+    }
+    if (wave >= 8) {
+      const aegisCount = Math.min(5, 1 + Math.floor((wave - 8) / 3));
+      const shield = Math.round(ENEMIES.aegis.baseShield * hpScale);
+      spawn.push({ ...makeGroup('aegis', aegisCount), shield });
+    }
     if (isMiniBoss) {
       spawn.push(makeGroup('giant', 1, 1.0, 1.2));
     }
     if (isBoss) {
-      spawn.push(makeGroup('giant', 1, 1.85, 2.5));
+      const boss = makeGroup('giant', 1, 1.85, 2.5);
+      const bossTitle = wave >= 30 ? '深渊主宰' : wave >= 20 ? '午夜巨兽' : '深渊利维坦';
+      spawn.push({
+        ...boss,
+        isBossUnit: true,
+        bossTitle,
+        shield: Math.round(boss.hp * 0.35),
+        bossAbilities: ['summon', 'shield_enrage'],
+      });
     }
 
     const clearBonus = Math.round((18 + wave * 6) * (isBoss ? 2.5 : 1));
@@ -395,14 +496,20 @@
     CORE_HP,
     CORE_RADIUS,
     BASE_POWER,
+    MAX_POWER,
+    POWER_STEP,
     DISTANCE_TO_SLOT,
     BASE_SLOTS,
+    MAX_SLOTS,
+    TECH_MAX_LEVEL,
+    DEFAULT_TECH,
     MAX_LEVEL,
     BRANCH_LEVEL,
     STARTING_SCRAP,
     REFUND_RATE,
     SPEED_OPTIONS,
     SONAR_PULSE,
+    OUTPOST_UPGRADES,
     MODULES,
     ENEMIES,
     isValidBranch,
@@ -414,6 +521,9 @@
     moduleStats,
     canUpgradeModule,
     applyUpgrade,
+    getOutpostUpgradeCost,
+    canPurchaseOutpostUpgrade,
+    applyOutpostUpgrade,
     computeLoadoutStats,
     canPlaceModule,
     generateWave,
