@@ -9,6 +9,7 @@
   const requestedVariant = new URLSearchParams(location.search).get('v');
   const variant = ['fear', 'gain', 'curious'].includes(requestedVariant) ? requestedVariant : 'fear';
   const percent = new Intl.NumberFormat('zh-CN', { style: 'percent' });
+  const damageFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const stepMs = 1000 / 60;
   const fullTurn = Math.PI * 2;
@@ -22,6 +23,9 @@
   const game = document.querySelector('.game');
   const arena = document.querySelector('.arena');
   const core = document.querySelector('.core');
+  const banner = document.querySelector('.banner');
+  const shakeWrap = $('shake-wrap');
+  const fxLayer = document.querySelector('.fx-layer');
   const stages = Array.from(document.querySelectorAll('[data-stage]'));
   const scores = Array.from(document.querySelectorAll('[data-score]'));
   const scene = $('scene').getContext('2d');
@@ -32,12 +36,13 @@
   }));
   const loadout = Array(SLOT_COUNT).fill(null);
   const enemies = [];
+  const enemyHits = new WeakMap();
   const particles = Array.from({ length: 20 }, () => ({
     x: Math.random(), y: Math.random(), radius: 1 + Math.random(), alpha: 0.15 + Math.random() * 0.25,
   }));
   const slotViews = [];
   const preview = document.createElement('div');
-  preview.className = 'drag-preview';
+  preview.className = 'plate chip drag-preview';
   preview.hidden = true;
   document.body.append(preview);
 
@@ -100,7 +105,7 @@
 
     Object.entries(modules).forEach(([type, { name, detail }]) => {
       const element = document.createElement('div');
-      element.className = 'tray-module';
+      element.className = 'plate panel tray-module';
       element.innerHTML = `${icon(type)}<div class="module-copy"><strong>${name}</strong><small>${detail}</small></div>
         <span class="module-cost">⚡ ${MODULES[type].cost}</span>`;
       element.addEventListener('pointerdown', (event) => beginDrag(event, type, null));
@@ -112,6 +117,7 @@
   function renderHud() {
     $('power').textContent = `${powerLeft} / ${POWER}`;
     $('integrity').textContent = percent.format(hp / maxHp);
+    $('integrity-pill').classList.toggle('low', hp / maxHp < 0.5);
   }
 
   function renderDeployment() {
@@ -147,6 +153,31 @@
     element.classList.remove(className);
     void element.offsetWidth;
     element.classList.add(className);
+  }
+
+  function addEffect(className) {
+    const effect = document.createElement('span');
+    effect.className = className;
+    for (const event of ['animationend', 'animationcancel']) {
+      effect.addEventListener(event, () => effect.remove(), { once: true });
+    }
+    fxLayer.append(effect);
+    return effect;
+  }
+
+  function showEnemyHit(enemy, damage, at) {
+    if (motion.matches || damage <= 0) return;
+    let hit = enemyHits.get(enemy);
+    // Turret damage is continuous. Group consecutive ticks into readable numbers.
+    if (!hit || at - hit.at >= 250) {
+      const number = addEffect('damage-number');
+      number.style.left = `${width / 2 + Math.cos(enemy.angle) * enemy.radius}px`;
+      number.style.top = `${height / 2 + Math.sin(enemy.angle) * enemy.radius - 10}px`;
+      hit = { at, number, damage: 0 };
+      enemyHits.set(enemy, hit);
+    }
+    hit.damage += damage;
+    if (hit.damage >= 0.05) hit.number.textContent = `−${damageFormat.format(hit.damage)}`;
   }
 
   function beginDrag(event, type, slot) {
@@ -237,12 +268,19 @@
       if (stage.dataset.stage === next) stage.setAttribute('aria-current', 'step');
       else stage.removeAttribute('aria-current');
     }
-    $('hook').hidden = next !== 'hook';
-    $('deploy-controls').hidden = next !== 'deploy';
-    $('replay-view').hidden = next !== 'replay';
-    $('replay-controls').hidden = next !== 'replay';
-    $('battle-controls').hidden = next !== 'battle';
-    $('result').hidden = next !== 'result';
+    showPhaseView($('hook'), next === 'hook');
+    showPhaseView($('deploy-controls'), next === 'deploy');
+    showPhaseView($('replay-view'), next === 'replay');
+    showPhaseView($('replay-controls'), next === 'replay');
+    showPhaseView($('battle-controls'), next === 'battle');
+    showPhaseView($('result'), next === 'result');
+  }
+
+  function showPhaseView(view, visible) {
+    if (view.hidden === !visible) return;
+    view.inert = !visible;
+    view.classList.toggle('leaving', !visible && !motion.matches);
+    view.hidden = !visible;
   }
 
   function startDeploy(at) {
@@ -277,11 +315,12 @@
         const radius = kind === 'giant'
           ? DISTANCE_TO_SLOT + CORE_RADIUS
           : DISTANCE_TO_SLOT + MODULES.turret.range * 0.72 + stats.speed * index * 0.45;
-        enemies.push({ kind, wave: wave.n, angle, radius, hp: stats.hp, flashUntil: -Infinity });
+        enemies.push({ kind, wave: wave.n, angle, radius, hp: stats.hp });
         index++;
       }
     }
     $('wave').textContent = `第 ${wave.n} / ${WAVES.length} 波`;
+    if (!motion.matches) flash(banner, 'wave-start');
     record('wave_start', { n: wave.n, enemies: count });
   }
 
@@ -314,8 +353,10 @@
       }
       module.target = target;
       if (!target) continue;
-      target.hp -= (turret.dps + (module.upgraded ? turret.upgrade.dps : 0)) * dt;
-      target.flashUntil = stepEnd + 75;
+      const damage = (turret.dps + (module.upgraded ? turret.upgrade.dps : 0)) * dt;
+      const shownDamage = Math.min(target.hp, damage);
+      target.hp -= damage;
+      showEnemyHit(target, shownDamage, stepEnd);
       if (target.hp <= 0) {
         kills++;
         if (target.kind === 'giant') giantKilled = true;
@@ -335,7 +376,10 @@
         enemies.splice(i, 1);
         hp = Math.max(0, hp - stats.damage);
         lastHitAt = stepEnd;
-        flash(arena, 'shaking');
+        if (!motion.matches) {
+          flash(game, 'core-pulse');
+          flash(shakeWrap, 'shaking');
+        }
         renderHud();
         record('core_hit', { dmg: stats.damage, hp_left: hp, wave: enemy.wave });
         if (hp === 0) {
@@ -358,6 +402,7 @@
     pulseAt = elapsedBattle;
     $('sonar').setAttribute('aria-disabled', 'true');
     $('charge-state').textContent = '充能已用';
+    if (!motion.matches) addEffect('sonar-ring');
     record('sonar', { wave });
   }
 
@@ -381,6 +426,7 @@
   function fitCanvases() {
     width = arena.clientWidth;
     height = arena.clientHeight;
+    fxLayer.style.setProperty('--ring-end', 1 + Math.hypot(width, height) / (2 * CORE_RADIUS));
     const dpr = window.devicePixelRatio;
     for (const ctx of [scene, combat]) {
       ctx.canvas.width = Math.round(width * dpr);
@@ -393,11 +439,11 @@
     scene.clearRect(0, 0, width, height);
     scene.fillStyle = '#cfe9f2';
     for (const p of particles) {
-      const drift = motion.matches ? 0 : seconds(now) * p.radius * 0.012;
-      const y = ((p.y - drift) % 1 + 1) % 1;
-      scene.globalAlpha = p.alpha;
+      const life = motion.matches ? 0 : (now / 2500 + p.x) % 1;
+      const y = p.y * height - life * 60;
+      scene.globalAlpha = motion.matches ? p.alpha : p.alpha * Math.sin(life * Math.PI);
       scene.beginPath();
-      scene.arc(p.x * width, y * height, p.radius, 0, fullTurn);
+      scene.arc(p.x * width, y, p.radius, 0, fullTurn);
       scene.fill();
     }
     scene.globalAlpha = 1;
@@ -420,9 +466,14 @@
     combat.save();
     combat.translate(Math.cos(angle) * radius, Math.sin(angle) * radius);
     combat.rotate(angle - Math.PI / 2);
-    const hit = elapsedBattle < enemy.flashUntil;
-    combat.strokeStyle = kind === 'small' ? '#2ee6c9' : kind === 'medium' ? '#ff7a3d' : '#ff5a3c';
-    combat.fillStyle = hit ? '#e7ffff' : kind === 'small' ? '#144453' : '#452b2a';
+    const hitAge = motion.matches ? Infinity : elapsedBattle - (enemyHits.get(enemy)?.at ?? -Infinity);
+    if (hitAge < 120) {
+      const scale = enemyHitScale(hitAge);
+      combat.scale(scale, scale);
+    }
+    const hit = hitAge < 90;
+    combat.strokeStyle = hit ? '#fff' : kind === 'small' ? '#2ee6c9' : kind === 'medium' ? '#ff7a3d' : '#ff5a3c';
+    combat.fillStyle = hit ? '#fff' : kind === 'small' ? '#144453' : '#452b2a';
     combat.lineWidth = hit ? 2 : 1.4;
     combat.beginPath();
     if (kind === 'small') {
@@ -466,33 +517,31 @@
     combat.restore();
   }
 
+  function enemyHitScale(age) {
+    if (age < 40) return 0.86 + 0.14 * (1 - age / 40) ** 3;
+    const t = (age - 120) / 80;
+    return 0.86 + 0.14 * (1 + 2.70158 * t ** 3 + 1.70158 * t ** 2);
+  }
+
   function paintCombat() {
     combat.clearRect(0, 0, width, height);
+    core.classList.toggle('hit', !motion.matches && phase === 'battle' && elapsedBattle - lastHitAt < 90);
     if (phase !== 'battle') return;
-    core.classList.toggle('hit', elapsedBattle - lastHitAt < 90);
     combat.save();
     combat.translate(width / 2, height / 2);
     combat.strokeStyle = '#2ee6c983';
-    for (const module of loadout) {
-      const target = module?.target;
-      if (!target || !enemies.includes(target)) continue;
-      const { x, y } = positions[module.slot];
-      combat.beginPath();
-      combat.moveTo(x, y);
-      combat.lineTo(Math.cos(target.angle) * target.radius, Math.sin(target.angle) * target.radius);
-      combat.stroke();
+    if (!motion.matches) {
+      for (const module of loadout) {
+        const target = module?.target;
+        if (!target || !enemies.includes(target)) continue;
+        const { x, y } = positions[module.slot];
+        combat.beginPath();
+        combat.moveTo(x, y);
+        combat.lineTo(Math.cos(target.angle) * target.radius, Math.sin(target.angle) * target.radius);
+        combat.stroke();
+      }
     }
     for (const enemy of enemies) drawEnemy(enemy);
-    const pulseProgress = (elapsedBattle - pulseAt) / SONAR_PULSE.durationMs;
-    if (pulseAt !== null && pulseProgress < 1) {
-      const edge = Math.hypot(width, height) / 2;
-      combat.globalAlpha = 1 - pulseProgress;
-      combat.strokeStyle = '#2ee6c9';
-      combat.lineWidth = 2;
-      combat.beginPath();
-      combat.arc(0, 0, CORE_RADIUS + pulseProgress * edge, 0, fullTurn);
-      combat.stroke();
-    }
     combat.restore();
   }
 
@@ -504,16 +553,27 @@
     if (phase === 'battle') advanceBattle(stageElapsed(now));
     const progress = Math.min(1, stageElapsed(now) / (STAGES[phase] ?? 1));
     $('timer').textContent = STAGES[phase] ? `${Math.ceil(seconds(STAGES[phase] * (1 - progress)))}s` : '';
-    if (phase === 'hook') $('hook-progress').style.transform = `scaleX(${1 - progress})`;
+    if (phase === 'hook') $('hook-progress').style.width = `${(1 - progress) * 100}%`;
     if (phase === 'replay') {
       $('replay-hours').textContent = `${Math.round(REPLAY_HOURS * progress)} / ${REPLAY_HOURS} 小时`;
-      $('pressure-level').style.transform = `scaleX(${progress})`;
+      $('pressure-level').style.width = `${progress * 100}%`;
+      $('pressure-level').classList.toggle('low', progress < 0.5);
       $('pressure').setAttribute('aria-valuenow', progress.toFixed(2));
     }
     paintWater(now, progress);
     paintCombat();
     if (phase !== 'result') requestAnimationFrame(frame);
   }
+
+  game.addEventListener('animationend', ({ animationName, target }) => {
+    if (animationName === 'phase-out') target.classList.remove('leaving');
+    if (animationName === 'comboPop') banner.classList.remove('wave-start');
+    if (animationName === 'red-edge') game.classList.remove('core-pulse');
+    if (animationName === 'shake') shakeWrap.classList.remove('shaking');
+  });
+  game.addEventListener('animationcancel', ({ animationName, target }) => {
+    if (animationName === 'phase-out') target.classList.remove('leaving');
+  });
 
   document.addEventListener('pointermove', trackDrag, { passive: false });
   document.addEventListener('pointerup', drop);
