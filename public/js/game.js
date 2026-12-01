@@ -9,10 +9,11 @@
   const AudioMod = globalThis.AbyssAudio;
 
   const {
-    CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, SPEED_OPTIONS, SONAR_PULSE,
-    MODULES, OUTPOST_UPGRADES, moduleUpgradeCost, moduleRefundScrap, moduleStats,
-    computeLoadoutStats, canPlaceModule, generateWave, getModuleBranches,
-    needsBranchChoice, applyUpgrade, getOutpostUpgradeCost, applyOutpostUpgrade,
+    CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, MAX_SLOTS, MAX_BASE_TIER,
+    SPEED_OPTIONS, SONAR_PULSE, MODULES, OUTPOST_UPGRADES, moduleUpgradeCost,
+    moduleRefundScrap, moduleStats, computeLoadoutStats, canPlaceModule, generateWave,
+    getModuleBranches, needsBranchChoice, applyUpgrade, getSlotCapacityForTier,
+    getOutpostUpgradeCost, canPurchaseOutpostUpgrade, applyOutpostUpgrade,
   } = Engine;
 
   const { PHASES } = Flow;
@@ -298,10 +299,11 @@
     pauseBtn.setAttribute('aria-pressed', String(fs.phase === PHASES.PAUSED));
     $('speed-btn').disabled = !fs.canInteract;
     $('outpost-btn').disabled = !fs.canInteract;
+    $('outpost-btn').setAttribute('aria-pressed', String(outpostOpen));
     $('reset-save').disabled = !fs.canInteract;
     if (!fs.canInteract && outpostOpen) {
       outpostOpen = false;
-      $('outpost-modal').hidden = true;
+      $('outpost-drawer').hidden = true;
     }
   }
 
@@ -325,11 +327,28 @@
     }
   }
 
+  function syncBaseTierVisual(animate = false) {
+    const baseEl = $('base-structure');
+    if (!baseEl) return;
+    const tier = state.baseTier || 1;
+    baseEl.dataset.tier = String(tier);
+    if (animate && !motion.matches) {
+      flash(baseEl, 'base-expanding', 780);
+      shockwaves.push({
+        x: 0, y: 0,
+        maxRadius: tier === 3 ? 210 : 155,
+        color: tier === 3 ? '#ffd166' : '#3fe0c4',
+        createdAt: simTimeMs,
+        expiresAt: simTimeMs + 560,
+      });
+    }
+  }
+
   function renderOutpostModal() {
     if (!outpostOpen) return;
     $('outpost-scrap').textContent = `⚙ ${numFmt.format(state.scrap)}`;
     const list = $('outpost-list');
-    const kinds = ['slots', 'power', 'firepower', 'salvage', 'hull'];
+    const kinds = ['base', 'slots', 'power', 'firepower', 'salvage', 'hull'];
     if (!outpostListBuilt) {
       outpostListBuilt = true;
       list.replaceChildren();
@@ -352,25 +371,52 @@
       }
     }
 
+    const slotCheck = canPurchaseOutpostUpgrade(state, 'slots');
+    const needBase = slotCheck.reason === 'need_base_expansion';
+
     for (const row of list.children) {
       const kind = row.dataset.kind;
       const def = OUTPOST_UPGRADES[kind];
       const lvEl = row.querySelector('.outpost-row-lv');
+      const descEl = row.querySelector('.outpost-row-desc');
       const btn = row.querySelector('.outpost-buy-btn');
-      if (kind === 'slots') {
-        lvEl.textContent = `${state.maxSlots} / ${def.max} 舱`;
+      const tier = state.baseTier || 1;
+      const cap = getSlotCapacityForTier(tier);
+
+      row.classList.toggle('highlight', kind === 'base' && needBase);
+
+      if (kind === 'base') {
+        const tierLabel = tier === 1 ? '内层 (3槽)' : tier === 2 ? '中层 (7槽)' : '外层 (13槽)';
+        lvEl.textContent = `${tier}/${MAX_BASE_TIER} · ${tierLabel}`;
+        descEl.textContent = tier === 1
+          ? '扩建中层甲板（解锁 +4 槽位区域）'
+          : tier === 2
+            ? '扩建外层要塞（解锁 +6 槽位区域）'
+            : '三层深渊要塞已全部竣工';
+      } else if (kind === 'slots') {
+        lvEl.textContent = `${state.maxSlots} / ${cap} 舱`;
+        descEl.textContent = state.maxSlots < cap
+          ? `当前甲板还可开辟 ${cap - state.maxSlots} 个槽位`
+          : tier < MAX_BASE_TIER
+            ? '当前甲板已满，请先执行「基地扩建」'
+            : '全部 13 个三环槽位已开辟';
       } else if (kind === 'power') {
         lvEl.textContent = `${state.maxPower} / ${def.max} ⚡`;
       } else {
         lvEl.textContent = `Lv.${state.tech?.[kind] ?? 0} / ${def.max}`;
       }
-      const cost = getOutpostUpgradeCost(state, kind);
-      if (cost === null) {
+
+      const check = canPurchaseOutpostUpgrade(state, kind);
+      if (check.reason === 'maxed') {
         btn.textContent = '已满级';
         btn.disabled = true;
+      } else if (check.reason === 'need_base_expansion') {
+        btn.textContent = '需先扩建基地';
+        btn.disabled = true;
       } else {
-        btn.textContent = `升级 ⚙${numFmt.format(cost)}`;
-        btn.disabled = state.scrap < cost || !flow.getState().canInteract;
+        const label = kind === 'base' ? '扩建' : kind === 'slots' ? '开辟' : '升级';
+        btn.textContent = `${label} ⚙${numFmt.format(check.cost)}`;
+        btn.disabled = !check.ok || !flow.getState().canInteract;
       }
     }
   }
@@ -380,15 +426,31 @@
     const res = applyOutpostUpgrade(state, kind);
     if (!res.ok) return;
     const prevSlots = state.maxSlots;
+    const prevTier = state.baseTier || 1;
     state = res.state;
     syncStats(true);
-    if (state.maxSlots !== prevSlots) {
+
+    if ((state.baseTier || 1) !== prevTier) {
+      syncBaseTierVisual(true);
+      recomputeGeometry();
+      audio?.unlock();
+      audio?.playEvolve('beacon');
+      const ringName = state.baseTier === 2 ? '中层甲板（+4 槽位区）' : '外层要塞（+6 槽位区）';
+      logThreat(`🏗 基地扩建完成！解锁${ringName}，现在可开辟新槽位`);
+    } else if (state.maxSlots !== prevSlots) {
       buildSlotsAndTray();
       renderSlots();
+      const newest = slotViews[state.maxSlots - 1]?.element;
+      if (newest && !motion.matches) flash(newest, 'slot-new', 480);
+      audio?.unlock();
+      audio?.playUpgrade(5);
+      logThreat(`⚙ 新槽位已开辟！当前共 ${state.maxSlots} 个防御舱位`);
+    } else {
+      audio?.unlock();
+      audio?.playUpgrade(3);
+      logThreat(`⚙ 基地强化完成：${OUTPOST_UPGRADES[kind].name}`);
     }
-    audio?.unlock();
-    audio?.playUpgrade(kind === 'slots' || kind === 'power' ? 5 : 3);
-    logThreat(`⚙ 前哨扩建完成：${OUTPOST_UPGRADES[kind].name}`);
+
     renderOutpostModal();
     renderHud();
     persistNow();
@@ -418,24 +480,48 @@
     }
   }
 
+  function getBaseVisualScale() {
+    const tier = state.baseTier || 1;
+    return tier === 3 ? 0.68 : tier === 2 ? 0.84 : 1;
+  }
+
   function recomputeGeometry() {
-    directions = Array.from({ length: state.maxSlots }, (_, slot) => -Math.PI / 2 - (fullTurn * slot) / state.maxSlots);
-    positions = directions.map((angle) => ({
-      x: Math.cos(angle) * DISTANCE_TO_SLOT,
-      y: Math.sin(angle) * DISTANCE_TO_SLOT,
-    }));
+    const rings = [
+      { count: 3, radius: 88, offset: -Math.PI / 2 },
+      { count: 4, radius: 148, offset: -Math.PI / 4 },
+      { count: 6, radius: 208, offset: -Math.PI / 2 },
+    ];
+    const scale = getBaseVisualScale();
+    const domPositions = [];
+    directions = [];
+    positions = [];
+
+    let remaining = state.maxSlots;
+    for (const ring of rings) {
+      for (let i = 0; i < ring.count && remaining > 0; i++) {
+        const angle = ring.offset - (fullTurn * i) / ring.count;
+        const dx = Math.cos(angle) * ring.radius;
+        const dy = Math.sin(angle) * ring.radius;
+        directions.push(angle);
+        domPositions.push({ x: dx, y: dy });
+        positions.push({ x: dx * scale, y: dy * scale });
+        remaining--;
+      }
+    }
+
     beams = positions.map(({ x, y }) => ({ sx: x, sy: y, tx: 0, ty: 0, active: false }));
     stageState.beams = beams;
+    return domPositions;
   }
 
   function buildSlotsAndTray() {
     game.style.setProperty('--slot-radius', `${DISTANCE_TO_SLOT}px`);
     game.style.setProperty('--core-radius', `${CORE_RADIUS}px`);
-    recomputeGeometry();
+    const domPositions = recomputeGeometry();
 
     $('slots').replaceChildren();
     slotViews = [];
-    positions.forEach(({ x, y }, slot) => {
+    domPositions.forEach(({ x, y }, slot) => {
       const element = document.createElement('div');
       element.className = 'slot';
       element.dataset.slot = slot;
@@ -999,7 +1085,13 @@
     const isKill = enemy.hp <= 0;
     const x = Math.cos(enemy.angle) * enemy.radius;
     const y = Math.sin(enemy.angle) * enemy.radius;
-    if (threeActive) threeStage.spawnBurst(x, y, enemy.kind, isKill);
+    if (threeActive) {
+      try {
+        threeStage.spawnBurst(x, y, enemy.kind, isKill);
+      } catch {
+        // Particle burst errors must never interrupt combat simulation
+      }
+    }
 
     const number = addEffect(`damage-number${styleClass ? ` ${styleClass}` : ''}`, 420);
     number.style.left = `${width / 2 + x}px`;
@@ -1472,7 +1564,7 @@
     if (!stageAttempted && width && height && !motion.matches && window.PlayloopThreeStage) {
       stageAttempted = true;
       threeStage = window.PlayloopThreeStage.createStage(stageCanvas, {
-        coreRadius: CORE_RADIUS, slotRadius: DISTANCE_TO_SLOT, slotCount: state.maxSlots,
+        coreRadius: CORE_RADIUS, slotRadius: DISTANCE_TO_SLOT, slotCount: MAX_SLOTS,
       });
       threeStage?.resize(width, height);
     }
@@ -1737,41 +1829,46 @@
   }
 
   function frame(now) {
-    if (!lastFrameNow) lastFrameNow = now;
-    const rawDt = Math.min(100, now - lastFrameNow);
-    lastFrameNow = now;
+    try {
+      if (!lastFrameNow) lastFrameNow = now;
+      const rawDt = Math.min(100, now - lastFrameNow);
+      lastFrameNow = now;
 
-    const fs = flow.getState();
+      const fs = flow.getState();
 
-    // Advance 3-second resume countdown using real wall-clock dt
-    if (fs.phase === PHASES.RESUMING) {
-      const tickRes = flow.tick(rawDt);
-      syncFlowUI();
-      if (tickRes.resumed) {
-        audio?.playCountdown(0);
-        logThreat('防线恢复运转！');
+      // Advance 3-second resume countdown using real wall-clock dt
+      if (fs.phase === PHASES.RESUMING) {
+        const tickRes = flow.tick(rawDt);
+        syncFlowUI();
+        if (tickRes.resumed) {
+          audio?.playCountdown(0);
+          logThreat('防线恢复运转！');
+        }
       }
-    }
 
-    // Run combat simulation ONLY in playing phase
-    if (flow.getState().canSimulate) {
-      let remaining = rawDt * state.speed;
-      while (remaining > 0 && flow.getState().canSimulate) {
-        const step = Math.min(fixedStepMs, remaining);
-        simulateStep(step);
-        remaining -= step;
+      // Run combat simulation ONLY in playing phase
+      if (flow.getState().canSimulate) {
+        let remaining = rawDt * state.speed;
+        while (remaining > 0 && flow.getState().canSimulate) {
+          const step = Math.min(fixedStepMs, remaining);
+          simulateStep(step);
+          remaining -= step;
+        }
       }
-    }
 
-    if (now - lastSaveNow >= 5000 && flow.getState().canSimulate) {
-      persistNow();
-    }
+      if (now - lastSaveNow >= 5000 && flow.getState().canSimulate) {
+        persistNow();
+      }
 
-    renderHud();
-    if (selectedSlot !== null && flow.getState().canInteract) renderInspector();
-    paintCombat();
-    paintStage(now);
-    requestAnimationFrame(frame);
+      renderHud();
+      if (selectedSlot !== null && flow.getState().canInteract) renderInspector();
+      paintCombat();
+      paintStage(now);
+    } catch (err) {
+      console.error('ABYSS-07 frame error:', err);
+    } finally {
+      requestAnimationFrame(frame);
+    }
   }
 
   // Event bindings
@@ -1857,15 +1954,16 @@
     if (!flow.getState().canInteract) return;
     audio?.unlock();
     audio?.playUiClick();
-    outpostOpen = true;
-    $('outpost-modal').hidden = false;
-    renderOutpostModal();
-    $('outpost-heading').focus({ preventScroll: true });
+    outpostOpen = !outpostOpen;
+    $('outpost-drawer').hidden = !outpostOpen;
+    $('outpost-btn').setAttribute('aria-pressed', String(outpostOpen));
+    if (outpostOpen) renderOutpostModal();
   });
 
   $('outpost-close').addEventListener('click', () => {
     outpostOpen = false;
-    $('outpost-modal').hidden = true;
+    $('outpost-drawer').hidden = true;
+    $('outpost-btn').setAttribute('aria-pressed', 'false');
     audio?.playUiClick();
   });
 
@@ -1877,7 +1975,8 @@
     else if (event.key === '3') useOverdrive();
     else if (event.key === 'Escape' && outpostOpen) {
       outpostOpen = false;
-      $('outpost-modal').hidden = true;
+      $('outpost-drawer').hidden = true;
+      $('outpost-btn').setAttribute('aria-pressed', 'false');
     }
   });
 
@@ -1954,6 +2053,7 @@
     state = loaded.state;
     syncStats(false);
     shieldHp = stats.shieldMax;
+    syncBaseTierVisual(false);
     buildSlotsAndTray();
     renderSlots();
     renderInspector();

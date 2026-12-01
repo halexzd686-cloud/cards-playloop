@@ -47,8 +47,10 @@
       <div id="shake-wrap">
         <canvas id="scene" aria-hidden="true"></canvas>
         <canvas id="three-stage" aria-hidden="true" hidden></canvas>
-        <div class="base">
+        <div class="base" id="base-structure" data-tier="1">
           <div class="sensor" aria-hidden="true"><div class="scan"></div></div>
+          <div class="base-ring ring-mid" id="base-ring-mid" aria-hidden="true"></div>
+          <div class="base-ring ring-outer" id="base-ring-outer" aria-hidden="true"></div>
           <img class="base-platform" src="art/sprite/base.png" alt="" aria-hidden="true" onerror="this.hidden = true">
           <div class="core">
             <i aria-hidden="true"></i>
@@ -173,19 +175,17 @@
       </section>
     </div>
 
-    <!-- Outpost Expansion & Tech Modal -->
-    <section id="outpost-modal" class="full-overlay outpost-overlay" aria-labelledby="outpost-heading" hidden>
-      <div class="plate panel card outpost-card">
-        <div class="inspector-head">
-          <div>
-            <h1 id="outpost-heading" tabindex="-1">前哨扩建与基地科技</h1>
-            <p class="modal-sub">扩建舱位与反应堆电力，组建多分支终极防线。当前残骸：<strong id="outpost-scrap" class="outpost-scrap">⚙ 0</strong></p>
-          </div>
-          <button type="button" class="mini-btn" id="outpost-close" aria-label="关闭扩建面板">✕</button>
+    <!-- Non-blocking Outpost Expansion & Tech Dock (left column on desktop, compact drawer on mobile) -->
+    <aside id="outpost-drawer" class="plate panel outpost-drawer" aria-labelledby="outpost-heading" hidden>
+      <div class="outpost-drawer-head">
+        <div>
+          <h2 id="outpost-heading">前哨扩建 · 科技</h2>
+          <small class="outpost-sub">残骸 <strong id="outpost-scrap" class="outpost-scrap">⚙ 0</strong></small>
         </div>
-        <div id="outpost-list" class="outpost-grid"></div>
+        <button type="button" class="mini-btn" id="outpost-close" aria-label="收起扩建面板">✕</button>
       </div>
-    </section>
+      <div id="outpost-list" class="outpost-grid"></div>
+    </aside>
 
     <!-- Full-screen Start Game Overlay -->
     <section id="title-modal" class="full-overlay" aria-labelledby="title-heading">

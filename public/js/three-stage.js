@@ -318,7 +318,10 @@ function updateBeams(pool, beams) {
 
 const BURST_STYLE = {
   small: { color: COLORS.teal, hit: 8, kill: 16 },
+  eel: { color: COLORS.plankton, hit: 8, kill: 18 },
   medium: { color: COLORS.amber, hit: 10, kill: 22 },
+  splitter: { color: new THREE.Color('#ff7ae5'), hit: 10, kill: 24 },
+  aegis: { color: new THREE.Color('#6ce8ff'), hit: 10, kill: 24 },
   giant: { color: COLORS.red, hit: 12, kill: 36 },
 };
 
@@ -370,7 +373,7 @@ function buildBursts(scene, time, dpr) {
 
   let cursor = 0;
   function spawnBurst(x, y, kind, isKill) {
-    const style = BURST_STYLE[kind];
+    const style = BURST_STYLE[kind] || BURST_STYLE.small;
     const count = isKill ? style.kill : style.hit;
     const now = performance.now() / 1000;
     for (let i = 0; i < count; i++) {
