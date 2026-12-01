@@ -664,7 +664,245 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
 @media (prefers-reduced-motion: reduce) {
   #three-stage { display: none; }
   .scan, .damage-number, .sonar-ring, .game.core-pulse::after { display: none !important; }
-  .core i, .slot.rejected, .phase-view:not([hidden]), .banner.wave-start #wave, #shake-wrap.shaking { animation: none; }
+  .core i, .slot.rejected, .phase-view:not([hidden]), .banner.wave-start #wave, #shake-wrap.shaking, .countdown-num.pop { animation: none; }
   button, .slot-sprite { transition: none; }
   button:active { transform: none; filter: none; }
 }
+
+/* ===== V2 Full-screen Overlays (Title, Strict Pause, 3s Countdown) ===== */
+.full-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(circle at 50% 42%, rgba(6, 26, 40, 0.72), rgba(3, 10, 18, 0.90));
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.pause-overlay {
+  z-index: 40;
+  background: rgba(3, 11, 20, 0.82);
+}
+.countdown-overlay {
+  z-index: 45;
+  background: rgba(3, 11, 20, 0.56);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.title-card, .pause-card {
+  text-align: center;
+}
+.title-emblem {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(63, 224, 196, 0.55);
+  background: radial-gradient(circle, rgba(20, 75, 84, 0.75), rgba(6, 18, 26, 0.95));
+  box-shadow: 0 0 28px rgba(63, 224, 196, 0.35);
+}
+.title-emblem svg {
+  width: 36px;
+  height: 36px;
+  fill: #0a1f2b;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.title-kicker {
+  margin: 0 0 4px;
+  color: var(--accent);
+  font: 700 var(--small)/1.2 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.title-card h1 { color: var(--gold); letter-spacing: 0.04em; }
+.title-stats { margin: 14px 0 18px; }
+.pause-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  background: rgba(255, 209, 102, 0.12);
+  color: var(--gold);
+  font: 800 22px/1 var(--mono);
+  letter-spacing: 0.08em;
+}
+.pause-card h1 { color: var(--gold); }
+.pause-card .modal-sub { margin-bottom: 18px; }
+
+.countdown-stage {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+.countdown-ring {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  background: radial-gradient(circle, rgba(16, 62, 74, 0.88), rgba(5, 17, 26, 0.95));
+  box-shadow: 0 0 0 10px rgba(63, 224, 196, 0.14), 0 0 42px rgba(63, 224, 196, 0.45);
+}
+.countdown-num {
+  color: var(--gold);
+  font: 900 68px/1 var(--mono);
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.75);
+}
+.countdown-num.pop {
+  animation: countdownPop 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes countdownPop {
+  0% { opacity: 0; transform: scale(1.75); }
+  25% { opacity: 1; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.countdown-label {
+  margin: 0;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(6, 20, 30, 0.86);
+  border: 1px solid rgba(63, 224, 196, 0.35);
+  color: var(--text);
+  font: 700 var(--label)/1.2 var(--mono);
+  letter-spacing: 0.08em;
+}
+
+/* Lock visuals when not playing */
+.game:not([data-flow="playing"]) .slot-face,
+.game:not([data-flow="playing"]) .tray-module {
+  pointer-events: none;
+}
+
+/* ===== V2 Branch Evolution UI & Slot Styling ===== */
+.inspector-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.ins-branch-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--branch-color, var(--accent));
+  background: rgba(6, 20, 30, 0.9);
+  color: var(--branch-color, var(--accent));
+  font: 800 11px/1.2 var(--mono);
+}
+.branch-picker {
+  margin: 8px 0 10px;
+}
+.branch-warning {
+  margin: 0 0 6px;
+  color: var(--gold);
+  font: 700 11px/1.35 system-ui, sans-serif;
+}
+.branch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.branch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--branch-color, var(--accent)) 65%, transparent);
+  background: linear-gradient(160deg, rgba(10, 32, 46, 0.92), rgba(5, 16, 25, 0.96));
+  color: var(--text);
+  text-align: left;
+  text-shadow: none;
+  font-weight: 500;
+  box-shadow: inset 0 0 16px color-mix(in srgb, var(--branch-color, var(--accent)) 14%, transparent);
+  transition: transform 120ms, border-color 120ms, box-shadow 120ms, opacity 120ms;
+}
+.branch-card::before {
+  display: none;
+}
+.branch-card:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--branch-color, var(--accent));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 0 20px color-mix(in srgb, var(--branch-color, var(--accent)) 24%, transparent);
+}
+.branch-card:disabled {
+  opacity: 0.52;
+  filter: grayscale(0.35);
+}
+.branch-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.branch-card-name {
+  color: var(--branch-color, var(--accent));
+  font: 800 13px/1.2 system-ui, sans-serif;
+}
+.branch-card-tag {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--branch-color, var(--accent)) 18%, rgba(6, 18, 26, 0.9));
+  color: #f0fdff;
+  font: 700 10px/1.3 var(--mono);
+}
+.branch-card-desc {
+  margin: 2px 0 4px;
+  color: var(--muted);
+  font: 400 11px/1.35 system-ui, sans-serif;
+}
+.branch-card-cost {
+  align-self: flex-end;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(255, 209, 102, 0.16);
+  color: var(--gold);
+  font: 800 11px/1.2 var(--mono);
+}
+
+/* Evolved Lv.6 Slot Glow */
+.slot.branched .hexagon path {
+  stroke: var(--branch-color, var(--gold));
+  stroke-width: 2.2px;
+  filter: drop-shadow(0 0 6px var(--branch-color, var(--gold)));
+}
+.slot.branched .slot-level {
+  border-color: var(--branch-color, var(--gold));
+  background: color-mix(in srgb, var(--branch-color, var(--gold)) 22%, #06141e);
+  color: #ffffff;
+}
+.slot.branch-ready .slot-level {
+  border-color: var(--gold);
+  box-shadow: 0 0 8px rgba(255, 209, 102, 0.65);
+}
+
+/* Crit & Special Floating Text */
+.damage-number.crit {
+  color: #ff6b4a;
+  font-size: 26px;
+  text-shadow: 0 0 10px rgba(255, 107, 74, 0.75), 0 2px 2px var(--ink);
+}
+.damage-number.heavy {
+  color: #ff9c52;
+  font-size: 25px;
+}
+.damage-number.thorns {
+  color: #c599ff;
+  font-size: 19px;
+}
+
