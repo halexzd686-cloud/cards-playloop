@@ -4,11 +4,13 @@
   const CORE_HP = 120;
   const CORE_RADIUS = 36;
   const BASE_POWER = 6;
-  const MAX_POWER = 12;
+  const MAX_POWER = 24;
   const POWER_STEP = 2;
   const DISTANCE_TO_SLOT = 96;
   const BASE_SLOTS = 3;
-  const MAX_SLOTS = 6;
+  const RING_SLOT_COUNTS = Object.freeze([3, 4, 6]);
+  const MAX_BASE_TIER = 3;
+  const MAX_SLOTS = 13;
   const TECH_MAX_LEVEL = 5;
   const DEFAULT_TECH = Object.freeze({ firepower: 0, salvage: 0, hull: 0 });
   const MAX_LEVEL = 6;
@@ -19,13 +21,17 @@
   const SONAR_PULSE = { durationMs: 4000, cooldownMs: 14000, slow: 0.65 };
 
   const OUTPOST_UPGRADES = {
+    base: {
+      id: 'base', name: '基地扩建', detail: '扩建外环甲板，解锁更多可建槽位区域',
+      costs: [450, 1400], max: MAX_BASE_TIER,
+    },
     slots: {
-      id: 'slots', name: '扩建舱位', detail: '增加 1 个防御模块槽位',
-      costs: [220, 520, 1080], max: MAX_SLOTS,
+      id: 'slots', name: '开辟槽位', detail: '在已扩建的甲板区域新增 1 个防御槽位',
+      costs: [180, 260, 360, 480, 620, 780, 960, 1180, 1420, 1700], max: MAX_SLOTS,
     },
     power: {
       id: 'power', name: '反应堆扩容', detail: '电力上限 +2 ⚡',
-      costs: [160, 380, 820], step: POWER_STEP, max: MAX_POWER,
+      costs: [160, 340, 560, 820, 1120, 1480, 1900, 2400, 3000], step: POWER_STEP, max: MAX_POWER,
     },
     firepower: {
       id: 'firepower', name: '武器超频科技', detail: '全体炮塔伤害 +10%',
@@ -294,7 +300,23 @@
     };
   }
 
+  function getSlotCapacityForTier(baseTier) {
+    const tier = Number.isFinite(baseTier) ? Math.floor(baseTier) : 1;
+    const clampedTier = Math.min(MAX_BASE_TIER, Math.max(1, tier));
+    return RING_SLOT_COUNTS.slice(0, clampedTier).reduce((total, count) => total + count, 0);
+  }
+
+  function getMinTierForSlots(slotCount) {
+    if (slotCount <= BASE_SLOTS) return 1;
+    if (slotCount <= getSlotCapacityForTier(2)) return 2;
+    return MAX_BASE_TIER;
+  }
+
   function getOutpostUpgradeCost(state, kind) {
+    if (kind === 'base') {
+      const tier = state.baseTier ?? 1;
+      return tier < MAX_BASE_TIER ? OUTPOST_UPGRADES.base.costs[tier - 1] ?? null : null;
+    }
     if (kind === 'slots') {
       const maxSlots = state.maxSlots ?? BASE_SLOTS;
       const index = maxSlots - BASE_SLOTS;
@@ -316,6 +338,12 @@
     if (!Object.hasOwn(OUTPOST_UPGRADES, kind)) return { ok: false, reason: 'unknown' };
     const cost = getOutpostUpgradeCost(state, kind);
     if (cost === null) return { ok: false, reason: 'maxed' };
+    if (kind === 'slots') {
+      const tier = state.baseTier ?? 1;
+      const capacity = getSlotCapacityForTier(tier);
+      const slots = state.maxSlots ?? BASE_SLOTS;
+      if (slots >= capacity) return { ok: false, reason: 'need_base_expansion', cost, requiredTier: tier + 1 };
+    }
     if (!(state.scrap >= cost)) return { ok: false, reason: 'no_scrap', cost };
     return { ok: true, cost };
   }
@@ -326,7 +354,9 @@
 
     const { cost } = check;
     const next = { ...state, scrap: state.scrap - cost };
-    if (kind === 'slots') {
+    if (kind === 'base') {
+      next.baseTier = (state.baseTier ?? 1) + 1;
+    } else if (kind === 'slots') {
       const currentSlots = state.maxSlots ?? BASE_SLOTS;
       next.maxSlots = currentSlots + 1;
       next.loadout = Array.from({ length: currentSlots }, (_, slot) => state.loadout?.[slot] ?? null);
@@ -500,6 +530,8 @@
     POWER_STEP,
     DISTANCE_TO_SLOT,
     BASE_SLOTS,
+    RING_SLOT_COUNTS,
+    MAX_BASE_TIER,
     MAX_SLOTS,
     TECH_MAX_LEVEL,
     DEFAULT_TECH,
@@ -521,6 +553,8 @@
     moduleStats,
     canUpgradeModule,
     applyUpgrade,
+    getSlotCapacityForTier,
+    getMinTierForSlots,
     getOutpostUpgradeCost,
     canPurchaseOutpostUpgrade,
     applyOutpostUpgrade,

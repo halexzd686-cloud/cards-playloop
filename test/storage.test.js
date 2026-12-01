@@ -13,27 +13,28 @@ function memoryStorage() {
   };
 }
 
-test('saveState and loadState round-trip V3 outpost expansion and tech', () => {
+test('saveState and loadState round-trip V4 outpost expansion and tech', () => {
   const mem = memoryStorage();
   const initial = Storage.createDefaultState(1000);
   initial.scrap = 320;
   initial.wave = 7;
   initial.bestWave = 9;
-  initial.maxSlots = 6;
-  initial.maxPower = 12;
+  initial.baseTier = 3;
+  initial.maxSlots = 13;
+  initial.maxPower = 24;
   initial.tech = { firepower: 1, salvage: 2, hull: 3 };
   initial.hp = 280;
   initial.loadout[0] = { type: 'turret', slot: 0, level: 4 };
-  initial.loadout[5] = { type: 'sonar', slot: 5, level: 6, branch: 'beacon' };
+  initial.loadout[12] = { type: 'sonar', slot: 12, level: 6, branch: 'beacon' };
 
   const saved = Storage.saveState(initial, mem, 5000);
   assert.equal(saved.ok, true);
-  assert.equal(Storage.SCHEMA_VERSION, 3);
+  assert.equal(Storage.SCHEMA_VERSION, 4);
   assert.deepEqual(saved.state, {
     ...initial,
-    version: 3,
+    version: 4,
     savedAt: 5000,
-    loadout: [{ ...initial.loadout[0], branch: null }, null, null, null, null, initial.loadout[5]],
+    loadout: [{ ...initial.loadout[0], branch: null }, ...Array(11).fill(null), initial.loadout[12]],
   });
 
   const loaded = Storage.loadState(mem, 9000);
@@ -53,11 +54,12 @@ test('loadState migrates legacy level 6 and level 8 modules from the V1 key', ()
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 3);
+  assert.equal(state.version, 4);
   assert.equal(state.savedAt, 5000);
   assert.equal(state.wave, 12);
   assert.equal(state.bestWave, 14);
   assert.equal(state.scrap, 800);
+  assert.equal(state.baseTier, 1);
   assert.equal(state.maxSlots, 3);
   assert.equal(state.maxPower, 6);
   assert.deepEqual(state.tech, { firepower: 0, salvage: 0, hull: 0 });
@@ -80,11 +82,39 @@ test('loadState migrates V2 outpost limits and preserves branch choices', () => 
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 3);
-  assert.equal(state.maxSlots, 6);
-  assert.equal(state.maxPower, 12);
+  assert.equal(state.version, 4);
+  assert.equal(state.baseTier, 3);
+  assert.equal(state.maxSlots, 8);
+  assert.equal(state.maxPower, 14);
   assert.deepEqual(state.tech, { firepower: 0, salvage: 0, hull: 0 });
-  assert.deepEqual(state.loadout, [null, null, null, null, null, turret]);
+  assert.deepEqual(state.loadout, [null, null, null, null, null, turret, { ...turret, slot: 6 }, null]);
+});
+
+test('loadState infers tier 2 for a V3 save with five unlocked slots', () => {
+  const mem = memoryStorage();
+  const loadout = [null, null, null, null, { type: 'sonar', slot: 4, level: 6, branch: 'beacon' }];
+  mem.setItem(Storage.SAVE_KEY, JSON.stringify({ version: 3, maxSlots: 5, maxPower: 12, loadout }));
+
+  const { found, state } = Storage.loadState(mem, 9000);
+  assert.equal(found, true);
+  assert.equal(state.version, 4);
+  assert.equal(state.baseTier, 2);
+  assert.equal(state.maxSlots, 5);
+  assert.equal(state.maxPower, 12);
+  assert.deepEqual(state.loadout, loadout);
+});
+
+test('sanitizeState preserves purchased expansions and enforces the minimum tier for unlocked slots', () => {
+  assert.equal(Storage.sanitizeState({ baseTier: 3, maxSlots: 3 }).baseTier, 3);
+  assert.equal(Storage.sanitizeState({ baseTier: 1, maxSlots: 5 }).baseTier, 2);
+  for (const baseTier of [0, 4, 2.5, '3']) {
+    assert.equal(Storage.sanitizeState({ baseTier, maxSlots: 5 }).baseTier, 2);
+  }
+
+  const capped = Storage.sanitizeState({ baseTier: 2, maxSlots: 99, maxPower: 99 });
+  assert.equal(capped.baseTier, 3);
+  assert.equal(capped.maxSlots, 13);
+  assert.equal(capped.maxPower, 24);
 });
 
 test('sanitizeState bounds outpost values and caps HP using hull tech', () => {
@@ -95,11 +125,16 @@ test('sanitizeState bounds outpost values and caps HP using hull tech', () => {
     hp: 999,
   }, 2000);
 
+  assert.equal(cleaned.baseTier, 1);
   assert.equal(cleaned.maxSlots, 3);
   assert.equal(cleaned.maxPower, 6);
   assert.deepEqual(cleaned.tech, { firepower: 0, salvage: 2, hull: 5 });
   assert.equal(cleaned.hp, 420);
-  assert.deepEqual(Storage.createDefaultState(2000).tech, { firepower: 0, salvage: 0, hull: 0 });
+  const defaults = Storage.createDefaultState(2000);
+  assert.equal(defaults.baseTier, 1);
+  assert.equal(defaults.maxSlots, 3);
+  assert.equal(defaults.maxPower, 6);
+  assert.deepEqual(defaults.tech, { firepower: 0, salvage: 0, hull: 0 });
 });
 
 test('a valid level 6 branch round-trips and its HP applies during sanitization', () => {

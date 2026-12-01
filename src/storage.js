@@ -6,7 +6,7 @@
     : globalThis.AbyssEngine;
 
   const SAVE_KEY = 'abyss07_idle_save_v1';
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
 
   function createDefaultState(now = Date.now()) {
     return {
@@ -16,6 +16,7 @@
       wave: 1,
       bestWave: 1,
       totalKills: 0,
+      baseTier: 1,
       maxSlots: engine.BASE_SLOTS,
       maxPower: engine.BASE_POWER,
       tech: { ...engine.DEFAULT_TECH },
@@ -35,6 +36,10 @@
     if (!raw || typeof raw !== 'object') return base;
 
     const maxSlots = clampInteger(raw.maxSlots, engine.BASE_SLOTS, engine.MAX_SLOTS);
+    const minTier = engine.getMinTierForSlots(maxSlots);
+    const baseTier = Number.isInteger(raw.baseTier) && raw.baseTier >= 1 && raw.baseTier <= engine.MAX_BASE_TIER
+      ? Math.max(minTier, raw.baseTier)
+      : minTier;
     const maxPower = clampInteger(raw.maxPower, engine.BASE_POWER, engine.MAX_POWER);
     const tech = {
       firepower: clampInteger(raw.tech?.firepower, 0, engine.TECH_MAX_LEVEL),
@@ -75,6 +80,7 @@
       wave,
       bestWave,
       totalKills,
+      baseTier,
       maxSlots,
       maxPower,
       tech,

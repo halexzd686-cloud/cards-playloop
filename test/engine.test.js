@@ -8,8 +8,11 @@ test('browser global and CommonJS export expose the same AbyssEngine API', () =>
   assert.equal(globalThis.AbyssEngine, Engine);
   assert.equal(Engine.MAX_LEVEL, 6);
   assert.equal(Engine.BRANCH_LEVEL, 6);
-  assert.equal(Engine.MAX_SLOTS, 6);
-  assert.equal(Engine.MAX_POWER, 12);
+  assert.equal(Engine.BASE_SLOTS, 3);
+  assert.equal(Engine.MAX_BASE_TIER, 3);
+  assert.equal(Engine.MAX_SLOTS, 13);
+  assert.equal(Engine.BASE_POWER, 6);
+  assert.equal(Engine.MAX_POWER, 24);
   assert.equal(Engine.POWER_STEP, 2);
   assert.equal(Engine.TECH_MAX_LEVEL, 5);
   assert.deepEqual(Engine.DEFAULT_TECH, { firepower: 0, salvage: 0, hull: 0 });
@@ -163,20 +166,77 @@ test('applyUpgrade returns a new module and deducts the cost only on success', (
   assert.deepEqual(Engine.applyUpgrade(level5, 700), { ok: false, reason: 'branch_required', requiresBranch: true });
 });
 
-test('outpost upgrades charge each tier and stop at the slot, power and tech caps', () => {
+test('base tier determines ring capacity and unlocked slots determine the minimum tier', () => {
+  assert.deepEqual(Engine.RING_SLOT_COUNTS, [3, 4, 6]);
+  assert.equal(Object.isFrozen(Engine.RING_SLOT_COUNTS), true);
+  assert.deepEqual([0, 1, 2, 3, 4].map(Engine.getSlotCapacityForTier), [3, 3, 7, 13, 13]);
+  assert.deepEqual([3, 4, 7, 8, 13].map(Engine.getMinTierForSlots), [1, 2, 2, 3, 3]);
+});
+
+test('base expansions unlock ring capacity and slots are purchased individually', () => {
+  const baseCosts = [450, 1400];
+  const slotCosts = [180, 260, 360, 480, 620, 780, 960, 1180, 1420, 1700];
+  assert.deepEqual(Engine.OUTPOST_UPGRADES.base.costs, baseCosts);
+  assert.deepEqual(Engine.OUTPOST_UPGRADES.slots.costs, slotCosts);
+
+  const turret = Object.freeze({ type: 'turret', level: 1, slot: 0 });
+  let state = Object.freeze({
+    baseTier: 1,
+    maxSlots: 3,
+    loadout: Object.freeze([turret, null, null]),
+    scrap: [...baseCosts, ...slotCosts].reduce((total, cost) => total + cost, 0),
+  });
+
+  for (const [tier, baseCost, capacity] of [[2, 450, 7], [3, 1400, 13]]) {
+    const blocked = {
+      ok: false, reason: 'need_base_expansion', cost: slotCosts[state.maxSlots - 3], requiredTier: tier,
+    };
+    assert.equal(Engine.getOutpostUpgradeCost(state, 'slots'), blocked.cost);
+    assert.deepEqual(Engine.canPurchaseOutpostUpgrade({ ...state, scrap: 0 }, 'slots'), blocked);
+    assert.deepEqual(Engine.canPurchaseOutpostUpgrade(state, 'slots'), blocked);
+    assert.deepEqual(Engine.applyOutpostUpgrade(state, 'slots'), blocked);
+
+    assert.equal(Engine.getOutpostUpgradeCost(state, 'base'), baseCost);
+    const expansion = Engine.applyOutpostUpgrade(state, 'base');
+    assert.deepEqual(expansion, {
+      ok: true, cost: baseCost, state: { ...state, baseTier: tier, scrap: state.scrap - baseCost },
+    });
+    state = Object.freeze(expansion.state);
+
+    while (state.maxSlots < capacity) {
+      const cost = slotCosts[state.maxSlots - 3];
+      assert.equal(Engine.getOutpostUpgradeCost(state, 'slots'), cost);
+      assert.deepEqual(Engine.canPurchaseOutpostUpgrade(state, 'slots'), { ok: true, cost });
+      const upgrade = Engine.applyOutpostUpgrade(state, 'slots');
+      assert.deepEqual(upgrade, {
+        ok: true,
+        cost,
+        state: { ...state, maxSlots: state.maxSlots + 1, scrap: state.scrap - cost, loadout: [...state.loadout, null] },
+      });
+      assert.notEqual(upgrade.state.loadout, state.loadout);
+      Object.freeze(upgrade.state.loadout);
+      state = Object.freeze(upgrade.state);
+    }
+  }
+
+  assert.equal(state.scrap, 0);
+  for (const kind of ['base', 'slots']) {
+    assert.equal(Engine.getOutpostUpgradeCost(state, kind), null);
+    assert.deepEqual(Engine.canPurchaseOutpostUpgrade(state, kind), { ok: false, reason: 'maxed' });
+    assert.deepEqual(Engine.applyOutpostUpgrade(state, kind), { ok: false, reason: 'maxed' });
+  }
+});
+
+test('outpost upgrades charge each tier and stop at the power and tech caps', () => {
   const costsByKind = {
-    slots: [220, 520, 1080],
-    power: [160, 380, 820],
+    power: [160, 340, 560, 820, 1120, 1480, 1900, 2400, 3000],
     firepower: [140, 290, 540, 920, 1450],
     salvage: [120, 260, 480, 840, 1320],
     hull: [110, 240, 450, 780, 1240],
   };
-  const turret = Object.freeze({ type: 'turret', level: 1, slot: 0 });
-  const loadout = Object.freeze([turret, null, null]);
-
   for (const [kind, costs] of Object.entries(costsByKind)) {
     assert.deepEqual(Engine.OUTPOST_UPGRADES[kind].costs, costs);
-    let state = { loadout, scrap: costs.reduce((total, cost) => total + cost, 0) };
+    let state = { scrap: costs.reduce((total, cost) => total + cost, 0) };
     for (const [index, cost] of costs.entries()) {
       Object.freeze(state);
       assert.equal(Engine.getOutpostUpgradeCost(state, kind), cost);
@@ -188,13 +248,7 @@ test('outpost upgrades charge each tier and stop at the slot, power and tech cap
       assert.notEqual(next, state);
       assert.equal(next.scrap, state.scrap - cost);
       const level = index + 1;
-      if (kind === 'slots') {
-        assert.equal(next.maxSlots, 3 + level);
-        assert.notEqual(next.loadout, state.loadout);
-        assert.deepEqual(next.loadout, [...state.loadout, null]);
-        assert.equal(next.loadout.length, next.maxSlots);
-        Object.freeze(next.loadout);
-      } else if (kind === 'power') {
+      if (kind === 'power') {
         assert.equal(next.maxPower, 6 + 2 * level);
       } else {
         assert.notEqual(next.tech, state.tech);
@@ -216,9 +270,9 @@ test('outpost upgrade checks reject unknown kinds and insufficient scrap', () =>
   assert.deepEqual(Engine.canPurchaseOutpostUpgrade(state, 'constructor'), { ok: false, reason: 'unknown' });
   assert.deepEqual(Engine.applyOutpostUpgrade(state, 'power'), { ok: false, reason: 'no_scrap', cost: 160 });
 
-  const oddPower = { scrap: 820, maxPower: 11 };
+  const oddPower = { scrap: 3000, maxPower: 23 };
   assert.deepEqual(Engine.applyOutpostUpgrade(oddPower, 'power'), {
-    ok: true, cost: 820, state: { scrap: 0, maxPower: 12 },
+    ok: true, cost: 3000, state: { scrap: 0, maxPower: 24 },
   });
 });
 
