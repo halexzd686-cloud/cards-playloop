@@ -5,15 +5,18 @@
   const Progression = globalThis.AbyssProgression;
   const Storage = globalThis.AbyssStorage;
   const Flow = globalThis.AbyssFlow;
+  const Zones = globalThis.AbyssZones;
   const AudioMod = globalThis.AbyssAudio;
 
   const {
     CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, SPEED_OPTIONS, SONAR_PULSE,
-    MODULES, moduleUpgradeCost, moduleRefundScrap, moduleStats, computeLoadoutStats,
-    canPlaceModule, generateWave, getModuleBranches, needsBranchChoice, applyUpgrade,
+    MODULES, OUTPOST_UPGRADES, moduleUpgradeCost, moduleRefundScrap, moduleStats,
+    computeLoadoutStats, canPlaceModule, generateWave, getModuleBranches,
+    needsBranchChoice, applyUpgrade, getOutpostUpgradeCost, applyOutpostUpgrade,
   } = Engine;
 
   const { PHASES } = Flow;
+  const skills = Zones.createSkillManager();
 
   const percent = new Intl.NumberFormat('zh-CN', { style: 'percent' });
   const numFmt = new Intl.NumberFormat('zh-CN');
@@ -185,6 +188,9 @@
   let pendingOffline = null;
   let selectedSlot = null;
   let branchListKey = null;
+  let outpostOpen = false;
+  let outpostListBuilt = false;
+  let zoneBannerTimer = null;
   let initialized = false;
   let resettingSave = false;
   let currentWaveDef = null;
@@ -193,8 +199,6 @@
   let lastFrameNow = 0;
   let lastSaveNow = 0;
   let lastHitAt = -Infinity;
-  let sonarActiveUntil = -Infinity;
-  let sonarCooldownUntil = -Infinity;
   let cryoTimerMs = 0;
   let shieldHp = 0;
   let shieldTimerMs = 0;
@@ -287,13 +291,107 @@
       lastCountdownNum = 0;
     }
 
-    // Lock pause & speed buttons outside playing
+    // Lock pause, speed & outpost buttons outside playing
     const pauseBtn = $('pause-btn');
     pauseBtn.disabled = fs.phase !== PHASES.PLAYING;
     pauseBtn.textContent = fs.phase === PHASES.PAUSED ? '已暂停' : '暂停';
     pauseBtn.setAttribute('aria-pressed', String(fs.phase === PHASES.PAUSED));
     $('speed-btn').disabled = !fs.canInteract;
+    $('outpost-btn').disabled = !fs.canInteract;
     $('reset-save').disabled = !fs.canInteract;
+    if (!fs.canInteract && outpostOpen) {
+      outpostOpen = false;
+      $('outpost-modal').hidden = true;
+    }
+  }
+
+  function applyZoneVisuals(waveNumber, announce = false) {
+    const zone = Zones.getZoneForWave(waveNumber);
+    game.dataset.zone = zone.id;
+    game.style.setProperty('--zone-accent', zone.accent);
+    game.style.setProperty('--zone-tint', zone.tint);
+    $('zone-badge').textContent = `${zone.name} · ${zone.depth}`;
+    $('stat-zone').textContent = `${zone.name} ${zone.depth}`;
+    $('stat-zone-mod').textContent = zone.modifierLabel;
+    if (announce) {
+      const banner = $('zone-banner');
+      $('zone-banner-title').textContent = `深度下潜 · ${zone.depth} ${zone.name}`;
+      $('zone-banner-sub').textContent = zone.modifierLabel;
+      banner.hidden = false;
+      clearTimeout(zoneBannerTimer);
+      zoneBannerTimer = setTimeout(() => { banner.hidden = true; }, 4200);
+      logThreat(`🌊 进入新海域【${zone.name} · ${zone.depth}】${zone.modifierLabel}`);
+      audio?.playWaveStart(true);
+    }
+  }
+
+  function renderOutpostModal() {
+    if (!outpostOpen) return;
+    $('outpost-scrap').textContent = `⚙ ${numFmt.format(state.scrap)}`;
+    const list = $('outpost-list');
+    const kinds = ['slots', 'power', 'firepower', 'salvage', 'hull'];
+    if (!outpostListBuilt) {
+      outpostListBuilt = true;
+      list.replaceChildren();
+      for (const kind of kinds) {
+        const def = OUTPOST_UPGRADES[kind];
+        const row = document.createElement('div');
+        row.className = 'outpost-row';
+        row.dataset.kind = kind;
+        row.innerHTML = `
+          <div class="outpost-row-info">
+            <div class="outpost-row-title">
+              <strong>${def.name}</strong>
+              <span class="outpost-row-lv"></span>
+            </div>
+            <p class="outpost-row-desc">${def.detail}</p>
+          </div>
+          <button type="button" class="primary outpost-buy-btn"></button>`;
+        row.querySelector('.outpost-buy-btn').addEventListener('click', () => buyOutpostUpgrade(kind));
+        list.append(row);
+      }
+    }
+
+    for (const row of list.children) {
+      const kind = row.dataset.kind;
+      const def = OUTPOST_UPGRADES[kind];
+      const lvEl = row.querySelector('.outpost-row-lv');
+      const btn = row.querySelector('.outpost-buy-btn');
+      if (kind === 'slots') {
+        lvEl.textContent = `${state.maxSlots} / ${def.max} 舱`;
+      } else if (kind === 'power') {
+        lvEl.textContent = `${state.maxPower} / ${def.max} ⚡`;
+      } else {
+        lvEl.textContent = `Lv.${state.tech?.[kind] ?? 0} / ${def.max}`;
+      }
+      const cost = getOutpostUpgradeCost(state, kind);
+      if (cost === null) {
+        btn.textContent = '已满级';
+        btn.disabled = true;
+      } else {
+        btn.textContent = `升级 ⚙${numFmt.format(cost)}`;
+        btn.disabled = state.scrap < cost || !flow.getState().canInteract;
+      }
+    }
+  }
+
+  function buyOutpostUpgrade(kind) {
+    if (!flow.getState().canInteract) return;
+    const res = applyOutpostUpgrade(state, kind);
+    if (!res.ok) return;
+    const prevSlots = state.maxSlots;
+    state = res.state;
+    syncStats(true);
+    if (state.maxSlots !== prevSlots) {
+      buildSlotsAndTray();
+      renderSlots();
+    }
+    audio?.unlock();
+    audio?.playUpgrade(kind === 'slots' || kind === 'power' ? 5 : 3);
+    logThreat(`⚙ 前哨扩建完成：${OUTPOST_UPGRADES[kind].name}`);
+    renderOutpostModal();
+    renderHud();
+    persistNow();
   }
 
   function renderTitleScreen() {
@@ -383,7 +481,7 @@
   function syncStats(keepHpRatio = false) {
     const prevMax = stats?.maxHp || CORE_HP;
     const prevRatio = prevMax > 0 ? state.hp / prevMax : 1;
-    stats = computeLoadoutStats(state.loadout, state.maxPower, CORE_HP);
+    stats = computeLoadoutStats(state.loadout, state.maxPower, CORE_HP, state.tech);
     if (keepHpRatio) {
       state.hp = Math.min(stats.maxHp, Math.max(1, Math.round(stats.maxHp * prevRatio)));
     } else {
@@ -434,21 +532,48 @@
       element.classList.toggle('unaffordable', !affordable);
     }
 
-    const sonarBtn = $('sonar');
-    const chargeState = $('charge-state');
-    if (!fs.canInteract) {
-      sonarBtn.setAttribute('aria-disabled', 'true');
-      chargeState.textContent = fs.phase === PHASES.PAUSED ? '已锁定' : '待命';
-    } else if (simTimeMs < sonarActiveUntil) {
-      sonarBtn.setAttribute('aria-disabled', 'true');
-      chargeState.textContent = `脉冲生效 ${Math.ceil((sonarActiveUntil - simTimeMs) / 1000)}s`;
-    } else if (simTimeMs < sonarCooldownUntil) {
-      sonarBtn.setAttribute('aria-disabled', 'true');
-      chargeState.textContent = `冷却 ${Math.ceil((sonarCooldownUntil - simTimeMs) / 1000)}s`;
-    } else {
-      sonarBtn.removeAttribute('aria-disabled');
-      chargeState.textContent = '已充能';
+    // 3-Skill Tactical Bar status
+    const skillBindings = [
+      { id: 'sonar', btn: $('sonar'), label: $('charge-state'), activeText: '生效' },
+      { id: 'orbital', btn: $('skill-orbital'), label: $('orbital-state'), activeText: '打击' },
+      { id: 'overdrive', btn: $('skill-overdrive'), label: $('overdrive-state'), activeText: '超载' },
+    ];
+    for (const s of skillBindings) {
+      const st = skills.getStatus(s.id, simTimeMs);
+      if (!fs.canInteract) {
+        s.btn.setAttribute('aria-disabled', 'true');
+        s.label.textContent = fs.phase === PHASES.PAUSED ? '已锁定' : '待命';
+      } else if (st.active) {
+        s.btn.setAttribute('aria-disabled', 'true');
+        s.label.textContent = `${s.activeText} ${Math.ceil(st.activeLeftMs / 1000)}s`;
+      } else if (!st.ready) {
+        s.btn.setAttribute('aria-disabled', 'true');
+        s.label.textContent = `冷却 ${Math.ceil(st.cooldownLeftMs / 1000)}s`;
+      } else {
+        s.btn.removeAttribute('aria-disabled');
+        s.label.textContent = '已充能';
+      }
     }
+
+    game.classList.toggle('overdrive-active', fs.canSimulate && skills.isOverdriveActive(simTimeMs));
+
+    // Boss HUD live readout
+    const activeBoss = enemies.find((e) => e.isBossUnit && e.hp > 0);
+    const bossHud = $('boss-hud');
+    if (activeBoss) {
+      bossHud.hidden = false;
+      $('boss-name').textContent = `⚠ ${activeBoss.bossTitle || '深渊利维坦'}`;
+      const shieldPart = activeBoss.shield > 0 ? ` +🛡${Math.ceil(activeBoss.shield)}` : '';
+      $('boss-hp-text').textContent = `${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp}${shieldPart}`;
+      $('boss-hp-fill').style.width = `${Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100))}%`;
+      $('boss-shield-fill').style.width = activeBoss.maxShield > 0
+        ? `${Math.max(0, Math.min(100, (activeBoss.shield / activeBoss.maxShield) * 100))}%`
+        : '0%';
+    } else {
+      bossHud.hidden = true;
+    }
+
+    if (outpostOpen) renderOutpostModal();
   }
 
   function renderSlots() {
@@ -819,6 +944,8 @@
 
   function spawnWave(waveNumber) {
     currentWaveDef = generateWave(waveNumber);
+    const zone = Zones.getZoneForWave(waveNumber);
+    applyZoneVisuals(waveNumber, false);
     const totalCount = currentWaveDef.spawn.reduce((sum, g) => sum + g.count, 0);
     let idx = 0;
     const baseAngle = directions[(waveNumber - 1) % state.maxSlots] ?? 0;
@@ -830,15 +957,25 @@
         const baseRadius = group.kind === 'giant'
           ? DISTANCE_TO_SLOT + CORE_RADIUS + 95
           : DISTANCE_TO_SLOT + 130 + idx * 14;
+        const hp = Math.max(1, Math.round(group.hp * zone.enemyHpMult));
+        const speed = Math.round(group.speed * zone.enemySpeedMult * 10) / 10;
+        const scrap = Math.max(1, Math.round(group.scrap * zone.scrapMult));
+        const maxShield = group.shield ? Math.round(group.shield * zone.enemyHpMult) : 0;
         enemies.push({
           kind: group.kind,
           angle,
           radius: baseRadius,
-          hp: group.hp,
-          maxHp: group.hp,
-          speed: group.speed,
+          hp,
+          maxHp: hp,
+          shield: maxShield,
+          maxShield,
+          speed,
           damage: group.damage,
-          scrap: group.scrap,
+          scrap,
+          isBossUnit: Boolean(group.isBossUnit),
+          bossTitle: group.bossTitle || null,
+          phase1Triggered: false,
+          phase2Triggered: false,
           frozenUntil: -Infinity,
         });
         idx++;
@@ -849,7 +986,8 @@
     if (!motion.matches) flash(waveBanner, 'wave-start', 300);
     audio?.playWaveStart(Boolean(currentWaveDef.isBoss));
     if (currentWaveDef.isBoss) {
-      logThreat(`⚠ 深渊 BOSS 降临 · 第 ${waveNumber} 波！`);
+      const bossGroup = currentWaveDef.spawn.find((g) => g.isBossUnit);
+      logThreat(`⚠ 深渊 BOSS【${bossGroup?.bossTitle || '深渊利维坦'}】降临 · 第 ${waveNumber} 波！`);
     } else {
       logThreat(`第 ${waveNumber} 波来袭 · ${totalCount} 个目标`);
     }
@@ -882,15 +1020,89 @@
 
   function applyDamageToEnemy(enemy, dmg, styleClass = '') {
     if (!enemy || enemy.hp <= 0 || dmg <= 0) return;
-    const shown = Math.min(enemy.hp, dmg);
-    enemy.hp -= dmg;
-    showEnemyHit(enemy, shown, simTimeMs, styleClass);
+    let remaining = dmg;
+    let absorbed = 0;
+    if (enemy.shield > 0) {
+      absorbed = Math.min(enemy.shield, remaining);
+      enemy.shield -= absorbed;
+      remaining -= absorbed;
+    }
+    const hpShown = Math.min(enemy.hp, remaining);
+    enemy.hp -= remaining;
+    showEnemyHit(enemy, absorbed + hpShown, simTimeMs, styleClass);
+
+    // Boss phase abilities at 60% HP (summon) and 30% HP (shield enrage)
+    if (enemy.isBossUnit && enemy.hp > 0) {
+      const ratio = enemy.hp / enemy.maxHp;
+      if (!enemy.phase1Triggered && ratio <= 0.6) {
+        enemy.phase1Triggered = true;
+        const ex = Math.cos(enemy.angle) * enemy.radius;
+        const ey = Math.sin(enemy.angle) * enemy.radius;
+        shockwaves.push({
+          x: ex, y: ey, maxRadius: 95, color: '#b47cff',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 420,
+        });
+        for (let k = 0; k < 4; k++) {
+          const a = enemy.angle + (k - 1.5) * 0.24;
+          const kind = k % 2 === 0 ? 'eel' : 'small';
+          const hp = Math.max(12, Math.round(enemy.maxHp * 0.06));
+          enemies.push({
+            kind, angle: a, radius: enemy.radius + 12,
+            hp, maxHp: hp, shield: 0, maxShield: 0,
+            speed: kind === 'eel' ? 42 : 30, damage: 10, scrap: 8,
+            isBossUnit: false, bossTitle: null,
+            phase1Triggered: true, phase2Triggered: true, frozenUntil: -Infinity,
+          });
+        }
+        audio?.playWaveStart(true);
+        logThreat(`⚠ BOSS【${enemy.bossTitle || '深渊利维坦'}】释放深渊召唤！`);
+      }
+      if (!enemy.phase2Triggered && ratio <= 0.3) {
+        enemy.phase2Triggered = true;
+        const regenShield = Math.max(40, Math.round((enemy.maxShield || enemy.maxHp * 0.3) * 0.85));
+        enemy.shield = Math.min(Math.max(enemy.maxShield, regenShield), enemy.shield + regenShield);
+        enemy.maxShield = Math.max(enemy.maxShield, enemy.shield);
+        enemy.speed = Math.round(enemy.speed * 1.25 * 10) / 10;
+        const ex = Math.cos(enemy.angle) * enemy.radius;
+        const ey = Math.sin(enemy.angle) * enemy.radius;
+        shockwaves.push({
+          x: ex, y: ey, maxRadius: 115, color: '#ff5a3c',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 460,
+        });
+        audio?.playWaveStart(true);
+        logThreat(`⚠ BOSS【${enemy.bossTitle || '深渊利维坦'}】护盾再生并狂暴加速！`);
+      }
+    }
+
     if (enemy.hp <= 0) {
       state.totalKills += 1;
       const gain = Math.max(1, Math.round(enemy.scrap * (1 + stats.scrapBonus)));
       state.scrap += gain;
-      audio?.playKill(enemy.kind);
+      audio?.playKill(enemy.kind === 'giant' ? 'giant' : enemy.kind === 'small' || enemy.kind === 'eel' ? 'small' : 'medium');
       showScrapGain(Math.cos(enemy.angle) * enemy.radius, Math.sin(enemy.angle) * enemy.radius, gain);
+
+      // Splitter spawns 2 fast small jellies on death
+      if (enemy.kind === 'splitter') {
+        const sx = Math.cos(enemy.angle) * enemy.radius;
+        const sy = Math.sin(enemy.angle) * enemy.radius;
+        shockwaves.push({
+          x: sx, y: sy, maxRadius: 42, color: '#f266c8',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 280,
+        });
+        const childHp = Math.max(10, Math.round(enemy.maxHp * 0.28));
+        for (const offset of [-0.16, 0.16]) {
+          enemies.push({
+            kind: 'small',
+            angle: enemy.angle + offset,
+            radius: Math.max(CORE_RADIUS + 26, enemy.radius + 6),
+            hp: childHp, maxHp: childHp, shield: 0, maxShield: 0,
+            speed: 32, damage: Math.max(6, Math.round(enemy.damage * 0.55)),
+            scrap: Math.max(4, Math.round(enemy.scrap * 0.25)),
+            isBossUnit: false, bossTitle: null,
+            phase1Triggered: true, phase2Triggered: true, frozenUntil: -Infinity,
+          });
+        }
+      }
     }
   }
 
@@ -959,8 +1171,10 @@
       }
     }
 
-    // Turrets fire by true attack interval (with branch mechanics)
+    // Turrets fire by true attack interval (with branch mechanics, tech & overdrive)
     const vulnMult = 1 + stats.vulnerability;
+    const techDmgMult = stats.firepowerMult || 1;
+    const overdriveMult = skills.isOverdriveActive(simTimeMs) ? 2 : 1;
     for (const mod of state.loadout) {
       if (!mod || mod.type !== 'turret') continue;
       const mStats = moduleStats('turret', mod.level, mod.branch);
@@ -974,7 +1188,7 @@
         if (dist <= effectiveRange) target = enemy;
       }
       mod.target = target;
-      mod.fireCooldownMs = Math.max(0, (mod.fireCooldownMs || 0) - ms);
+      mod.fireCooldownMs = Math.max(0, (mod.fireCooldownMs || 0) - ms * overdriveMult);
 
       if (!target || mod.fireCooldownMs > 0) continue;
       mod.fireCooldownMs = mStats.fireIntervalMs;
@@ -982,10 +1196,10 @@
 
       const isCrit = stats.critChance > 0 && Math.random() < stats.critChance;
       const critMult = isCrit ? stats.critMultiplier : 1;
-      const penMult = (mStats.armorPenBonus > 0 && (target.kind === 'medium' || target.kind === 'giant'))
+      const penMult = (mStats.armorPenBonus > 0 && (target.kind === 'medium' || target.kind === 'giant' || target.kind === 'aegis'))
         ? (1 + mStats.armorPenBonus)
         : 1;
-      const shotDamage = mStats.damagePerShot * vulnMult * penMult * critMult;
+      const shotDamage = mStats.damagePerShot * techDmgMult * vulnMult * penMult * critMult;
 
       const tx = Math.cos(target.angle) * target.radius;
       const ty = Math.sin(target.angle) * target.radius;
@@ -1087,7 +1301,7 @@
     }
 
     // Enemy movement & core impact
-    const activeSlow = simTimeMs < sonarActiveUntil
+    const activeSlow = skills.isSonarActive(simTimeMs)
       ? Math.max(stats.passiveSlow, SONAR_PULSE.slow)
       : stats.passiveSlow;
 
@@ -1147,11 +1361,16 @@
     // Wave clear -> bonus & schedule next endless wave
     if (enemies.length === 0 && currentWaveDef) {
       if (nextWaveAt === null) {
-        const bonus = Math.round(currentWaveDef.clearBonus * (1 + stats.scrapBonus));
+        const prevWave = state.wave;
+        const zone = Zones.getZoneForWave(prevWave);
+        const bonus = Math.round(currentWaveDef.clearBonus * zone.scrapMult * (1 + stats.scrapBonus));
         state.scrap += bonus;
-        logThreat(`第 ${state.wave} 波清剿完成 · 奖励 ⚙ ${bonus}`);
+        logThreat(`第 ${prevWave} 波清剿完成 · 奖励 ⚙ ${bonus}`);
         state.wave += 1;
         if (state.wave > state.bestWave) state.bestWave = state.wave;
+        if (Zones.isZoneTransition(prevWave, state.wave)) {
+          applyZoneVisuals(state.wave, true);
+        }
         nextWaveAt = simTimeMs + 1600;
         persistNow();
       } else if (simTimeMs >= nextWaveAt) {
@@ -1161,16 +1380,64 @@
   }
 
   function useSonar() {
-    if (!flow.getState().canInteract || simTimeMs < sonarCooldownUntil) return;
-    sonarActiveUntil = simTimeMs + SONAR_PULSE.durationMs;
-    sonarCooldownUntil = simTimeMs + SONAR_PULSE.cooldownMs;
+    if (!flow.getState().canInteract) return;
+    const res = skills.trigger('sonar', simTimeMs);
+    if (!res.ok) return;
     audio?.unlock();
     audio?.playSonar();
     if (!motion.matches) {
       if (threeActive) threeStage.triggerSonarPulse();
       else addEffect('sonar-ring', 3000);
     }
-    logThreat('声呐脉冲释放 · 敌群大幅减速');
+    logThreat('声呐脉冲释放 · 敌群大幅减速 4s');
+    renderHud();
+  }
+
+  function useOrbitalStrike() {
+    if (!flow.getState().canInteract) return;
+    const res = skills.trigger('orbital', simTimeMs);
+    if (!res.ok) return;
+    audio?.unlock();
+    audio?.playExplosion();
+    if (!motion.matches) flash(shakeWrap, 'shaking', 220);
+    shockwaves.push({
+      x: 0, y: 0, maxRadius: Math.max(width, height) * 0.55, color: '#ff8a52',
+      createdAt: simTimeMs, expiresAt: simTimeMs + 420,
+    });
+    const snapshot = enemies.slice();
+    let hitCount = 0;
+    for (const enemy of snapshot) {
+      if (enemy.hp <= 0) continue;
+      hitCount += 1;
+      const ex = Math.cos(enemy.angle) * enemy.radius;
+      const ey = Math.sin(enemy.angle) * enemy.radius;
+      shotEffects.push({
+        x1: ex, y1: -height / 2, x2: ex, y2: ey,
+        color: '#ffd166', width: 4.5,
+        createdAt: simTimeMs, expiresAt: simTimeMs + 220,
+      });
+      const dmg = Zones.computeOrbitalDamage({
+        maxHp: enemy.maxHp,
+        isBoss: enemy.isBossUnit,
+        wave: state.wave,
+      });
+      applyDamageToEnemy(enemy, dmg, 'crit');
+    }
+    logThreat(`☄ 轨道离子轰炸命中 ${hitCount} 个目标！`);
+    renderHud();
+  }
+
+  function useOverdrive() {
+    if (!flow.getState().canInteract) return;
+    const res = skills.trigger('overdrive', simTimeMs);
+    if (!res.ok) return;
+    audio?.unlock();
+    audio?.playEvolve('beacon');
+    shockwaves.push({
+      x: 0, y: 0, maxRadius: DISTANCE_TO_SLOT + 55, color: '#ffd166',
+      createdAt: simTimeMs, expiresAt: simTimeMs + 400,
+    });
+    logThreat('⚡ 超载协议激活 · 全体炮塔射速翻倍 6s！');
     renderHud();
   }
 
@@ -1255,13 +1522,17 @@
     combat.save();
     combat.translate(Math.cos(angle) * radius, Math.sin(angle) * radius);
 
-    if (enemy.hp < enemy.maxHp) {
-      const barW = kind === 'giant' ? 44 : kind === 'medium' ? 28 : 20;
-      const barY = kind === 'giant' ? -44 : kind === 'medium' ? -24 : -18;
+    if (enemy.hp < enemy.maxHp || enemy.shield > 0) {
+      const barW = kind === 'giant' ? 46 : (kind === 'medium' || kind === 'aegis' || kind === 'splitter') ? 30 : 20;
+      const barY = kind === 'giant' ? -44 : (kind === 'medium' || kind === 'aegis' || kind === 'splitter') ? -24 : -18;
       combat.fillStyle = '#06121acc';
       combat.fillRect(-barW / 2, barY, barW, 4);
-      combat.fillStyle = isFrozen ? '#6ce8ff' : kind === 'giant' ? '#ff5a3c' : '#3fe0c4';
+      combat.fillStyle = isFrozen ? '#6ce8ff' : kind === 'giant' ? '#ff5a3c' : kind === 'splitter' ? '#f266c8' : '#3fe0c4';
       combat.fillRect(-barW / 2, barY, barW * Math.max(0, enemy.hp / enemy.maxHp), 4);
+      if (enemy.shield > 0 && enemy.maxShield > 0) {
+        combat.fillStyle = '#5ceeff';
+        combat.fillRect(-barW / 2, barY - 4, barW * Math.max(0, enemy.shield / enemy.maxShield), 3);
+      }
     }
 
     if (isFrozen) {
@@ -1278,8 +1549,21 @@
       const scale = enemyHitScale(hitAge);
       combat.scale(scale, scale);
     }
-    const { image: sprite, width: spriteWidth, height: spriteHeight } = enemySprites[kind];
-    if (sprite?.complete && sprite.naturalWidth > 0) {
+
+    // Active front shield arc for Aegis & shielded Boss
+    if (enemy.shield > 0) {
+      combat.save();
+      combat.strokeStyle = '#6ce8ffdd';
+      combat.lineWidth = kind === 'giant' ? 3.5 : 2.5;
+      combat.beginPath();
+      combat.arc(0, 0, kind === 'giant' ? 38 : 19, Math.PI * 0.15, Math.PI * 0.85);
+      combat.stroke();
+      combat.restore();
+    }
+
+    const spriteEntry = enemySprites[kind];
+    if (spriteEntry?.image?.complete && spriteEntry.image.naturalWidth > 0) {
+      const { image: sprite, width: spriteWidth, height: spriteHeight } = spriteEntry;
       if (!motion.matches && kind === 'small' && !isFrozen) {
         const scale = 1 + 0.05 * Math.sin(simTimeMs / 180 + angle);
         combat.scale(scale, scale);
@@ -1289,6 +1573,68 @@
       else if (isFrozen) combat.filter = 'hue-rotate(25deg) brightness(1.35)';
       combat.drawImage(sprite, -spriteWidth / 2, -spriteHeight / 2, spriteWidth, spriteHeight);
       combat.filter = 'none';
+      combat.restore();
+      return;
+    }
+
+    // Bespoke procedural deep-sea enemy visuals for V3 new enemies
+    if (kind === 'eel') {
+      const wiggle = motion.matches || isFrozen ? 0 : Math.sin(simTimeMs / 90 + angle * 4) * 3.5;
+      combat.strokeStyle = hitAge < 90 ? '#ffffff' : '#52f0ff';
+      combat.fillStyle = '#0d4e66';
+      combat.lineWidth = 2;
+      combat.beginPath();
+      combat.moveTo(0, 12);
+      combat.quadraticCurveTo(5 + wiggle, 2, 0, -13);
+      combat.quadraticCurveTo(-5 + wiggle, 2, 0, 12);
+      combat.fill();
+      combat.stroke();
+      combat.fillStyle = '#c8ffff';
+      combat.beginPath();
+      combat.arc(0, 6, 2.5, 0, fullTurn);
+      combat.fill();
+      combat.restore();
+      return;
+    }
+
+    if (kind === 'splitter') {
+      const pulse = motion.matches || isFrozen ? 1 : 1 + 0.08 * Math.sin(simTimeMs / 170 + angle);
+      combat.scale(pulse, pulse);
+      combat.strokeStyle = hitAge < 90 ? '#ffffff' : '#ff7ae5';
+      combat.fillStyle = '#47154a';
+      combat.lineWidth = 2;
+      combat.beginPath();
+      combat.arc(0, 0, 14, 0, fullTurn);
+      combat.fill();
+      combat.stroke();
+      combat.fillStyle = '#ff9ef0';
+      combat.beginPath();
+      combat.arc(-4.5, 0, 4, 0, fullTurn);
+      combat.arc(4.5, 0, 4, 0, fullTurn);
+      combat.fill();
+      combat.restore();
+      return;
+    }
+
+    if (kind === 'aegis') {
+      combat.strokeStyle = hitAge < 90 ? '#ffffff' : '#5ceeff';
+      combat.fillStyle = '#14384a';
+      combat.lineWidth = 2.2;
+      combat.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        const px = Math.cos(a) * 14;
+        const py = Math.sin(a) * 14;
+        if (i === 0) combat.moveTo(px, py);
+        else combat.lineTo(px, py);
+      }
+      combat.closePath();
+      combat.fill();
+      combat.stroke();
+      combat.fillStyle = '#7ef6ff';
+      combat.beginPath();
+      combat.arc(0, 0, 4.5, 0, fullTurn);
+      combat.fill();
       combat.restore();
       return;
     }
@@ -1504,6 +1850,37 @@
   });
 
   $('sonar').addEventListener('click', useSonar);
+  $('skill-orbital').addEventListener('click', useOrbitalStrike);
+  $('skill-overdrive').addEventListener('click', useOverdrive);
+
+  $('outpost-btn').addEventListener('click', () => {
+    if (!flow.getState().canInteract) return;
+    audio?.unlock();
+    audio?.playUiClick();
+    outpostOpen = true;
+    $('outpost-modal').hidden = false;
+    renderOutpostModal();
+    $('outpost-heading').focus({ preventScroll: true });
+  });
+
+  $('outpost-close').addEventListener('click', () => {
+    outpostOpen = false;
+    $('outpost-modal').hidden = true;
+    audio?.playUiClick();
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (!flow.getState().canInteract) return;
+    if (event.target?.tagName === 'INPUT' || event.target?.tagName === 'TEXTAREA') return;
+    if (event.key === '1') useSonar();
+    else if (event.key === '2') useOrbitalStrike();
+    else if (event.key === '3') useOverdrive();
+    else if (event.key === 'Escape' && outpostOpen) {
+      outpostOpen = false;
+      $('outpost-modal').hidden = true;
+    }
+  });
+
   $('ins-upgrade').addEventListener('click', upgradeSelected);
   $('ins-sell').addEventListener('click', sellSelected);
   $('ins-close').addEventListener('click', () => {
@@ -1599,6 +1976,7 @@
     }
 
     initialized = true;
+    applyZoneVisuals(state.wave, false);
     renderMuteButton();
     renderTitleScreen();
     syncFlowUI();
