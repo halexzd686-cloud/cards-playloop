@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ABYSS-07 · 靶子 v3 厚描边卡通</title>
+<style>
+  :root{
+    --ink:#06121a;        /* 描边 */
+    --deep:#0b2231; --deep2:#0e3145; --water:#17506b;
+    --sand:#2b4f57;
+    --cy:#3fe0c4; --cy2:#8ff5e3; --cy3:#127f70;
+    --coral:#ff7a52; --coral2:#ffb38f;
+    --gold:#ffd166; --gold2:#ffe9b0;
+    --red:#e8483c;
+    --paper:#eaf6f4;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#03080d;overflow:hidden;font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+  .app{position:relative;width:100%;max-width:430px;height:100%;margin:0 auto;overflow:hidden;
+    background:linear-gradient(180deg,#123c52 0%,#0d2b3d 34%,#0a2130 62%,#071620 100%)}
+  svg.stage{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .hud svg{display:block}
+
+  /* ---------- 游戏化 UI：厚底 + 硬投影 ---------- */
+  .hud{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;padding:12px 12px 14px;pointer-events:none}
+
+  .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .logo{display:flex;align-items:center;gap:8px;min-width:0}
+  .logo .mark{width:34px;height:34px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.45))}
+  .logo b{font:800 15px/1 ui-monospace,monospace;letter-spacing:.12em;color:var(--gold2);
+    text-shadow:-2px 0 0 var(--ink),2px 0 0 var(--ink),0 -2px 0 var(--ink),0 2px 0 var(--ink),
+      -2px -2px 0 var(--ink),2px -2px 0 var(--ink),-2px 2px 0 var(--ink),2px 2px 0 var(--ink),
+      0 4px 0 #7a3f0e}
+  .logo i{display:block;font-style:normal;font-size:9px;letter-spacing:.3em;color:#a9d8d2;
+    background:rgba(6,18,26,.55);border:2px solid var(--ink);border-radius:3px;padding:2px 5px;margin-top:4px}
+
+  .stats{display:flex;gap:8px;flex:0 0 auto}
+  .pill{display:flex;align-items:center;gap:5px;background:#0f3a4c;border:2.5px solid var(--ink);
+    border-radius:8px;padding:4px 8px 4px 6px;box-shadow:0 3px 0 rgba(0,0,0,.45)}
+  .pill svg{width:15px;height:15px}
+  .pill b{font:800 12px/1 ui-monospace,monospace;color:#dff8f3}
+  .pill.warn{background:#5a2218}
+  .pill.warn b{color:#ffd0bf}
+
+  .banner{margin-top:auto;text-align:center;filter:drop-shadow(0 4px 0 rgba(0,0,0,.4))}
+  .banner span{display:inline-block;font:800 12px/1 ui-monospace,monospace;letter-spacing:.2em;color:#0b2231;
+    background:linear-gradient(180deg,var(--gold2),var(--gold));border:3px solid var(--ink);border-radius:6px;padding:5px 12px}
+
+  .actions{display:flex;align-items:center;gap:10px;margin-top:10px;pointer-events:auto}
+  .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 10px;
+    font:800 15px/1 system-ui;letter-spacing:.1em;color:#04262a;
+    background:linear-gradient(180deg,#8ff5e3 0%,#3fe0c4 46%,#1aa38e 100%);
+    border:3px solid var(--ink);border-radius:10px;
+    box-shadow:0 5px 0 #0a5c52,0 8px 12px rgba(0,0,0,.35),inset 0 3px 0 rgba(255,255,255,.55)}
+  .btn svg{width:20px;height:20px}
+  .icon{width:52px;height:52px;display:grid;place-items:center;background:#12455a;border:3px solid var(--ink);
+    border-radius:10px;box-shadow:0 4px 0 #082630,0 7px 10px rgba(0,0,0,.3)}
+  .icon svg{width:24px;height:24px}
+</style>
+</head>
+<body>
+<div class="app">
+  <svg class="stage" viewBox="0 0 390 780" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="waterG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2a6b86"/><stop offset=".28" stop-color="#1b5570"/>
+        <stop offset=".62" stop-color="#10394f"/><stop offset="1" stop-color="#081c28"/>
+      </linearGradient>
+      <linearGradient id="rayG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#bff3ff" stop-opacity=".35"/><stop offset="1" stop-color="#bff3ff" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="deckG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2c6d80"/><stop offset="1" stop-color="#17414f"/>
+      </linearGradient>
+      <linearGradient id="coreG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#8ff5e3"/><stop offset="1" stop-color="#20b39c"/>
+      </linearGradient>
+      <radialGradient id="glowG" cx="50%" cy="50%" r="50%">
+        <stop offset="0" stop-color="#8ff5e3" stop-opacity=".85"/><stop offset="55%" stop-color="#3fe0c4" stop-opacity=".22"/>
+        <stop offset="100%" stop-color="#3fe0c4" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+
+    <!-- 水体 -->
+    <rect width="390" height="780" fill="url(#waterG)"/>
+
+    <!-- 光柱（顶部折射线） -->
+    <g opacity=".55">
+      <polygon points="40,0 96,0 176,420 92,420" fill="url(#rayG)"/>
+      <polygon points="150,0 186,0 246,400 202,400" fill="url(#rayG)" opacity=".7"/>
+      <polygon points="268,0 306,0 348,360 306,360" fill="url(#rayG)" opacity=".5"/>
+    </g>
+
+    <!-- 远景礁石（更暗、无描边，做纵深） -->
+    <g fill="#0b2c3c">
+      <path d="M-10 470 L 40 410 L 76 452 L 108 430 L 140 486 L -10 500 Z"/>
+      <path d="M400 452 L 356 396 L 322 440 L 292 414 L 258 470 L 400 492 Z"/>
+    </g>
+
+    <!-- 海底沙地 -->
+    <path d="M-10 640 C 70 610, 140 656, 214 640 S 340 606, 400 628 L 400 790 L -10 790 Z" fill="#17414f"/>
+    <path d="M-10 640 C 70 610, 140 656, 214 640 S 340 606, 400 628" fill="none" stroke="#0a2733" stroke-width="4"/>
+
+    <!-- 前景海草（大、深、压住画面下缘） -->
+    <g stroke="#08222e" stroke-width="4" fill="none" stroke-linecap="round">
+      <path d="M18 790 C 26 706, 4 664, 20 604"/>
+      <path d="M44 790 C 54 716, 32 678, 52 620"/>
+      <path d="M368 790 C 358 712, 382 668, 362 610"/>
+      <path d="M344 790 C 334 726, 356 682, 340 632"/>
+    </g>
+    <g stroke="#1f6a6b" stroke-width="7" fill="none" stroke-linecap="round" opacity=".85">
+      <path d="M18 790 C 26 706, 4 664, 20 604"/>
+      <path d="M368 790 C 358 712, 382 668, 362 610"/>
+    </g>
+
+    <!-- ===== 基地：等距厚板 + 舱位 ===== -->
+    <g>
+      <!-- 侧壁 -->
+      <path d="M195 430 L 344 500 L 344 546 L 195 620 L 46 546 L 46 500 Z" fill="#0d2f3c" stroke="#06121a" stroke-width="4"/>
+      <!-- 甲板 -->
+      <path d="M195 430 L 344 500 L 195 574 L 46 500 Z" fill="url(#deckG)" stroke="#06121a" stroke-width="4"/>
+      <!-- 甲板铆钉与分格 -->
+      <path d="M195 458 L 300 500 L 195 546 L 90 500 Z" fill="none" stroke="#2f7f8c" stroke-width="2.5" opacity=".65"/>
+      <g fill="#8ff5e3" opacity=".5">
+        <circle cx="195" cy="430" r="2.6"/><circle cx="344" cy="500" r="2.6"/><circle cx="46" cy="500" r="2.6"/>
+        <circle cx="344" cy="546" r="2.6"/><circle cx="46" cy="546" r="2.6"/>
+      </g>
+      <!-- 甲板高光边（左上受光） -->
+      <path d="M46 500 L 195 430 L 344 500" fill="none" stroke="#9de9ef" stroke-width="3" opacity=".35"/>
+    </g>
+
+    <!-- 核心：发光球 + 环形灯 -->
+    <g>
+      <circle cx="195" cy="492" r="82" fill="url(#glowG)"/>
+      <ellipse cx="195" cy="516" rx="52" ry="18" fill="#0a2b36" stroke="#06121a" stroke-width="4"/>
+      <circle cx="195" cy="496" r="30" fill="url(#coreG)" stroke="#06121a" stroke-width="4"/>
+      <ellipse cx="186" cy="486" rx="9" ry="6" fill="#ffffff" opacity=".8"/>
+      <circle cx="195" cy="496" r="40" fill="none" stroke="#3fe0c4" stroke-width="3" opacity=".55"/>
+    </g>
+
+    <!-- 三个舱位：一个已装炮塔，两个空位（虚线但粗） -->
+    <g stroke-width="4">
+      <path d="M112 470 L 128 479 L 128 497 L 112 506 L 96 497 L 96 479 Z" fill="#0c2b37" stroke="#06121a"/>
+      <path d="M278 470 L 294 479 L 294 497 L 278 506 L 262 497 L 262 479 Z" fill="#0c2b37" stroke="#06121a"/>
+      <path d="M195 546 L 211 555 L 211 573 L 195 582 L 179 573 L 179 555 Z" fill="#123c4a" stroke="#06121a"/>
+    </g>
+    <g stroke="#3fe0c4" stroke-width="3" stroke-dasharray="6 6" fill="none" opacity=".85">
+      <path d="M112 474 L 124 481 L 124 495 L 112 502 L 100 495 L 100 481 Z"/>
+      <path d="M278 474 L 290 481 L 290 495 L 278 502 L 266 495 L 266 481 Z"/>
+    </g>
+    <!-- 炮塔 -->
+    <g>
+      <path d="M186 548 L 204 558 L 204 572 L 195 579 L 186 572 Z" fill="#2f8f9c" stroke="#06121a" stroke-width="4"/>
+      <circle cx="195" cy="560" r="8" fill="#8ff5e3" stroke="#06121a" stroke-width="3.5"/>
+      <path d="M195 552 v-14" stroke="#06121a" stroke-width="7" stroke-linecap="round"/>
+      <path d="M195 552 v-14" stroke="#8ff5e3" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+    <!-- 弹道 + 命中爆点 -->
+    <g>
+      <path d="M195 548 L 264 400" stroke="#06121a" stroke-width="6" stroke-linecap="round" opacity=".35"/>
+      <path d="M195 548 L 264 400" stroke="#ffe9b0" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="264" cy="400" r="16" fill="url(#glowG)"/>
+      <circle cx="264" cy="400" r="7" fill="#ffffff" stroke="#06121a" stroke-width="3"/>
+      <g stroke="#ffd166" stroke-width="3" stroke-linecap="round">
+        <path d="M264 384 v-8"/><path d="M264 416 v8"/><path d="M248 400 h-8"/><path d="M280 400 h8"/>
+        <path d="M252 388 l-6 -6"/><path d="M276 412 l6 6"/>
+      </g>
+    </g>
+
+    <!-- ===== 敌人：卡通鱼，厚描边 ===== -->
+    <g>
+      <!-- 鮟鱇（中型，橙） -->
+      <g transform="translate(306,468)">
+        <path d="M-34 0 C -34 -20, -14 -30, 6 -30 C 26 -30, 40 -18, 40 0 C 40 18, 26 28, 6 28 C -14 28, -34 18, -34 0 Z"
+              fill="#ff7a52" stroke="#06121a" stroke-width="4"/>
+        <path d="M-34 0 L -58 -16 L -58 16 Z" fill="#e8483c" stroke="#06121a" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M6 -30 C 2 -44, 12 -50, 18 -46" fill="none" stroke="#06121a" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="18" cy="-50" r="7" fill="#ffe9b0" stroke="#06121a" stroke-width="3.5"/>
+        <circle cx="18" cy="-8" r="9" fill="#fff8ec" stroke="#06121a" stroke-width="3.5"/>
+        <circle cx="20" cy="-8" r="4" fill="#06121a"/>
+        <path d="M4 10 C 14 16, 24 14, 30 6" fill="none" stroke="#06121a" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M-14 -8 C -6 -14, 2 -14, 8 -8" fill="none" stroke="#06121a" stroke-width="3" opacity=".5"/>
+      </g>
+      <!-- 水母（小型，青） -->
+      <g transform="translate(96,320)">
+        <path d="M-24 4 C -24 -16, -12 -26, 0 -26 C 12 -26, 24 -16, 24 4 C 24 14, -24 14, -24 4 Z"
+              fill="#8ff5e3" stroke="#06121a" stroke-width="4"/>
+        <path d="M-16 6 C -18 20, -10 26, -6 34 M 0 8 C 0 22, 4 28, 2 38 M 16 6 C 18 20, 10 26, 8 34"
+              fill="none" stroke="#06121a" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="-8" cy="-6" r="3.4" fill="#06121a"/><circle cx="8" cy="-6" r="3.4" fill="#06121a"/>
+        <path d="M-12 -12 C -6 -18, 6 -18, 12 -12" fill="none" stroke="#ffffff" stroke-width="3" opacity=".7" stroke-linecap="round"/>
+      </g>
+      <g transform="translate(212,262) scale(.72)">
+        <path d="M-24 4 C -24 -16, -12 -26, 0 -26 C 12 -26, 24 -16, 24 4 C 24 14, -24 14, -24 4 Z"
+              fill="#8ff5e3" stroke="#06121a" stroke-width="5"/>
+        <path d="M-16 6 C -18 20, -10 26, -6 34 M 0 8 C 0 22, 4 28, 2 38 M 16 6 C 18 20, 10 26, 8 34"
+              fill="none" stroke="#06121a" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="-8" cy="-6" r="4" fill="#06121a"/><circle cx="8" cy="-6" r="4" fill="#06121a"/>
+      </g>
+      <!-- 巨型触手（从右上探入） -->
+      <g opacity=".95">
+        <path d="M400 236 C 360 250, 344 292, 366 330 C 384 360, 368 386, 340 392"
+              fill="none" stroke="#06121a" stroke-width="27" stroke-linecap="round"/>
+        <path d="M400 236 C 360 250, 344 292, 366 330 C 384 360, 368 386, 340 392"
+              fill="none" stroke="#8e2f4a" stroke-width="18" stroke-linecap="round"/>
+        <g fill="#e2728f">
+          <circle cx="356" cy="292" r="5"/><circle cx="372" cy="330" r="5"/><circle cx="356" cy="366" r="5"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- 气泡（前景，制造"水下"） -->
+    <g fill="none" stroke="#bff3ff" stroke-width="2.5" opacity=".55">
+      <circle cx="330" cy="560" r="6"/><circle cx="318" cy="596" r="4"/><circle cx="340" cy="620" r="3"/>
+      <circle cx="70" cy="540" r="5"/><circle cx="58" cy="580" r="3.4"/>
+    </g>
+  </svg>
+
+  <div class="hud">
+    <div class="topbar">
+      <div class="logo">
+        <svg class="mark" viewBox="0 0 40 40">
+          <path d="M20 3 35 11v18L20 37 5 29V11Z" fill="#0e3145" stroke="#06121a" stroke-width="3"/>
+          <path d="M20 10 29 15v10l-9 5-9-5V15Z" fill="#3fe0c4" stroke="#06121a" stroke-width="2.5"/>
+          <circle cx="20" cy="20" r="3.4" fill="#06121a"/>
+        </svg>
+        <div>
+          <b>ABYSS-07</b>
+          <i>深海夜袭</i>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="pill">
+          <svg viewBox="0 0 24 24"><path d="M13 2 5 14h6l-1 8 8-12h-6z" fill="#ffd166" stroke="#06121a" stroke-width="2" stroke-linejoin="round"/></svg>
+          <b>2/6</b>
+        </div>
+        <div class="pill warn">
+          <svg viewBox="0 0 24 24"><path d="M12 3 21 20H3z" fill="#ffb38f" stroke="#06121a" stroke-width="2" stroke-linejoin="round"/><path d="M12 9v5" stroke="#5a2218" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <b>38%</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="banner"><span>第 2 波 · 12 秒</span></div>
+
+    <div class="actions">
+      <button class="icon" aria-label="声呐面板">
+        <svg viewBox="0 0 26 26" fill="none">
+          <circle cx="13" cy="13" r="9" stroke="#8ff5e3" stroke-width="2.4" opacity=".45"/>
+          <path d="M13 13 L 19.5 7.5" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="13" cy="13" r="3.2" fill="#8ff5e3" stroke="#06121a" stroke-width="2"/>
+        </svg>
+      </button>
+      <button class="btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#04262a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 13h4l2-6 3 11 2.5-5H21"/>
+        </svg>
+        声呐脉冲
+      </button>
+    </div>
+  </div>
+</body>
+</html>

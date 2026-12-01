@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>九宫格贴图皮 · 验证</title>
+<style>
+  :root{--cy:#3fe0c4;--gold:#ffd166;--ink:#06121a;--txt:#dff8f3;--dim:#7fb3b6}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#071620;color:var(--txt);
+    font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:430px;margin:0 auto;height:100%;padding:18px 16px;display:flex;flex-direction:column;gap:14px;
+    background:radial-gradient(120% 70% at 50% 0%,#123f57 0%,#0a2130 45%,#061620 100%)}
+  h1{font-size:13px;letter-spacing:.3em;color:var(--dim);margin:0;font-weight:700}
+
+  /* ---- 皮：全部来自贴图九宫格 ---- */
+  .panel{border-style:solid;border-color:transparent;border-width:28px;
+    border-image:url(plates/panel-navy.png) 60 fill / 28px;padding:4px 6px}
+  .btn{border-style:solid;border-color:transparent;border-width:24px 26px;
+    border-image:url(plates/btn-cyan.png) 78 fill / 24px 26px;
+    background:none;color:#04262a;font:800 16px/1 system-ui;letter-spacing:.12em;
+    text-shadow:0 1px 0 rgba(255,255,255,.35);transition:transform .12s,filter .12s}
+  .btn:active{transform:scale(.96);filter:brightness(1.18)}
+  .btn.gold{border-image-source:url(plates/btn-gold.png);color:#4a2c00;text-shadow:0 1px 0 rgba(255,255,255,.45)}
+  .chip{border-style:solid;border-color:transparent;border-width:12px 20px;
+    border-image:url(plates/chip-navy.png) 48 fill / 12px 20px;
+    display:inline-flex;align-items:center;gap:6px;font:800 12px/1 ui-monospace,monospace;letter-spacing:.16em;color:var(--cy)}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .hint{font-size:12px;line-height:1.7;color:var(--dim)}
+  .hint b{color:var(--cy)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>九宫格贴图皮 · 验证</h1>
+  <div class="row">
+    <span class="chip">⚡ 2/6</span>
+    <span class="chip">▮ 38%</span>
+  </div>
+
+  <div class="panel">
+    <p class="hint">
+      这块面板没有一条边框是自己画的：<b>border-image</b> 把 480×480 的贴图切成九块，
+      四角保持原样、四边和中心拉伸。所以圆角、斜面、铆钉在任意尺寸下都不会糊。
+    </p>
+  </div>
+
+  <button class="btn">声 呐 脉 冲</button>
+  <button class="btn gold">立 即 布 防</button>
+
+  <p class="hint">按钮同理：一张 480×160 的贴图，<b>78 fill / 24px</b>。改颜色只要换一张图，不改 CSS。</p>
+</div>
+</body>
+</html>
