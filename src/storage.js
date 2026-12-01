@@ -76,7 +76,10 @@
         } else if (level >= engine.MAX_LEVEL) {
           level = engine.BRANCH_LEVEL - 1;
         }
-        loadout[i] = { type: entry.type, slot: i, level, branch };
+        const priority = engine.isValidPriority(entry.priority) ? entry.priority : 'nearest';
+        const totalDamage = Number.isFinite(entry.totalDamage) && entry.totalDamage >= 0 ? Math.round(entry.totalDamage) : 0;
+        const kills = Number.isInteger(entry.kills) && entry.kills >= 0 ? entry.kills : 0;
+        loadout[i] = { type: entry.type, slot: i, level, branch, priority, totalDamage, kills };
         unlockedModules.add(entry.type);
       }
     }

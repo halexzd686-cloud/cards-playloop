@@ -19,6 +19,62 @@ test('browser global and CommonJS export expose the same AbyssEngine API', () =>
   assert.equal(Object.isFrozen(Engine.DEFAULT_TECH), true);
 });
 
+test('targeting priorities expose frozen identifiers and labels and validate exact strings', () => {
+  const priorities = ['nearest', 'strongest', 'shielded', 'jammer'];
+  assert.deepEqual(Engine.TARGET_PRIORITIES, priorities);
+  assert.deepEqual(Engine.TARGET_PRIORITY_LABELS, { nearest: '最近', strongest: '高血', shielded: '破盾', jammer: '反干扰' });
+  assert.ok(Object.isFrozen(Engine.TARGET_PRIORITIES));
+  assert.ok(Object.isFrozen(Engine.TARGET_PRIORITY_LABELS));
+
+  for (const priority of priorities) assert.equal(Engine.isValidPriority(priority), true);
+  for (const priority of [undefined, null, 1, ['nearest'], 'Nearest', 'constructor']) {
+    assert.equal(Engine.isValidPriority(priority), false);
+  }
+});
+
+test('sortTargets and selectTarget use the requested priority and break ties by radius', () => {
+  const aegis = { radius: 100, hp: 50, shield: 40 };
+  const boss = { radius: 80, hp: 80, shield: 40, jamCount: 3 };
+  const jammer = { radius: 60, hp: 70, shield: 20, jamTargets: 1 };
+  const bulwark = { radius: 40, hp: 100, shield: 0, jamCount: 0 };
+  const eel = { radius: 20, hp: 10, shield: -5, jamTargets: -1 };
+  const jellyfish = { radius: 30, hp: 14 };
+  const candidates = Object.freeze([aegis, boss, jammer, bulwark, jellyfish, eel]);
+
+  for (const [priority, expected] of [
+    ['nearest', [eel, jellyfish, bulwark, jammer, boss, aegis]],
+    ['strongest', [boss, bulwark, jammer, aegis, jellyfish, eel]],
+    ['shielded', [boss, aegis, jammer, eel, jellyfish, bulwark]],
+    ['jammer', [jammer, boss, eel, jellyfish, bulwark, aegis]],
+  ]) {
+    const sorted = Engine.sortTargets(candidates, priority);
+    assert.notEqual(sorted, candidates);
+    assert.deepEqual(sorted, expected, priority);
+    assert.equal(Engine.selectTarget(candidates, priority), expected[0], priority);
+  }
+  assert.deepEqual(candidates, [aegis, boss, jammer, bulwark, jellyfish, eel]);
+});
+
+test('targeting defaults to nearest and accepts empty or non-array candidate input', () => {
+  const nearer = { radius: 10 };
+  const farther = { radius: 20 };
+  const candidates = [farther, nearer];
+  assert.deepEqual(Engine.sortTargets(candidates), [nearer, farther]);
+  assert.equal(Engine.selectTarget(candidates), nearer);
+  for (const priority of ['unknown', ['jammer'], null]) {
+    assert.deepEqual(Engine.sortTargets(candidates, priority), [nearer, farther]);
+    assert.equal(Engine.selectTarget(candidates, priority), nearer);
+  }
+
+  const empty = [];
+  for (const invalid of [empty, undefined, null, { 0: nearer, length: 1 }, 'targets']) {
+    const sorted = Engine.sortTargets(invalid);
+    assert.deepEqual(sorted, []);
+    assert.notEqual(sorted, invalid);
+    assert.equal(Engine.selectTarget(invalid), null);
+  }
+});
+
 test('moduleUpgradeCost uses the steeper cost curve for each module', () => {
   const costCurves = {
     turret: [50, 100, 185, 340, 620],

@@ -22,6 +22,8 @@
   const BASE_UNLOCKED_MODULES = Object.freeze(['turret', 'sonar', 'armor']);
   const CHEST_POOL_MODULES = Object.freeze(['torpedo', 'laser', 'emp', 'drone', 'gravity', 'acid', 'amplifier', 'harvester']);
   const ATTACKING_MODULE_TYPES = Object.freeze(['turret', 'torpedo', 'laser', 'emp', 'drone', 'gravity', 'acid']);
+  const TARGET_PRIORITIES = Object.freeze(['nearest', 'strongest', 'shielded', 'jammer']);
+  const TARGET_PRIORITY_LABELS = Object.freeze({ nearest: '最近', strongest: '高血', shielded: '破盾', jammer: '反干扰' });
 
   const OUTPOST_UPGRADES = {
     base: {
@@ -521,6 +523,37 @@
       abilities: Object.freeze(['jam_towers', 'summon', 'shield_enrage']), jamCount: 3, jamDurationMs: 3500,
     }),
   });
+
+  function isValidPriority(priority) {
+    return typeof priority === 'string' && TARGET_PRIORITIES.includes(priority);
+  }
+
+  function sortTargets(candidates, priority = 'nearest') {
+    if (!Array.isArray(candidates) || candidates.length === 0) return [];
+
+    const targets = [...candidates];
+    const byRadius = (a, b) => a.radius - b.radius;
+    switch (priority) {
+      case 'strongest': {
+        const strength = (enemy) => enemy.hp + (enemy.shield || 0);
+        return targets.sort((a, b) => strength(b) - strength(a) || byRadius(a, b));
+      }
+      case 'shielded': {
+        const shield = (enemy) => enemy.shield > 0 ? enemy.shield : 0;
+        return targets.sort((a, b) => shield(b) - shield(a) || byRadius(a, b));
+      }
+      case 'jammer': {
+        const canJam = (enemy) => (enemy.jamTargets || 0) > 0 || (enemy.jamCount || 0) > 0;
+        return targets.sort((a, b) => Number(canJam(b)) - Number(canJam(a)) || byRadius(a, b));
+      }
+      default:
+        return targets.sort(byRadius);
+    }
+  }
+
+  function selectTarget(candidates, priority = 'nearest') {
+    return sortTargets(candidates, priority)[0] || null;
+  }
 
   function isValidBranch(type, branch) {
     return typeof branch === 'string' && Object.hasOwn(MODULES, type) && Object.hasOwn(MODULES[type].branches, branch);
@@ -1054,10 +1087,15 @@
     BASE_UNLOCKED_MODULES,
     CHEST_POOL_MODULES,
     ATTACKING_MODULE_TYPES,
+    TARGET_PRIORITIES,
+    TARGET_PRIORITY_LABELS,
     OUTPOST_UPGRADES,
     MODULES,
     ENEMIES,
     BOSS_PROFILES,
+    isValidPriority,
+    sortTargets,
+    selectTarget,
     isValidBranch,
     getModuleBranches,
     isBranchTaken,

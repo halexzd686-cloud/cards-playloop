@@ -4,6 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Storage = require('../src/storage.js');
 
+const DEFAULT_TOWER_STATS = { priority: 'nearest', totalDamage: 0, kills: 0 };
+
 function memoryStorage() {
   const map = new Map();
   return {
@@ -34,7 +36,11 @@ test('saveState and loadState round-trip outpost expansion and tech', () => {
     ...initial,
     version: 5,
     savedAt: 5000,
-    loadout: [{ ...initial.loadout[0], branch: null }, ...Array(11).fill(null), initial.loadout[12]],
+    loadout: [
+      { ...initial.loadout[0], branch: null, ...DEFAULT_TOWER_STATS },
+      ...Array(11).fill(null),
+      { ...initial.loadout[12], ...DEFAULT_TOWER_STATS },
+    ],
   });
 
   const loaded = Storage.loadState(mem, 9000);
@@ -45,13 +51,44 @@ test('Storage V5 round-trips unlocked modules and a pending chest', () => {
   const mem = memoryStorage();
   const initial = Storage.createDefaultState(1000);
   initial.unlockedModules.push('laser', 'harvester');
-  initial.loadout[0] = { type: 'laser', slot: 0, level: 6, branch: 'prism' };
+  initial.loadout[0] = { type: 'laser', slot: 0, level: 6, branch: 'prism', ...DEFAULT_TOWER_STATS };
   initial.pendingChest = { stage: 10, choices: ['torpedo', 'acid'] };
 
   const saved = Storage.saveState(initial, mem, 5000);
   assert.equal(saved.ok, true);
   assert.deepEqual(saved.state, { ...initial, savedAt: 5000 });
   assert.deepEqual(Storage.loadState(mem, 9000), { found: true, state: saved.state });
+});
+
+test('saveState and loadState round-trip targeting priority, damage, and kills per tower', () => {
+  const mem = memoryStorage();
+  const initial = Storage.createDefaultState(1000);
+  initial.loadout[0] = { type: 'turret', slot: 0, level: 6, branch: 'heavy', priority: 'strongest', totalDamage: 125.5, kills: 7 };
+  initial.loadout[1] = { type: 'turret', slot: 1, level: 4, branch: null, priority: 'shielded', totalDamage: 41.2, kills: 0 };
+  initial.loadout[2] = { type: 'turret', slot: 2, level: 1, branch: null, priority: 'jammer', totalDamage: 16, kills: 2 };
+
+  const expected = [
+    { ...initial.loadout[0], totalDamage: 126 },
+    { ...initial.loadout[1], totalDamage: 41 },
+    initial.loadout[2],
+  ];
+  const saved = Storage.saveState(initial, mem, 5000);
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.state.loadout, expected);
+  assert.deepEqual(Storage.loadState(mem, 9000), { found: true, state: saved.state });
+});
+
+test('sanitizeState defaults invalid targeting priorities and tower stats', () => {
+  const tower = { type: 'turret', slot: 0, level: 1, branch: null };
+  for (const [priority, totalDamage, kills] of [
+    ['unknown', -1, -1],
+    [['nearest'], '10', '2'],
+    [null, Infinity, 1.5],
+    [undefined, NaN, Infinity],
+  ]) {
+    const raw = { loadout: [{ ...tower, priority, totalDamage, kills }] };
+    assert.deepEqual(Storage.sanitizeState(raw).loadout[0], { ...tower, ...DEFAULT_TOWER_STATS });
+  }
 });
 
 test('loadState migrates a V4 save with the three base modules unlocked and no chest', () => {
@@ -67,7 +104,7 @@ test('loadState migrates a V4 save with the three base modules unlocked and no c
   assert.equal(state.wave, 12);
   assert.equal(state.scrap, 430);
   assert.deepEqual(state.tech, { firepower: 2, salvage: 1, hull: 3 });
-  assert.deepEqual(state.loadout, loadout);
+  assert.deepEqual(state.loadout, [null, { ...loadout[1], ...DEFAULT_TOWER_STATS }, null]);
   assert.deepEqual(state.unlockedModules, ['turret', 'sonar', 'armor']);
   assert.equal(state.pendingChest, null);
 });
@@ -80,7 +117,7 @@ test('sanitizeState keeps placed towers unlocked and filters duplicate or unavai
   }, 2000);
 
   assert.deepEqual(clean.unlockedModules, ['turret', 'sonar', 'armor', 'laser', 'acid']);
-  assert.deepEqual(clean.loadout[0], { type: 'acid', slot: 0, level: 6, branch: 'mist' });
+  assert.deepEqual(clean.loadout[0], { type: 'acid', slot: 0, level: 6, branch: 'mist', ...DEFAULT_TOWER_STATS });
   assert.deepEqual(clean.pendingChest, { stage: 5, choices: ['drone', 'gravity'] });
 });
 
@@ -124,9 +161,9 @@ test('loadState migrates legacy level 6 and level 8 modules from the V1 key', ()
   assert.equal(state.maxPower, 6);
   assert.deepEqual(state.tech, { firepower: 0, salvage: 0, hull: 0 });
   assert.deepEqual(state.loadout, [
-    { type: 'turret', slot: 0, level: 5, branch: null },
+    { type: 'turret', slot: 0, level: 5, branch: null, ...DEFAULT_TOWER_STATS },
     null,
-    { type: 'sonar', slot: 2, level: 5, branch: null },
+    { type: 'sonar', slot: 2, level: 5, branch: null, ...DEFAULT_TOWER_STATS },
   ]);
 });
 
@@ -148,7 +185,12 @@ test('loadState migrates V2 outpost limits and preserves branch choices', () => 
   assert.equal(state.maxSlots, 8);
   assert.equal(state.maxPower, 14);
   assert.deepEqual(state.tech, { firepower: 0, salvage: 0, hull: 0 });
-  assert.deepEqual(state.loadout, [null, null, null, null, null, turret, heavyTurret, null]);
+  assert.deepEqual(state.loadout, [
+    null, null, null, null, null,
+    { ...turret, ...DEFAULT_TOWER_STATS },
+    { ...heavyTurret, ...DEFAULT_TOWER_STATS },
+    null,
+  ]);
 });
 
 test('loadState infers tier 2 for a V3 save with five unlocked slots', () => {
@@ -162,7 +204,7 @@ test('loadState infers tier 2 for a V3 save with five unlocked slots', () => {
   assert.equal(state.baseTier, 2);
   assert.equal(state.maxSlots, 5);
   assert.equal(state.maxPower, 12);
-  assert.deepEqual(state.loadout, loadout);
+  assert.deepEqual(state.loadout, [null, null, null, null, { ...loadout[4], ...DEFAULT_TOWER_STATS }]);
 });
 
 test('sanitizeState preserves purchased expansions and enforces the minimum tier for unlocked slots', () => {
@@ -202,7 +244,7 @@ test('a valid level 6 branch round-trips and its HP applies during sanitization'
   const mem = memoryStorage();
   const initial = Storage.createDefaultState(1000);
   initial.hp = 380;
-  initial.loadout[1] = { type: 'armor', slot: 1, level: 6, branch: 'thorns' };
+  initial.loadout[1] = { type: 'armor', slot: 1, level: 6, branch: 'thorns', ...DEFAULT_TOWER_STATS };
 
   const saved = Storage.saveState(initial, mem, 5000);
   assert.equal(saved.ok, true);
@@ -223,10 +265,10 @@ test('sanitizeState clears invalid branches and branches assigned before level 6
   }, 2000);
 
   assert.deepEqual(cleaned.loadout, [
-    { type: 'turret', slot: 0, level: 5, branch: null },
-    { type: 'sonar', slot: 1, level: 5, branch: null },
-    { type: 'armor', slot: 2, level: 4, branch: null },
-    { type: 'turret', slot: 3, level: 5, branch: null },
+    { type: 'turret', slot: 0, level: 5, branch: null, ...DEFAULT_TOWER_STATS },
+    { type: 'sonar', slot: 1, level: 5, branch: null, ...DEFAULT_TOWER_STATS },
+    { type: 'armor', slot: 2, level: 4, branch: null, ...DEFAULT_TOWER_STATS },
+    { type: 'turret', slot: 3, level: 5, branch: null, ...DEFAULT_TOWER_STATS },
   ]);
 });
 
@@ -236,7 +278,11 @@ test('sanitizeState downgrades repeated level 6 branches and preserves distinct 
   const beacon = { ...cryo, slot: 2, branch: 'beacon' };
   const cleaned = Storage.sanitizeState({ version: 3, loadout: [cryo, duplicate, beacon] }, 2000);
 
-  assert.deepEqual(cleaned.loadout, [cryo, { ...duplicate, level: 5, branch: null }, beacon]);
+  assert.deepEqual(cleaned.loadout, [
+    { ...cryo, ...DEFAULT_TOWER_STATS },
+    { ...duplicate, level: 5, branch: null, ...DEFAULT_TOWER_STATS },
+    { ...beacon, ...DEFAULT_TOWER_STATS },
+  ]);
 });
 
 test('sanitizeState recovers from corrupted or out-of-range fields', () => {
@@ -250,7 +296,7 @@ test('sanitizeState recovers from corrupted or out-of-range fields', () => {
   assert.equal(cleaned.wave, 1);
   assert.equal(cleaned.speed, 1);
   assert.equal(cleaned.loadout[0], null);
-  assert.deepEqual(cleaned.loadout[1], { type: 'armor', slot: 1, level: 5, branch: null });
+  assert.deepEqual(cleaned.loadout[1], { type: 'armor', slot: 1, level: 5, branch: null, ...DEFAULT_TOWER_STATS });
 });
 
 test('loadState gracefully handles broken JSON or failing storage', () => {
