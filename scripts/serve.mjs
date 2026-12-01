@@ -15,7 +15,9 @@ const files = new Map([
 ]);
 
 createServer(async (request, response) => {
-  const file = files.get(request.url.split('?')[0]);
+  const pathname = request.url.split('?')[0];
+  const artwork = pathname.match(/^\/(?:public\/)?(art\/(?:ui|scene)\/[a-z-]+\.png)$/);
+  const file = files.get(pathname) ?? (artwork && [`../public/${artwork[1]}`, 'image/png']);
   if (!file) {
     response.writeHead(404).end('Not found');
     return;
@@ -27,9 +29,13 @@ createServer(async (request, response) => {
   try {
     const [path, mime] = file;
     const body = await readFile(new URL(path, import.meta.url));
-    response.writeHead(200, { 'Content-Type': `${mime}; charset=utf-8` });
+    response.writeHead(200, { 'Content-Type': artwork ? mime : `${mime}; charset=utf-8` });
     response.end(request.method === 'HEAD' ? undefined : body);
   } catch (error) {
+    if (artwork && error.code === 'ENOENT') {
+      response.writeHead(404).end('Not found');
+      return;
+    }
     console.error(error);
     response.writeHead(500).end('Could not read asset');
   }
