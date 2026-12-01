@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>夜袭 8 小时 · ABYSS-07</title>
+  <link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+  <main class="game" data-phase="loading">
+    <header class="hud">
+      <div class="identity">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Z"/><path d="m9 20 7-10 7 10m-10-2h6"/></svg>
+        <div><strong>ABYSS-07</strong><span>深海前哨</span></div>
+      </div>
+      <div class="readouts">
+        <div class="readout"><span>⚡ 电力</span><strong id="power"></strong></div>
+        <div class="readout"><span>▮ 完整度</span><strong id="integrity"></strong></div>
+      </div>
+    </header>
+
+    <div class="mission">
+      <ol class="phases" aria-label="任务阶段">
+        <li data-stage="hook">开场</li>
+        <li data-stage="deploy">布防</li>
+        <li data-stage="replay">离线回放</li>
+        <li data-stage="battle">夜袭</li>
+      </ol>
+      <span id="timer" class="timer" aria-label="当前阶段剩余时间"></span>
+    </div>
+
+    <section class="arena" aria-label="基地战术画面">
+      <div class="water" aria-hidden="true">
+        <svg class="seabed" viewBox="0 0 1000 150" preserveAspectRatio="none">
+          <path d="M0 70C67 78 104 24 169 41S248 111 324 101 411 62 485 73s95 43 167 23 96-59 175-36 117 54 173 34v56H0Z"/>
+        </svg>
+      </div>
+      <canvas id="scene" aria-hidden="true"></canvas>
+      <div class="base">
+        <div class="sensor" aria-hidden="true"><div class="scan"></div></div>
+        <div class="core"><i></i><span>核心</span></div>
+        <div id="slots"></div>
+      </div>
+      <canvas id="combat" aria-hidden="true"></canvas>
+
+      <section id="hook" class="overlay" hidden>
+        <div class="card hook-card">
+          <div class="alert-sign" aria-hidden="true">!</div>
+          <h1>你失联的 6 小时里，<br>舱压已经掉到 0.4</h1>
+          <button type="button" class="quiet" id="skip-hook">跳过</button>
+          <div class="track hook-track" aria-hidden="true"><i id="hook-progress"></i></div>
+        </div>
+      </section>
+
+      <section id="replay-view" class="replay-view" aria-label="离线回放" hidden>
+        <div class="replay-meter"><span>离线时长</span><strong id="replay-hours"></strong></div>
+        <div class="replay-meter"><span>舱压</span><div class="track" id="pressure" role="meter" aria-label="舱压" aria-valuemin="0" aria-valuemax="1"><i id="pressure-level"></i></div></div>
+      </section>
+
+      <section id="result" class="overlay" aria-labelledby="result-title" hidden>
+        <div class="card results">
+          <h1 id="result-title" tabindex="-1"></h1>
+          <dl class="statistics">
+            <div><dt>核心完整度</dt><dd id="result-integrity"></dd></div>
+            <div><dt>击杀</dt><dd id="result-kills"></dd></div>
+            <div><dt>承诺兑现</dt><dd id="promise"></dd></div>
+          </dl>
+          <div class="rating">
+            <p>这条开场说的，和你玩到的一样吗？</p>
+            <div class="scores" role="group" aria-label="一致性评分">
+              <button type="button" data-score="1" aria-label="1 分，完全不一样">1</button>
+              <button type="button" data-score="2" aria-label="2 分">2</button>
+              <button type="button" data-score="3" aria-label="3 分">3</button>
+              <button type="button" data-score="4" aria-label="4 分">4</button>
+              <button type="button" data-score="5" aria-label="5 分，完全一致">5</button>
+            </div>
+            <div class="rating-labels"><span>完全不一样</span><span>完全一致</span></div>
+          </div>
+          <div class="result-actions">
+            <button type="button" id="download">导出会话 JSON</button>
+            <button type="button" class="primary" id="restart">重来</button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <section id="controls" class="controls" aria-label="任务控制">
+      <div id="deploy-controls" hidden>
+        <div class="control-bar"><span>拖入空舱 · 点击 ＋ 升级</span><button type="button" class="primary" id="begin">开始</button></div>
+        <div class="tray" id="tray" aria-label="可用模块"></div>
+      </div>
+      <div class="control-bar" id="replay-controls" hidden>
+        <span>离线回放中</span><button type="button" id="skip-replay">跳过回放</button>
+      </div>
+      <div class="control-bar" id="battle-controls" hidden>
+        <span id="wave" aria-live="polite"></span>
+        <button type="button" class="sonar-button" id="sonar">
+          <svg viewBox="0 0 28 28" aria-hidden="true"><circle class="charge-track" cx="14" cy="14" r="11"/><circle class="charge" cx="14" cy="14" r="11"/><path d="M8 15h3l2-5 2 8 2-4h3"/></svg>
+          <span>声呐脉冲</span><small id="charge-state">已充能</small>
+        </button>
+      </div>
+    </section>
+  </main>
+  <script src="../src/engine.js"></script>
+  <script src="../src/session.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
