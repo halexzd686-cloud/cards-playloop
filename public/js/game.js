@@ -31,11 +31,31 @@
   const stages = Array.from(document.querySelectorAll('[data-stage]'));
   const scores = Array.from(document.querySelectorAll('[data-score]'));
   const scene = $('scene').getContext('2d');
+  const stageCanvas = $('three-stage');
   const combat = $('combat').getContext('2d');
   const directions = Array.from({ length: SLOT_COUNT }, (_, slot) => -Math.PI / 2 - fullTurn * slot / SLOT_COUNT);
   const positions = directions.map((angle) => ({
     x: Math.cos(angle) * DISTANCE_TO_SLOT, y: Math.sin(angle) * DISTANCE_TO_SLOT,
   }));
+  const replayAngle = directions.at(-1);
+  const replayBlip = {
+    x: Math.cos(replayAngle) * DISTANCE_TO_SLOT * 1.35,
+    y: Math.sin(replayAngle) * DISTANCE_TO_SLOT * 1.35,
+  };
+  const beams = positions.map(({ x, y }) => ({ sx: x, sy: y, tx: 0, ty: 0, active: false }));
+  const stageState = {
+    now: 0, dt: 0, phase: 'loading', replayProgress: 0, hpRatio: 1, dangerLevel: 0,
+    beams, reducedMotion: false, replayBlip,
+  };
+  const enemySprites = {
+    small: { file: 'jelly', width: 36, height: 36 },
+    medium: { file: 'crab', width: 56, height: 50 },
+    giant: { file: 'giant', width: 96, height: 96 },
+  };
+  for (const sprite of Object.values(enemySprites)) {
+    sprite.image = new Image();
+    sprite.image.src = `art/sprite/${sprite.file}.png`;
+  }
   const loadout = Array(SLOT_COUNT).fill(null);
   const enemies = [];
   const enemyHits = new WeakMap();
@@ -73,12 +93,31 @@
   let held;
   let rated = false;
   let restarting = false;
+  let threeStage = null;
+  let stageAttempted = false;
+  let stageContextLost = false;
+  let threeActive = false;
 
   const icon = (type) => `<svg class="module-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${modules[type].icon}"/></svg>`;
   const record = (event, payload) => session.record(event, payload);
   const seconds = (ms) => ms / 1000;
   const stageElapsed = (now) => Math.max(0, now - phaseSince);
   const placedModules = () => loadout.filter(Boolean);
+
+  function addModuleSprite(container, type, className) {
+    const fallback = container.querySelector('.module-icon');
+    const sprite = new Image();
+    sprite.className = className;
+    sprite.alt = '';
+    sprite.hidden = true;
+    sprite.addEventListener('load', () => {
+      fallback.style.display = 'none';
+      sprite.hidden = false;
+    }, { once: true });
+    sprite.src = `art/sprite/${type}.png`;
+    fallback.before(sprite);
+    return sprite;
+  }
 
   function buildDeployment() {
     game.style.setProperty('--slot-radius', `${DISTANCE_TO_SLOT}px`);
@@ -103,7 +142,7 @@
       });
       upgrade.addEventListener('click', () => upgradeModule(slot));
       $('slots').append(element);
-      slotViews.push({ element, label, upgrade });
+      slotViews.push({ element, label, upgrade, type: null, sprite: null, aim: 0 });
     });
 
     Object.entries(modules).forEach(([type, { name, detail }]) => {
@@ -111,6 +150,7 @@
       element.className = 'plate panel tray-module';
       element.innerHTML = `${icon(type)}<div class="module-copy"><strong>${name}</strong><small>${detail}</small></div>
         <span class="module-cost">⚡ ${MODULES[type].cost}</span>`;
+      addModuleSprite(element, type, 'tray-sprite');
       element.addEventListener('pointerdown', (event) => beginDrag(event, type, null));
       $('tray').append(element);
     });
@@ -137,10 +177,17 @@
       }
       if (type === 'sonar') passiveSlow = Math.max(passiveSlow, upgraded ? stats.upgrade.slow : stats.slow);
     }
-    slotViews.forEach(({ element, label, upgrade }, slot) => {
+    slotViews.forEach((view, slot) => {
+      const { element, label, upgrade } = view;
       const installed = loadout[slot];
-      element.classList.toggle('loaded', Boolean(installed));
-      label.innerHTML = installed ? `${icon(installed.type)}<br>${modules[installed.type].name}` : '空舱';
+      const type = installed?.type ?? null;
+      if (view.type !== type || !label.hasChildNodes()) {
+        view.type = type;
+        view.aim = 0;
+        element.classList.toggle('loaded', Boolean(type));
+        label.innerHTML = type ? `${icon(type)}<span class="slot-name">${modules[type].name}</span>` : '空舱';
+        view.sprite = type ? addModuleSprite(label, type, 'slot-sprite') : null;
+      }
       upgrade.hidden = !(installed && phase === 'deploy');
       if (!installed) return;
       upgrade.textContent = installed.upgraded ? '✓' : '+';
@@ -181,11 +228,16 @@
   function showEnemyHit(enemy, damage, at) {
     if (motion.matches || damage <= 0) return;
     let hit = enemyHits.get(enemy);
+    const isKill = enemy.hp <= 0;
+    const newHit = !hit || at - hit.at >= 250;
+    const x = Math.cos(enemy.angle) * enemy.radius;
+    const y = Math.sin(enemy.angle) * enemy.radius;
+    if (threeActive && (newHit || isKill)) threeStage.spawnBurst(x, y, enemy.kind, isKill);
     // Turret damage is continuous. Group consecutive ticks into readable numbers.
-    if (!hit || at - hit.at >= 250) {
+    if (newHit) {
       const number = addEffect('damage-number', 420);
-      number.style.left = `${width / 2 + Math.cos(enemy.angle) * enemy.radius}px`;
-      number.style.top = `${height / 2 + Math.sin(enemy.angle) * enemy.radius - 10}px`;
+      number.style.left = `${width / 2 + x}px`;
+      number.style.top = `${height / 2 + y - 10}px`;
       hit = { at, number, damage: 0 };
       enemyHits.set(enemy, hit);
     }
@@ -399,6 +451,7 @@
         hp = Math.max(0, hp - stats.damage);
         lastHitAt = stepEnd;
         if (!motion.matches) {
+          if (threeActive) threeStage.triggerCoreHit();
           flash(game, 'core-pulse', 400);
           flash(shakeWrap, 'shaking', 160);
         }
@@ -425,7 +478,10 @@
     pulseAt = elapsedBattle;
     $('sonar').setAttribute('aria-disabled', 'true');
     $('charge-state').textContent = '充能已用';
-    if (!motion.matches) addEffect('sonar-ring', 3000);
+    if (!motion.matches) {
+      if (threeActive) threeStage.triggerSonarPulse();
+      else addEffect('sonar-ring', 3000);
+    }
     record('sonar', { wave });
   }
 
@@ -456,6 +512,36 @@
       ctx.canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    threeStage?.resize(width, height);
+  }
+
+  function syncStage() {
+    if (!stageAttempted && width && height && !motion.matches && window.PlayloopThreeStage) {
+      stageAttempted = true;
+      threeStage = window.PlayloopThreeStage.createStage(stageCanvas, {
+        coreRadius: CORE_RADIUS, slotRadius: DISTANCE_TO_SLOT, slotCount: SLOT_COUNT,
+      });
+      threeStage?.resize(width, height);
+    }
+    threeActive = Boolean(threeStage && !stageContextLost && !motion.matches);
+    stageCanvas.hidden = !threeActive;
+    game.classList.toggle('three-active', threeActive);
+  }
+
+  function paintStage(now, progress) {
+    if (!threeActive) {
+      paintWater(now, progress);
+      return;
+    }
+    stageState.dt = (now - (stageState.now || now)) / 1000;
+    stageState.now = now;
+    stageState.phase = phase;
+    stageState.replayProgress = phase === 'replay' ? progress : 0;
+    stageState.hpRatio = hp / maxHp;
+    stageState.dangerLevel = Number(stageState.hpRatio < 0.5 ||
+      enemies.some((enemy) => enemy.radius < DISTANCE_TO_SLOT * 1.1));
+    stageState.reducedMotion = motion.matches;
+    threeStage.update(stageState);
   }
 
   function paintWater(now, replayProgress) {
@@ -471,9 +557,8 @@
     }
     scene.globalAlpha = 1;
     if (phase !== 'replay' || replayProgress < 0.55) return;
-    const angle = directions.at(-1);
-    const x = width / 2 + Math.cos(angle) * DISTANCE_TO_SLOT * 1.35;
-    const y = height / 2 + Math.sin(angle) * DISTANCE_TO_SLOT * 1.35;
+    const x = width / 2 + replayBlip.x;
+    const y = height / 2 + replayBlip.y;
     scene.save();
     scene.fillStyle = '#ff7a3d';
     scene.shadowColor = scene.fillStyle;
@@ -490,6 +575,19 @@
     combat.translate(Math.cos(angle) * radius, Math.sin(angle) * radius);
     combat.rotate(angle - Math.PI / 2);
     const hitAge = motion.matches ? Infinity : elapsedBattle - (enemyHits.get(enemy)?.at ?? -Infinity);
+    const { image: sprite, width: spriteWidth, height: spriteHeight } = enemySprites[kind];
+    if (sprite?.complete && sprite.naturalWidth > 0) {
+      if (!motion.matches && kind === 'small') {
+        const scale = 1 + 0.05 * Math.sin(elapsedBattle / 180 + angle);
+        combat.scale(scale, scale);
+      }
+      if (!motion.matches && kind === 'giant') combat.rotate(Math.sin(elapsedBattle / 240) * 0.06);
+      if (hitAge < 90) combat.filter = 'brightness(2.5) contrast(1.1)';
+      combat.drawImage(sprite, -spriteWidth / 2, -spriteHeight / 2, spriteWidth, spriteHeight);
+      combat.filter = 'none';
+      combat.restore();
+      return;
+    }
     if (hitAge < 120) {
       const scale = enemyHitScale(hitAge);
       combat.scale(scale, scale);
@@ -549,22 +647,36 @@
   function paintCombat() {
     combat.clearRect(0, 0, width, height);
     core.classList.toggle('hit', !motion.matches && phase === 'battle' && elapsedBattle - lastHitAt < 90);
-    if (phase !== 'battle') return;
     combat.save();
     combat.translate(width / 2, height / 2);
     combat.strokeStyle = '#2ee6c983';
-    if (!motion.matches) {
-      for (const module of loadout) {
-        const target = module?.target;
-        if (!target || !enemies.includes(target)) continue;
-        const { x, y } = positions[module.slot];
+    for (let slot = 0; slot < SLOT_COUNT; slot++) {
+      const beam = beams[slot];
+      const view = slotViews[slot];
+      const target = phase === 'battle' ? loadout[slot]?.target : null;
+      beam.active = Boolean(target && enemies.includes(target));
+      let aim = 0;
+      if (beam.active) {
+        beam.tx = Math.cos(target.angle) * target.radius;
+        beam.ty = Math.sin(target.angle) * target.radius;
+        aim = Math.atan2(beam.ty - beam.sy, beam.tx - beam.sx) + Math.PI / 2;
+      }
+      if (view.type === 'turret') {
+        const change = aim - view.aim;
+        const nextAim = view.aim + Math.atan2(Math.sin(change), Math.cos(change));
+        if (Math.abs(nextAim - view.aim) > 0.001) {
+          view.sprite.style.setProperty('--aim', `${nextAim}rad`);
+          view.aim = nextAim;
+        }
+      }
+      if (beam.active && !motion.matches && !threeActive) {
         combat.beginPath();
-        combat.moveTo(x, y);
-        combat.lineTo(Math.cos(target.angle) * target.radius, Math.sin(target.angle) * target.radius);
+        combat.moveTo(beam.sx, beam.sy);
+        combat.lineTo(beam.tx, beam.ty);
         combat.stroke();
       }
     }
-    for (const enemy of enemies) drawEnemy(enemy);
+    if (phase === 'battle') for (const enemy of enemies) drawEnemy(enemy);
     combat.restore();
   }
 
@@ -583,9 +695,11 @@
       $('pressure-level').classList.toggle('low', progress < 0.5);
       $('pressure').setAttribute('aria-valuenow', progress.toFixed(2));
     }
-    paintWater(now, progress);
     paintCombat();
-    if (phase !== 'result') requestAnimationFrame(frame);
+    paintStage(now, progress);
+    if (phase !== 'result' || (threeActive && stageElapsed(now) < SONAR_PULSE.durationMs)) {
+      requestAnimationFrame(frame);
+    }
   }
 
   document.addEventListener('pointermove', trackDrag, { passive: false });
@@ -623,14 +737,30 @@
     record('replay', { prev_held: held });
     location.reload();
   });
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', (event) => {
     if (session) record('session_end', { dur_ms: performance.now() - startedAt });
+    if (!event.persisted) threeStage?.dispose();
   }, { once: true });
 
+  function refreshStage() {
+    syncStage();
+    if (phase === 'result') requestAnimationFrame(() => paintStage(performance.now(), 0));
+  }
+
+  window.addEventListener('playloop-three-ready', refreshStage);
+  motion.addEventListener('change', refreshStage);
+  stageCanvas.addEventListener('webglcontextlost', () => {
+    stageContextLost = true;
+    refreshStage();
+  });
+  stageCanvas.addEventListener('webglcontextrestored', () => {
+    stageContextLost = false;
+    refreshStage();
+  });
   buildDeployment();
   new ResizeObserver(() => {
     fitCanvases();
-    if (phase === 'result') paintWater(performance.now(), 0);
+    refreshStage();
   }).observe(arena);
   window.addEventListener('load', () => {
     session = globalThis.PlayloopSession.createSession({ variant });
@@ -646,6 +776,7 @@
       record('hook_shown', { kind: variant, promise_ms: STAGES.hook });
       $('skip-hook').disabled = false;
       fitCanvases();
+      syncStage();
       frame();
     }));
   }, { once: true });

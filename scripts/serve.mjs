@@ -8,16 +8,31 @@ const files = new Map([
   ['/public/play.html', page],
   ['/css/game.css', ['../public/css/game.css', 'text/css']],
   ['/public/css/game.css', ['../public/css/game.css', 'text/css']],
-  ['/js/game.js', ['../public/js/game.js', 'text/javascript']],
-  ['/public/js/game.js', ['../public/js/game.js', 'text/javascript']],
   ['/src/engine.js', ['../src/engine.js', 'text/javascript']],
   ['/src/session.js', ['../src/session.js', 'text/javascript']],
+  ['/vendor/three.module.js', ['../public/vendor/three.module.js', 'text/javascript']],
+  ['/vendor/three.core.js', ['../public/vendor/three.core.js', 'text/javascript']],
+  ['/public/vendor/three.module.js', ['../public/vendor/three.module.js', 'text/javascript']],
+  ['/public/vendor/three.core.js', ['../public/vendor/three.core.js', 'text/javascript']],
 ]);
+const routes = [
+  [/^\/(?:public\/)?(art\/(?:ui|scene|sprite)\/[a-z0-9-]+\.png)$/, 'image/png'],
+  [/^\/(?:public\/)?(js\/[a-z0-9-]+\.js)$/, 'text/javascript; charset=utf-8'],
+  [/^\/(?:public\/)?(vendor\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.js)$/, 'text/javascript; charset=utf-8'],
+];
 
 createServer(async (request, response) => {
   const pathname = request.url.split('?')[0];
-  const artwork = pathname.match(/^\/(?:public\/)?(art\/(?:ui|scene)\/[a-z-]+\.png)$/);
-  const file = files.get(pathname) ?? (artwork && [`../public/${artwork[1]}`, 'image/png']);
+  const entry = files.get(pathname);
+  let file = entry && [entry[0], `${entry[1]}; charset=utf-8`];
+  if (!file) {
+    for (const [pattern, mime] of routes) {
+      const match = pathname.match(pattern);
+      if (!match) continue;
+      file = [`../public/${match[1]}`, mime];
+      break;
+    }
+  }
   if (!file) {
     response.writeHead(404).end('Not found');
     return;
@@ -29,10 +44,10 @@ createServer(async (request, response) => {
   try {
     const [path, mime] = file;
     const body = await readFile(new URL(path, import.meta.url));
-    response.writeHead(200, { 'Content-Type': artwork ? mime : `${mime}; charset=utf-8` });
+    response.writeHead(200, { 'Content-Type': mime });
     response.end(request.method === 'HEAD' ? undefined : body);
   } catch (error) {
-    if (artwork && error.code === 'ENOENT') {
+    if (!entry && error.code === 'ENOENT') {
       response.writeHead(404).end('Not found');
       return;
     }

@@ -42,9 +42,15 @@
     <section class="arena" aria-label="基地战术画面">
       <div id="shake-wrap">
         <canvas id="scene" aria-hidden="true"></canvas>
+        <canvas id="three-stage" aria-hidden="true" hidden></canvas>
         <div class="base">
           <div class="sensor" aria-hidden="true"><div class="scan"></div></div>
-          <div class="core"><i></i><span>核心</span></div>
+          <img class="base-platform" src="art/sprite/base.png" alt="" aria-hidden="true" onerror="this.hidden = true">
+          <div class="core">
+            <i aria-hidden="true"></i>
+            <img class="core-sprite" src="art/sprite/core.png" alt="" hidden onload="this.hidden = false">
+            <span>核心</span>
+          </div>
           <div id="slots"></div>
         </div>
         <canvas id="combat" aria-hidden="true"></canvas>
@@ -145,5 +151,6 @@
   <script src="../src/engine.js"></script>
   <script src="../src/session.js"></script>
   <script src="js/game.js"></script>
+  <script type="module" src="js/three-stage.js"></script>
 </body>
 </html>
