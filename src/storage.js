@@ -6,7 +6,7 @@
     : globalThis.AbyssEngine;
 
   const SAVE_KEY = 'abyss07_idle_save_v1';
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
 
   function createDefaultState(now = Date.now()) {
     return {
@@ -41,10 +41,14 @@
         const entry = raw.loadout[i];
         if (!entry || typeof entry !== 'object') continue;
         if (!Object.hasOwn(engine.MODULES, entry.type)) continue;
-        const level = Number.isInteger(entry.level)
-          ? Math.max(1, Math.min(engine.MAX_LEVEL, entry.level))
-          : 1;
-        loadout[i] = { type: entry.type, slot: i, level };
+        let level = Number.isInteger(entry.level) ? Math.max(1, entry.level) : 1;
+        let branch = null;
+        if (level === engine.MAX_LEVEL && engine.isValidBranch(entry.type, entry.branch)) {
+          branch = entry.branch;
+        } else if (level >= engine.MAX_LEVEL) {
+          level = engine.BRANCH_LEVEL - 1;
+        }
+        loadout[i] = { type: entry.type, slot: i, level, branch };
       }
     }
 

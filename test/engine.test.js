@@ -6,54 +6,194 @@ const Engine = require('../src/engine.js');
 
 test('browser global and CommonJS export expose the same AbyssEngine API', () => {
   assert.equal(globalThis.AbyssEngine, Engine);
-  assert.equal(Engine.MAX_LEVEL, 10);
+  assert.equal(Engine.MAX_LEVEL, 6);
+  assert.equal(Engine.BRANCH_LEVEL, 6);
 });
 
-test('moduleUpgradeCost scales monotonically and stops at MAX_LEVEL', () => {
-  const lv1 = Engine.moduleUpgradeCost('turret', 1);
-  const lv2 = Engine.moduleUpgradeCost('turret', 2);
-  const lv9 = Engine.moduleUpgradeCost('turret', 9);
-  assert.ok(lv1 > 0 && lv2 > lv1 && lv9 > lv2);
-  assert.equal(Engine.moduleUpgradeCost('turret', 10), null);
-  assert.equal(Engine.moduleUpgradeCost('unknown', 1), null);
+test('moduleUpgradeCost uses the steeper cost curve for each module', () => {
+  const costCurves = {
+    turret: [50, 100, 185, 340, 620],
+    sonar: [45, 90, 165, 300, 540],
+    armor: [40, 80, 150, 270, 490],
+  };
+
+  for (const [type, costs] of Object.entries(costCurves)) {
+    assert.deepEqual(Engine.MODULES[type].upgradeCosts, costs);
+    assert.deepEqual(costs.map((_, index) => Engine.moduleUpgradeCost(type, index + 1)), costs);
+  }
+  for (const level of [0, 1.5, '2', 6, NaN]) {
+    assert.equal(Engine.moduleUpgradeCost('turret', level), null);
+  }
+  assert.equal(Engine.moduleUpgradeCost('constructor', 1), null);
 });
 
 test('moduleRefundScrap returns 70% of total invested scrap', () => {
-  const investedLv1 = Engine.MODULES.turret.buildScrap;
-  assert.equal(Engine.moduleRefundScrap('turret', 1), Math.round(investedLv1 * 0.7));
-
-  const investedLv3 = investedLv1 + Engine.moduleUpgradeCost('turret', 1) + Engine.moduleUpgradeCost('turret', 2);
-  assert.equal(Engine.moduleRefundScrap('turret', 3), Math.round(investedLv3 * 0.7));
+  assert.equal(Engine.REFUND_RATE, 0.7);
+  assert.equal(Engine.moduleInvestedScrap('turret', 1), 35);
+  assert.equal(Engine.moduleRefundScrap('turret', 1), 25);
+  assert.equal(Engine.moduleInvestedScrap('turret', 3), 185);
+  assert.equal(Engine.moduleRefundScrap('turret', 3), 130);
+  assert.equal(Engine.moduleInvestedScrap('turret', 6), 1330);
+  assert.equal(Engine.moduleRefundScrap('turret', 6), 931);
+  assert.equal(Engine.moduleInvestedScrap('sonar', 6), 1170);
+  assert.equal(Engine.moduleRefundScrap('sonar', 6), 819);
+  assert.equal(Engine.moduleInvestedScrap('armor', 6), 1055);
+  assert.equal(Engine.moduleRefundScrap('armor', 6), 739);
 });
 
-test('moduleStats applies Lv.5 and Lv.10 tier perks', () => {
-  const t1 = Engine.moduleStats('turret', 1);
-  const t5 = Engine.moduleStats('turret', 5);
-  const t10 = Engine.moduleStats('turret', 10);
-  assert.equal(t1.perk, null);
-  assert.ok(t5.perk && t5.dps > t1.dps * 2);
-  assert.ok(t10.perk && t10.dps > t5.dps);
+test('moduleStats applies the base progression through level 5', () => {
+  const base = { color: '#2ee6c9', branch: null, branchName: null };
+  const turret = { ...base, aoeRadius: 0, aoeDamageRatio: 0, chainTargets: 0, chainDamageRatio: 0, chainRange: 0, armorPenBonus: 0 };
+  const sonar = { ...base, freezeIntervalMs: 0, freezeDurationMs: 0, critBonus: 0, critMultiplier: 1, rangeBonus: 0 };
+  const armor = { ...base, thornsDamage: 0, thornsKnockback: 0, shieldMax: 0, shieldIntervalMs: 0, scrapBonus: 0 };
 
-  const s5 = Engine.moduleStats('sonar', 5);
-  assert.equal(s5.vulnerability, 0.2);
+  assert.deepEqual(Engine.moduleStats('turret'), { ...turret, fireIntervalMs: 650, damagePerShot: 9, dps: 13.8, range: 185 });
+  assert.deepEqual(Engine.moduleStats('turret', 2), { ...turret, fireIntervalMs: 615, damagePerShot: 14.5, dps: 23.6, range: 190 });
+  assert.deepEqual(Engine.moduleStats('turret', 5), { ...turret, fireIntervalMs: 510, damagePerShot: 31, dps: 60.8, range: 205 });
+  assert.deepEqual(Engine.moduleStats('sonar', 1), { ...sonar, slow: 0.2, vulnerability: 0 });
+  assert.deepEqual(Engine.moduleStats('sonar', 5), { ...sonar, slow: 0.48, vulnerability: 0.2 });
+  assert.deepEqual(Engine.moduleStats('armor', 1), { ...armor, maxHp: 45, regen: 1.2, damageReduction: 0 });
+  assert.equal(Engine.moduleStats('armor', 3).damageReduction, 0);
+  assert.equal(Engine.moduleStats('armor', 4).damageReduction, 0.08);
+  assert.deepEqual(Engine.moduleStats('armor', 5), { ...armor, maxHp: 185, regen: 4.8, damageReduction: 0.08 });
+  assert.equal(Engine.moduleStats('unknown'), null);
+});
 
-  const a10 = Engine.moduleStats('armor', 10);
-  assert.equal(a10.damageReduction, 0.2);
+test('level 6 exposes the stats and labels for all six branches', () => {
+  const expectedBranches = {
+    turret: {
+      plasma: {
+        name: '等离子速射塔', color: '#38f0ff', fireIntervalMs: 260, damagePerShot: 22, dps: 84.6, range: 205,
+        chainTargets: 2, chainDamageRatio: 0.55, chainRange: 105, aoeRadius: 0, aoeDamageRatio: 0, armorPenBonus: 0,
+      },
+      heavy: {
+        name: '深海巨炮', color: '#ff7b3b', fireIntervalMs: 2200, damagePerShot: 195, dps: 88.6, range: 230,
+        chainTargets: 0, chainDamageRatio: 0, chainRange: 0, aoeRadius: 72, aoeDamageRatio: 0.7, armorPenBonus: 0.45,
+      },
+    },
+    sonar: {
+      cryo: {
+        name: '极寒共鸣塔', color: '#6ce8ff', slow: 0.72, vulnerability: 0.22, freezeIntervalMs: 6000, freezeDurationMs: 1400,
+        critBonus: 0, critMultiplier: 1, rangeBonus: 0,
+      },
+      beacon: {
+        name: '战术标记台', color: '#ffc857', slow: 0.42, vulnerability: 0.55, freezeIntervalMs: 0, freezeDurationMs: 0,
+        critBonus: 0.25, critMultiplier: 1.75, rangeBonus: 35,
+      },
+    },
+    armor: {
+      thorns: {
+        name: '电磁反甲壁垒', color: '#b47cff', maxHp: 260, regen: 4.5, damageReduction: 0.35,
+        thornsDamage: 55, thornsKnockback: 42, shieldMax: 0, shieldIntervalMs: 0, scrapBonus: 0,
+      },
+      nano: {
+        name: '纳米维修舱', color: '#4ef29b', maxHp: 210, regen: 9.5, damageReduction: 0.12,
+        thornsDamage: 0, thornsKnockback: 0, shieldMax: 75, shieldIntervalMs: 12000, scrapBonus: 0.25,
+      },
+    },
+  };
+
+  for (const [type, branches] of Object.entries(expectedBranches)) {
+    assert.deepEqual(Engine.getModuleBranches(type).map(({ id }) => id), Object.keys(branches));
+    for (const [branch, expected] of Object.entries(branches)) {
+      const definition = Engine.MODULES[type].branches[branch];
+      const stats = Engine.moduleStats(type, 6, branch);
+      assert.equal(Engine.isValidBranch(type, branch), true);
+      assert.ok(definition.tag && definition.summary);
+      assert.deepEqual(stats, {
+        ...expected, id: branch, branch, branchName: expected.name,
+        tag: definition.tag, perk: definition.tag, summary: definition.summary,
+      });
+    }
+  }
+  assert.deepEqual(Engine.getModuleBranches('unknown'), []);
+  assert.equal(Engine.isValidBranch('unknown', 'plasma'), false);
+  assert.equal(Engine.isValidBranch('armor', 'heavy'), false);
+  assert.equal(Engine.isValidBranch('turret', 'constructor'), false);
+  assert.equal(Engine.isValidBranch('turret', ['plasma']), false);
+});
+
+test('moduleStats falls back to level 5 for missing or invalid level 6 branches', () => {
+  for (const type of Object.keys(Engine.MODULES)) {
+    const level5 = Engine.moduleStats(type, 5);
+    assert.deepEqual(Engine.moduleStats(type, 6), level5);
+    assert.deepEqual(Engine.moduleStats(type, 6, 'corrupted'), level5);
+    const [branch] = Engine.getModuleBranches(type);
+    assert.deepEqual(Engine.moduleStats(type, 5, branch.id), level5);
+  }
+});
+
+test('upgrading requires a branch at level 5 and locks the choice at level 6', () => {
+  const level4 = { type: 'turret', slot: 1, level: 4 };
+  const level5 = { ...level4, level: 5, branch: null };
+  const branched = { ...level5, level: 6, branch: 'plasma' };
+
+  assert.equal(Engine.needsBranchChoice(level5), true);
+  assert.equal(Engine.needsBranchChoice({ ...level4, level: 5 }), true);
+  for (const entry of [null, level4, branched, { type: 'unknown', level: 5 }]) {
+    assert.equal(Engine.needsBranchChoice(entry), false);
+  }
+
+  assert.deepEqual(Engine.canUpgradeModule(null, 1000), { ok: false, reason: 'invalid_module' });
+  assert.deepEqual(Engine.canUpgradeModule({ ...level5, type: 'unknown' }, 1000), { ok: false, reason: 'invalid_module' });
+  assert.deepEqual(Engine.canUpgradeModule({ ...level5, level: 4.5 }, 1000), { ok: false, reason: 'invalid_module' });
+  assert.deepEqual(Engine.canUpgradeModule(level4, 1000, 'plasma'), { ok: false, reason: 'branch_too_early' });
+  assert.deepEqual(Engine.canUpgradeModule(level5, 1000), { ok: false, reason: 'branch_required', requiresBranch: true });
+  assert.deepEqual(Engine.canUpgradeModule(level5, 1000, 'beacon'), { ok: false, reason: 'invalid_branch' });
+  assert.deepEqual(Engine.canUpgradeModule(level5, 619, 'plasma'), { ok: false, reason: 'no_scrap', cost: 620 });
+  assert.deepEqual(Engine.canUpgradeModule({ ...level5, branch: 'plasma' }, 1000, 'heavy'), { ok: false, reason: 'branch_locked' });
+  assert.deepEqual(Engine.canUpgradeModule(branched, 1000), { ok: false, reason: 'max_level' });
+  assert.deepEqual(Engine.applyUpgrade(branched, 1000, 'heavy'), { ok: false, reason: 'max_level' });
+});
+
+test('applyUpgrade returns a new module and deducts the cost only on success', () => {
+  const original = Object.freeze({ type: 'turret', slot: 1, level: 4 });
+  const level5 = { ...original, level: 5, branch: null };
+  const level6 = { ...level5, level: 6, branch: 'heavy' };
+
+  assert.deepEqual(Engine.applyUpgrade(original, 340), { ok: true, module: level5, scrap: 0, cost: 340 });
+  assert.deepEqual(Engine.canUpgradeModule(level5, 620, 'heavy'), { ok: true, cost: 620, nextLevel: 6, branch: 'heavy' });
+  assert.deepEqual(Engine.applyUpgrade(Object.freeze(level5), 700, 'heavy'), { ok: true, module: level6, scrap: 80, cost: 620 });
+  assert.deepEqual(Engine.applyUpgrade(level5, 700), { ok: false, reason: 'branch_required', requiresBranch: true });
 });
 
 test('computeLoadoutStats aggregates power, HP, regen, slow, and vulnerability-boosted DPS', () => {
   const loadout = [
-    { type: 'turret', slot: 0, level: 1 },
+    { type: 'turret', slot: 0 },
     { type: 'sonar', slot: 1, level: 5 },
     { type: 'armor', slot: 2, level: 1 },
   ];
-  const stats = Engine.computeLoadoutStats(loadout, 6, 120);
-  assert.equal(stats.powerUsed, 5);
-  assert.equal(stats.powerLeft, 1);
-  assert.equal(stats.maxHp, 165);
-  assert.ok(stats.regen > 1);
-  assert.equal(stats.vulnerability, 0.2);
-  assert.equal(stats.totalDps, Math.round(14 * 1.2 * 10) / 10);
+  assert.deepEqual(Engine.computeLoadoutStats(loadout), {
+    powerUsed: 5, powerLeft: 1, maxHp: 165, regen: 1.6, passiveSlow: 0.48, vulnerability: 0.2,
+    damageReduction: 0, totalDps: 16.6, critChance: 0, critMultiplier: 1, rangeBonus: 0,
+    freezeIntervalMs: 0, freezeDurationMs: 0, thornsDamage: 0, thornsKnockback: 0,
+    shieldMax: 0, shieldIntervalMs: 0, scrapBonus: 0,
+  });
+});
+
+test('computeLoadoutStats combines branches and caps stacked armor effects', () => {
+  const loadout = [
+    { type: 'turret', level: 6, branch: 'plasma' },
+    { type: 'turret', level: 6, branch: 'heavy' },
+    { type: 'sonar', level: 6, branch: 'cryo' },
+    { type: 'sonar', level: 6, branch: 'beacon' },
+    { type: 'sonar', level: 6, branch: 'beacon' },
+    { type: 'armor', level: 6, branch: 'nano' },
+    { type: 'armor', level: 6, branch: 'nano' },
+    { type: 'armor', level: 6, branch: 'nano' },
+    { type: 'armor', level: 6, branch: 'thorns' },
+    { type: 'armor', level: 6, branch: 'thorns' },
+    null,
+    { type: 'unknown' },
+  ];
+  const expected = {
+    powerUsed: 15, powerLeft: 1, maxHp: 1300, regen: 37.9, passiveSlow: 0.72, vulnerability: 0.55,
+    damageReduction: 0.65, totalDps: 318.8, critChance: 0.25, critMultiplier: 1.75, rangeBonus: 35,
+    freezeIntervalMs: 6000, freezeDurationMs: 1400, thornsDamage: 110, thornsKnockback: 42,
+    shieldMax: 225, shieldIntervalMs: 12000, scrapBonus: 0.6,
+  };
+  assert.deepEqual(Engine.computeLoadoutStats(loadout, 16, 150), expected);
+  assert.deepEqual(Engine.computeLoadoutStats([...loadout].reverse(), 16, 150), expected);
 });
 
 test('canPlaceModule enforces scrap, power, slot bounds, and free moves', () => {

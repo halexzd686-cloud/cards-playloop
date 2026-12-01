@@ -6,7 +6,8 @@
   const BASE_POWER = 6;
   const DISTANCE_TO_SLOT = 96;
   const BASE_SLOTS = 3;
-  const MAX_LEVEL = 10;
+  const MAX_LEVEL = 6;
+  const BRANCH_LEVEL = 6;
   const STARTING_SCRAP = 60;
   const REFUND_RATE = 0.7;
   const SPEED_OPTIONS = [1, 2, 4];
@@ -17,41 +18,118 @@
       name: '脉冲炮塔',
       detail: '自动攻击',
       powerCost: 2,
-      buildScrap: 30,
-      upgradeBase: 25,
-      upgradeGrowth: 1.48,
-      baseDps: 14,
-      dpsPerLevel: 7,
-      range: 185,
-      tier5: '双联穿甲 · 伤害 +40%',
-      tier10: '过载光束 · 伤害 +80%',
+      buildScrap: 35,
+      upgradeCosts: [50, 100, 185, 340, 620],
+      branches: {
+        plasma: {
+          id: 'plasma',
+          name: '等离子速射塔',
+          tag: '高频连射 · 电弧弹射',
+          color: '#38f0ff',
+          summary: '攻速大幅提升，命中后电弧弹射 2 个邻近目标，专克群怪',
+          fireIntervalMs: 260,
+          damagePerShot: 22,
+          range: 205,
+          chainTargets: 2,
+          chainDamageRatio: 0.55,
+          chainRange: 105,
+          aoeRadius: 0,
+          aoeDamageRatio: 0,
+          armorPenBonus: 0,
+        },
+        heavy: {
+          id: 'heavy',
+          name: '深海巨炮',
+          tag: '重炮慢射 · 范围破甲',
+          color: '#ff7b3b',
+          summary: '射速大幅降低，单发核爆重击附带大范围溅射与重甲破甲',
+          fireIntervalMs: 2200,
+          damagePerShot: 195,
+          range: 230,
+          aoeRadius: 72,
+          aoeDamageRatio: 0.7,
+          armorPenBonus: 0.45,
+          chainTargets: 0,
+          chainDamageRatio: 0,
+          chainRange: 0,
+        },
+      },
     },
     sonar: {
       name: '声呐阵列',
       detail: '减速易伤',
       powerCost: 2,
-      buildScrap: 25,
-      upgradeBase: 20,
-      upgradeGrowth: 1.45,
-      baseSlow: 0.22,
-      slowPerLevel: 0.04,
-      maxSlow: 0.65,
-      tier5: '深海回响 · 敌方易伤 +20%',
-      tier10: '共振压制 · 敌方易伤 +45%',
+      buildScrap: 30,
+      upgradeCosts: [45, 90, 165, 300, 540],
+      branches: {
+        cryo: {
+          id: 'cryo',
+          name: '极寒共鸣塔',
+          tag: '极致减速 · 周期冰冻',
+          color: '#6ce8ff',
+          summary: '减速上限跃升至 72%，每 6 秒释放极寒脉冲冻结全场敌群 1.4 秒',
+          slow: 0.72,
+          vulnerability: 0.22,
+          freezeIntervalMs: 6000,
+          freezeDurationMs: 1400,
+          critBonus: 0,
+          critMultiplier: 1,
+          rangeBonus: 0,
+        },
+        beacon: {
+          id: 'beacon',
+          name: '战术标记台',
+          tag: '极限易伤 · 暴击光环',
+          color: '#ffc857',
+          summary: '敌方易伤飙升至 +55%，赋予全体炮塔 +25% 暴击率与 +35 射程',
+          slow: 0.42,
+          vulnerability: 0.55,
+          critBonus: 0.25,
+          critMultiplier: 1.75,
+          rangeBonus: 35,
+          freezeIntervalMs: 0,
+          freezeDurationMs: 0,
+        },
+      },
     },
     armor: {
       name: '装甲板',
       detail: '加固自修',
       powerCost: 1,
-      buildScrap: 20,
-      upgradeBase: 20,
-      upgradeGrowth: 1.42,
-      baseMaxHp: 45,
-      maxHpPerLevel: 25,
-      baseRegen: 1.2,
-      regenPerLevel: 0.8,
-      tier5: '纳米修复 · 自修速度翻倍',
-      tier10: '深渊壁垒 · 受到伤害 -20%',
+      buildScrap: 25,
+      upgradeCosts: [40, 80, 150, 270, 490],
+      branches: {
+        thorns: {
+          id: 'thorns',
+          name: '电磁反甲壁垒',
+          tag: '重甲减伤 · 高压反伤',
+          color: '#b47cff',
+          summary: '核心减伤 35%，受击时释放高压电弧反伤并震退近身敌群',
+          maxHp: 260,
+          regen: 4.5,
+          damageReduction: 0.35,
+          thornsDamage: 55,
+          thornsKnockback: 42,
+          shieldMax: 0,
+          shieldIntervalMs: 0,
+          scrapBonus: 0,
+        },
+        nano: {
+          id: 'nano',
+          name: '纳米维修舱',
+          tag: '超速自修 · 周期护盾',
+          color: '#4ef29b',
+          summary: '极速自修，每 12 秒生成 75 点临时护盾并提升 25% 残骸掉落',
+          maxHp: 210,
+          regen: 9.5,
+          damageReduction: 0.12,
+          shieldMax: 75,
+          shieldIntervalMs: 12000,
+          scrapBonus: 0.25,
+          thornsDamage: 0,
+          thornsKnockback: 0,
+        },
+      },
     },
   };
 
@@ -61,15 +139,29 @@
     giant: { name: '深渊巨兽', baseHp: 180, speed: 14, damage: 32, scrap: 90 },
   };
 
+  function isValidBranch(type, branch) {
+    return typeof branch === 'string' && Object.hasOwn(MODULES, type) && Object.hasOwn(MODULES[type].branches, branch);
+  }
+
+  function getModuleBranches(type) {
+    return Object.hasOwn(MODULES, type) ? Object.values(MODULES[type].branches) : [];
+  }
+
+  function needsBranchChoice(moduleEntry) {
+    return Boolean(moduleEntry && Object.hasOwn(MODULES, moduleEntry.type) &&
+      moduleEntry.level === BRANCH_LEVEL - 1 && !moduleEntry.branch);
+  }
+
   function moduleUpgradeCost(type, currentLevel) {
-    const def = MODULES[type];
-    if (!def || currentLevel < 1 || currentLevel >= MAX_LEVEL) return null;
-    return Math.round(def.upgradeBase * Math.pow(def.upgradeGrowth, currentLevel - 1));
+    if (!Object.hasOwn(MODULES, type) || !Number.isInteger(currentLevel) || currentLevel < 1 || currentLevel >= MAX_LEVEL) {
+      return null;
+    }
+    return MODULES[type].upgradeCosts[currentLevel - 1];
   }
 
   function moduleInvestedScrap(type, level) {
+    if (!Object.hasOwn(MODULES, type)) return 0;
     const def = MODULES[type];
-    if (!def) return 0;
     let total = def.buildScrap;
     for (let lv = 1; lv < Math.min(level, MAX_LEVEL); lv++) {
       total += moduleUpgradeCost(type, lv);
@@ -81,31 +173,94 @@
     return Math.round(moduleInvestedScrap(type, level) * REFUND_RATE);
   }
 
-  function moduleStats(type, level = 1) {
-    const def = MODULES[type];
-    if (!def) return null;
-    const lv = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
+  function damagePerSecond(damagePerShot, fireIntervalMs) {
+    return Math.round((damagePerShot / (fireIntervalMs / 1000)) * 10) / 10;
+  }
+
+  function moduleStats(type, level = 1, branch = null) {
+    if (!Object.hasOwn(MODULES, type)) return null;
+    if (level === MAX_LEVEL && isValidBranch(type, branch)) {
+      const branchDef = MODULES[type].branches[branch];
+      const stats = { ...branchDef, branch, branchName: branchDef.name, perk: branchDef.tag };
+      if (type === 'turret') stats.dps = damagePerSecond(stats.damagePerShot, stats.fireIntervalMs);
+      return stats;
+    }
+
+    const lv = Math.max(1, Math.min(BRANCH_LEVEL - 1, Math.floor(level)));
+    const base = { color: '#2ee6c9', branch: null, branchName: null };
     if (type === 'turret') {
-      const mult = lv >= 10 ? 1.8 : lv >= 5 ? 1.4 : 1;
-      const dps = Math.round((def.baseDps + (lv - 1) * def.dpsPerLevel) * mult * 10) / 10;
-      const perk = lv >= 10 ? def.tier10 : lv >= 5 ? def.tier5 : null;
-      return { dps, range: def.range + (lv >= 5 ? 15 : 0), perk };
+      const fireIntervalMs = 650 - (lv - 1) * 35;
+      const damagePerShot = Math.round((9 + (lv - 1) * 5.5) * 10) / 10;
+      return {
+        ...base,
+        fireIntervalMs,
+        damagePerShot,
+        dps: damagePerSecond(damagePerShot, fireIntervalMs),
+        range: 185 + (lv - 1) * 5,
+        aoeRadius: 0,
+        aoeDamageRatio: 0,
+        chainTargets: 0,
+        chainDamageRatio: 0,
+        chainRange: 0,
+        armorPenBonus: 0,
+      };
     }
     if (type === 'sonar') {
-      const slow = Math.min(def.maxSlow, Math.round((def.baseSlow + (lv - 1) * def.slowPerLevel) * 100) / 100);
-      const vulnerability = lv >= 10 ? 0.45 : lv >= 5 ? 0.2 : 0;
-      const perk = lv >= 10 ? def.tier10 : lv >= 5 ? def.tier5 : null;
-      return { slow, vulnerability, perk };
+      return {
+        ...base,
+        slow: Math.min(0.55, Math.round((0.20 + (lv - 1) * 0.07) * 100) / 100),
+        vulnerability: Math.round(((lv - 1) * 0.05) * 100) / 100,
+        freezeIntervalMs: 0,
+        freezeDurationMs: 0,
+        critBonus: 0,
+        critMultiplier: 1,
+        rangeBonus: 0,
+      };
     }
-    if (type === 'armor') {
-      const maxHp = def.baseMaxHp + (lv - 1) * def.maxHpPerLevel;
-      const regenMult = lv >= 5 ? 2 : 1;
-      const regen = Math.round((def.baseRegen + (lv - 1) * def.regenPerLevel) * regenMult * 10) / 10;
-      const damageReduction = lv >= 10 ? 0.2 : 0;
-      const perk = lv >= 10 ? def.tier10 : lv >= 5 ? def.tier5 : null;
-      return { maxHp, regen, damageReduction, perk };
+    return {
+      ...base,
+      maxHp: 45 + (lv - 1) * 35,
+      regen: Math.round((1.2 + (lv - 1) * 0.9) * 10) / 10,
+      damageReduction: lv >= 4 ? 0.08 : 0,
+      thornsDamage: 0,
+      thornsKnockback: 0,
+      shieldMax: 0,
+      shieldIntervalMs: 0,
+      scrapBonus: 0,
+    };
+  }
+
+  function canUpgradeModule(moduleEntry, scrap, branch = null) {
+    if (!moduleEntry || !Object.hasOwn(MODULES, moduleEntry.type) ||
+        !Number.isInteger(moduleEntry.level) || moduleEntry.level < 1) {
+      return { ok: false, reason: 'invalid_module' };
     }
-    return null;
+    const { type, level } = moduleEntry;
+    if (level >= MAX_LEVEL) return { ok: false, reason: 'max_level' };
+    if (moduleEntry.branch) return { ok: false, reason: 'branch_locked' };
+    if (level === BRANCH_LEVEL - 1) {
+      if (branch === null) return { ok: false, reason: 'branch_required', requiresBranch: true };
+      if (!isValidBranch(type, branch)) return { ok: false, reason: 'invalid_branch' };
+    } else if (branch !== null) {
+      return { ok: false, reason: 'branch_too_early' };
+    }
+
+    const cost = moduleUpgradeCost(type, level);
+    if (!(scrap >= cost)) return { ok: false, reason: 'no_scrap', cost };
+    return { ok: true, cost, nextLevel: level + 1, branch };
+  }
+
+  function applyUpgrade(moduleEntry, scrap, branch = null) {
+    const result = canUpgradeModule(moduleEntry, scrap, branch);
+    if (!result.ok) return result;
+
+    const { cost, nextLevel, branch: chosenBranch } = result;
+    return {
+      ok: true,
+      module: { ...moduleEntry, level: nextLevel, branch: chosenBranch },
+      scrap: scrap - cost,
+      cost,
+    };
   }
 
   function computeLoadoutStats(loadout, maxPower = BASE_POWER, baseHp = CORE_HP) {
@@ -116,25 +271,51 @@
     let vulnerability = 0;
     let damageReduction = 0;
     let totalDps = 0;
+    let critChance = 0;
+    let critMultiplier = 1;
+    let rangeBonus = 0;
+    let freezeIntervalMs = 0;
+    let freezeDurationMs = 0;
+    let thornsDamage = 0;
+    let thornsKnockback = 0;
+    let shieldMax = 0;
+    let shieldIntervalMs = 0;
+    let scrapBonus = 0;
 
     for (const item of loadout) {
       if (!item || !Object.hasOwn(MODULES, item.type)) continue;
       const def = MODULES[item.type];
-      const stats = moduleStats(item.type, item.level ?? 1);
+      const stats = moduleStats(item.type, item.level ?? 1, item.branch ?? null);
       powerUsed += def.powerCost;
       if (item.type === 'turret') {
         totalDps += stats.dps;
       } else if (item.type === 'sonar') {
         passiveSlow = Math.max(passiveSlow, stats.slow);
         vulnerability = Math.max(vulnerability, stats.vulnerability);
+        critChance = Math.max(critChance, stats.critBonus);
+        critMultiplier = Math.max(critMultiplier, stats.critMultiplier);
+        rangeBonus = Math.max(rangeBonus, stats.rangeBonus);
+        if (stats.freezeIntervalMs > 0 && (freezeIntervalMs === 0 || stats.freezeIntervalMs < freezeIntervalMs)) {
+          freezeIntervalMs = stats.freezeIntervalMs;
+        }
+        freezeDurationMs = Math.max(freezeDurationMs, stats.freezeDurationMs);
       } else if (item.type === 'armor') {
         maxHp += stats.maxHp;
         regen += stats.regen;
-        damageReduction = Math.min(0.5, damageReduction + stats.damageReduction);
+        damageReduction += stats.damageReduction;
+        thornsDamage += stats.thornsDamage;
+        thornsKnockback = Math.max(thornsKnockback, stats.thornsKnockback);
+        shieldMax += stats.shieldMax;
+        if (stats.shieldIntervalMs > 0 && (shieldIntervalMs === 0 || stats.shieldIntervalMs < shieldIntervalMs)) {
+          shieldIntervalMs = stats.shieldIntervalMs;
+        }
+        scrapBonus += stats.scrapBonus;
       }
     }
 
-    const effectiveDps = Math.round(totalDps * (1 + vulnerability) * 10) / 10;
+    critChance = Math.min(0.5, critChance);
+    const critDpsMultiplier = 1 + critChance * (critMultiplier - 1);
+    const effectiveDps = Math.round(totalDps * (1 + vulnerability) * critDpsMultiplier * 10) / 10;
     return {
       powerUsed,
       powerLeft: maxPower - powerUsed,
@@ -142,8 +323,18 @@
       regen: Math.round(regen * 10) / 10,
       passiveSlow,
       vulnerability,
-      damageReduction,
+      damageReduction: Math.min(0.65, damageReduction),
       totalDps: effectiveDps,
+      critChance,
+      critMultiplier,
+      rangeBonus,
+      freezeIntervalMs,
+      freezeDurationMs,
+      thornsDamage,
+      thornsKnockback,
+      shieldMax,
+      shieldIntervalMs,
+      scrapBonus: Math.min(0.6, scrapBonus),
     };
   }
 
@@ -207,16 +398,22 @@
     DISTANCE_TO_SLOT,
     BASE_SLOTS,
     MAX_LEVEL,
+    BRANCH_LEVEL,
     STARTING_SCRAP,
     REFUND_RATE,
     SPEED_OPTIONS,
     SONAR_PULSE,
     MODULES,
     ENEMIES,
+    isValidBranch,
+    getModuleBranches,
+    needsBranchChoice,
     moduleUpgradeCost,
     moduleInvestedScrap,
     moduleRefundScrap,
     moduleStats,
+    canUpgradeModule,
+    applyUpgrade,
     computeLoadoutStats,
     canPlaceModule,
     generateWave,

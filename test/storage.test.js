@@ -23,6 +23,8 @@ test('saveState and loadState round-trip state safely', () => {
 
   const saved = Storage.saveState(initial, mem, 5000);
   assert.equal(saved.ok, true);
+  assert.equal(Storage.SCHEMA_VERSION, 2);
+  assert.equal(saved.state.version, 2);
 
   const loaded = Storage.loadState(mem, 9000);
   assert.equal(loaded.found, true);
@@ -30,7 +32,64 @@ test('saveState and loadState round-trip state safely', () => {
   assert.equal(loaded.state.wave, 7);
   assert.equal(loaded.state.bestWave, 9);
   assert.equal(loaded.state.savedAt, 5000);
-  assert.deepEqual(loaded.state.loadout[0], { type: 'turret', slot: 0, level: 4 });
+  assert.deepEqual(loaded.state.loadout[0], { type: 'turret', slot: 0, level: 4, branch: null });
+});
+
+test('loadState migrates legacy level 6 and level 8 modules from the V1 key', () => {
+  const mem = memoryStorage();
+  mem.setItem('abyss07_idle_save_v1', JSON.stringify({
+    version: 1,
+    wave: 12,
+    bestWave: 14,
+    scrap: 800,
+    savedAt: 5000,
+    loadout: [{ type: 'turret', slot: 2, level: 8 }, null, { type: 'sonar', slot: 0, level: 6 }],
+  }));
+
+  const { found, state } = Storage.loadState(mem, 9000);
+  assert.equal(found, true);
+  assert.equal(state.version, 2);
+  assert.equal(state.savedAt, 5000);
+  assert.equal(state.wave, 12);
+  assert.equal(state.bestWave, 14);
+  assert.equal(state.scrap, 800);
+  assert.deepEqual(state.loadout, [
+    { type: 'turret', slot: 0, level: 5, branch: null },
+    null,
+    { type: 'sonar', slot: 2, level: 5, branch: null },
+  ]);
+});
+
+test('a valid level 6 branch round-trips and its HP applies during sanitization', () => {
+  const mem = memoryStorage();
+  const initial = Storage.createDefaultState(1000);
+  initial.hp = 380;
+  initial.loadout[1] = { type: 'armor', slot: 1, level: 6, branch: 'thorns' };
+
+  const saved = Storage.saveState(initial, mem, 5000);
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.state, { ...initial, savedAt: 5000 });
+  assert.deepEqual(Storage.loadState(mem, 9000), { found: true, state: saved.state });
+});
+
+test('sanitizeState clears invalid branches and branches assigned before level 6', () => {
+  const cleaned = Storage.sanitizeState({
+    version: 2,
+    maxSlots: 4,
+    loadout: [
+      { type: 'turret', level: 6, branch: 'corrupted' },
+      { type: 'sonar', level: 6, branch: 'plasma' },
+      { type: 'armor', level: 4, branch: 'nano' },
+      { type: 'turret', level: 7, branch: 'heavy' },
+    ],
+  }, 2000);
+
+  assert.deepEqual(cleaned.loadout, [
+    { type: 'turret', slot: 0, level: 5, branch: null },
+    { type: 'sonar', slot: 1, level: 5, branch: null },
+    { type: 'armor', slot: 2, level: 4, branch: null },
+    { type: 'turret', slot: 3, level: 5, branch: null },
+  ]);
 });
 
 test('sanitizeState recovers from corrupted or out-of-range fields', () => {
@@ -44,7 +103,7 @@ test('sanitizeState recovers from corrupted or out-of-range fields', () => {
   assert.equal(cleaned.wave, 1);
   assert.equal(cleaned.speed, 1);
   assert.equal(cleaned.loadout[0], null);
-  assert.deepEqual(cleaned.loadout[1], { type: 'armor', slot: 1, level: 10 });
+  assert.deepEqual(cleaned.loadout[1], { type: 'armor', slot: 1, level: 5, branch: null });
 });
 
 test('loadState gracefully handles broken JSON or failing storage', () => {
