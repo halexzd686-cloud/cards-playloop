@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 144">
+  <defs>
+    <radialGradient id="eelGlow" cx="50%" cy="62%" r="48%">
+      <stop offset="0%" stop-color="#6ef7ff" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#0b3a4f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="eelBody" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a2d42"/>
+      <stop offset="48%" stop-color="#145675"/>
+      <stop offset="100%" stop-color="#071e2e"/>
+    </linearGradient>
+    <linearGradient id="eelFin" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5cf5ff" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#0e4a63" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="80" rx="46" ry="54" fill="url(#eelGlow)"/>
+  <!-- Trailing sinuous tail & dorsal fin -->
+  <path d="M64 10 C76 26, 46 42, 62 62 C78 80, 56 96, 64 114" fill="none" stroke="#3beeff" stroke-width="5" stroke-linecap="round" opacity="0.45"/>
+  <!-- Side translucent electric pectoral fins -->
+  <path d="M46 72 C22 62, 16 84, 30 98 C38 104, 46 96, 50 88 Z" fill="url(#eelFin)" stroke="#6bf6ff" stroke-width="1.6"/>
+  <path d="M82 72 C106 62, 112 84, 98 98 C90 104, 82 96, 78 88 Z" fill="url(#eelFin)" stroke="#6bf6ff" stroke-width="1.6"/>
+  <!-- Main sinuous eel body -->
+  <path d="M64 8 C72 22, 74 36, 66 50 C58 64, 46 72, 46 92 C46 112, 56 128, 64 134 C72 128, 82 112, 82 92 C82 72, 70 64, 66 50 C60 36, 58 22, 64 8 Z" fill="url(#eelBody)" stroke="#4aefff" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Armored dorsal ridge segments -->
+  <path d="M64 24 L69 32 L64 40 L59 32 Z" fill="#70f8ff"/>
+  <path d="M64 46 L70 55 L64 64 L58 55 Z" fill="#70f8ff"/>
+  <path d="M64 70 L71 80 L64 90 L57 80 Z" fill="#9cfbff"/>
+  <!-- Head armor plates -->
+  <path d="M51 94 L64 128 L77 94 L64 104 Z" fill="#0d3d54" stroke="#78f8ff" stroke-width="1.8"/>
+  <!-- Glowing predator eyes -->
+  <ellipse cx="55" cy="108" rx="3.8" ry="5.5" fill="#e8ffff" stroke="#2ee6ff" stroke-width="1.4"/>
+  <ellipse cx="73" cy="108" rx="3.8" ry="5.5" fill="#e8ffff" stroke="#2ee6ff" stroke-width="1.4"/>
+  <!-- Electric arcs -->
+  <path d="M32 60 L42 66 L36 74 L48 78" fill="none" stroke="#c8ffff" stroke-width="2" stroke-linecap="round"/>
+  <path d="M96 60 L86 66 L92 74 L80 78" fill="none" stroke="#c8ffff" stroke-width="2" stroke-linecap="round"/>
+</svg>

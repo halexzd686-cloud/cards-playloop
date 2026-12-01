@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="spAura" cx="50%" cy="52%" r="48%">
+      <stop offset="0%" stop-color="#ff66d9" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#2a0a36" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spShell" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#6b1f75"/>
+      <stop offset="65%" stop-color="#361045"/>
+      <stop offset="100%" stop-color="#1a0826"/>
+    </radialGradient>
+    <radialGradient id="spCore" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff0fc"/>
+      <stop offset="55%" stop-color="#ff66d9"/>
+      <stop offset="100%" stop-color="#8f1873"/>
+    </radialGradient>
+  </defs>
+  <circle cx="64" cy="64" r="56" fill="url(#spAura)"/>
+  <!-- Trailing organic tentacles -->
+  <path d="M36 42 C24 24, 30 14, 38 10" fill="none" stroke="#d952b8" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M52 34 C46 18, 52 10, 56 6" fill="none" stroke="#ff7ae5" stroke-width="4" stroke-linecap="round"/>
+  <path d="M76 34 C82 18, 76 10, 72 6" fill="none" stroke="#ff7ae5" stroke-width="4" stroke-linecap="round"/>
+  <path d="M92 42 C104 24, 98 14, 90 10" fill="none" stroke="#d952b8" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- Outer translucent bio-carapace -->
+  <path d="M64 26 C94 26, 108 48, 104 74 C100 98, 84 114, 64 116 C44 114, 28 98, 24 74 C20 48, 34 26, 64 26 Z" fill="url(#spShell)" stroke="#ff7ae5" stroke-width="2.8"/>
+  <!-- Bioluminescent fissure line (splitting seam) -->
+  <path d="M64 30 C61 52, 67 84, 64 112" fill="none" stroke="#ffb8f2" stroke-width="2.4" stroke-dasharray="5 4"/>
+  <!-- Twin embryonic cores inside -->
+  <ellipse cx="46" cy="68" rx="15" ry="18" fill="url(#spCore)" stroke="#ffd6f6" stroke-width="2"/>
+  <ellipse cx="82" cy="68" rx="15" ry="18" fill="url(#spCore)" stroke="#ffd6f6" stroke-width="2"/>
+  <circle cx="46" cy="72" r="5" fill="#ffffff"/>
+  <circle cx="82" cy="72" r="5" fill="#ffffff"/>
+  <!-- Front sensory mandibles -->
+  <path d="M44 104 Q54 120 60 112 M84 104 Q74 120 68 112" fill="none" stroke="#ff9ef0" stroke-width="3" stroke-linecap="round"/>
+</svg>

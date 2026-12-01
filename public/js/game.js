@@ -57,13 +57,16 @@
   const combat = $('combat').getContext('2d');
 
   const enemySprites = {
-    small: { file: 'jelly', width: 36, height: 36 },
-    medium: { file: 'crab', width: 56, height: 50 },
-    giant: { file: 'giant', width: 96, height: 96 },
+    small: { file: 'jelly.png', width: 36, height: 36 },
+    eel: { file: 'eel.svg', width: 42, height: 48 },
+    medium: { file: 'crab.png', width: 56, height: 50 },
+    splitter: { file: 'splitter.svg', width: 52, height: 52 },
+    aegis: { file: 'aegis.svg', width: 56, height: 56 },
+    giant: { file: 'giant.png', width: 96, height: 96 },
   };
   for (const sprite of Object.values(enemySprites)) {
     sprite.image = new Image();
-    sprite.image.src = `art/sprite/${sprite.file}.png`;
+    sprite.image.src = `art/sprite/${sprite.file}`;
   }
 
   const particles = Array.from({ length: 20 }, () => ({
@@ -599,6 +602,8 @@
 
   function getBaseVisualScale() {
     const tier = state.baseTier || 1;
+    const isDesktop = window.innerWidth >= 1000;
+    if (isDesktop) return tier === 3 ? 0.72 : tier === 2 ? 0.88 : 1;
     return tier === 3 ? 0.58 : tier === 2 ? 0.76 : 1;
   }
 
@@ -706,8 +711,8 @@
     syncFlowUI();
 
     chestSelectedId = null;
-    $('chest-kicker').textContent = `第 ${chestData.stage} 关通关补给宝箱 · 新塔种二选一`;
-    $('chest-heading').textContent = '选择一座新防御塔';
+    $('chest-kicker').textContent = `第 ${chestData.stage} 关通关补给`;
+    $('chest-heading').textContent = '选择新防御塔';
     const choicesEl = $('chest-choices');
     choicesEl.replaceChildren();
 
@@ -730,10 +735,10 @@
       choicesEl.append(btn);
     }
 
-    $('chest-dossier').innerHTML = '<p class="chest-empty-hint">👆 点击上方任意新塔种，查看基础定位与 Lv.6 双分支详情</p>';
+    $('chest-dossier').innerHTML = '<p class="chest-empty-hint">点击上方塔种查看详情</p>';
     const confirmBtn = $('chest-confirm-btn');
     confirmBtn.disabled = true;
-    confirmBtn.textContent = '请先点击上方塔种预览详情';
+    confirmBtn.textContent = '请选择一座新塔';
     $('chest-modal').hidden = false;
     $('chest-heading').focus({ preventScroll: true });
     audio?.playEvolve('beacon');
@@ -765,15 +770,15 @@
     $('chest-dossier').innerHTML = `
       <div class="chest-dossier-head">
         <strong>${def.name} · ${def.detail}</strong>
-        <span>建造成本 ⚙${def.buildScrap} · 电力 ⚡${def.powerCost}</span>
+        <span>⚙${def.buildScrap} · ⚡${def.powerCost}</span>
       </div>
       <p class="chest-dossier-desc">${def.description || def.detail}</p>
-      <p class="chest-dossier-branches-title">⚡ Lv.6 终极双分支预览（全场唯一 · 选定不可回退）：</p>
+      <p class="chest-dossier-branches-title">Lv.6 终极分支（场上唯一）</p>
       <div class="chest-dossier-branches">${branchHtml}</div>`;
 
     const confirmBtn = $('chest-confirm-btn');
     confirmBtn.disabled = false;
-    confirmBtn.textContent = `确认解锁【${def.name}】并进入下一关（不可反悔）`;
+    confirmBtn.textContent = `选择「${def.name}」`;
   }
 
   function confirmChestPick() {
@@ -2478,6 +2483,7 @@
   stageCanvas.addEventListener('webglcontextrestored', () => { stageContextLost = false; refreshStage(); });
 
   new ResizeObserver(() => {
+    recomputeGeometry();
     fitCanvases();
     refreshStage();
   }).observe(arena);

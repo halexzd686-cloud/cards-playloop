@@ -18,6 +18,7 @@ const files = new Map([
 const routes = [
   [/^\/src\/([a-z0-9-]+\.js)$/, '../src/', 'text/javascript; charset=utf-8'],
   [/^\/(?:public\/)?(art\/(?:ui|scene|sprite)\/[a-z0-9-]+\.png)$/, '../public/', 'image/png'],
+  [/^\/(?:public\/)?(art\/(?:ui|scene|sprite)\/[a-z0-9-]+\.svg)$/, '../public/', 'image/svg+xml; charset=utf-8'],
   [/^\/(?:public\/)?(js\/[a-z0-9-]+\.js)$/, '../public/', 'text/javascript; charset=utf-8'],
   [/^\/(?:public\/)?(vendor\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.js)$/, '../public/', 'text/javascript; charset=utf-8'],
 ];
