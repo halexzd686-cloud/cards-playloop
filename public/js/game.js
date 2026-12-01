@@ -2350,14 +2350,14 @@
       const view = slotViews[slot];
       const mod = state.loadout[slot];
       const target = mod?.target;
-      beam.active = Boolean(target && enemies.includes(target) && mod?.branch !== 'heavy');
-      let aim = 0;
+      beam.active = Boolean(target && enemies.includes(target) && mod?.type === 'turret' && mod?.branch !== 'heavy');
+      let aim = view?.aim || 0;
       if (target && enemies.includes(target)) {
         beam.tx = Math.cos(target.angle) * target.radius;
         beam.ty = Math.sin(target.angle) * target.radius;
         aim = Math.atan2(beam.ty - beam.sy, beam.tx - beam.sx) + Math.PI / 2;
       }
-      if (view?.type === 'turret' && view.sprite) {
+      if (view?.sprite && ATTACKING_MODULE_TYPES.includes(view.type)) {
         const change = aim - view.aim;
         const nextAim = view.aim + Math.atan2(Math.sin(change), Math.cos(change));
         if (Math.abs(nextAim - view.aim) > 0.001) {
