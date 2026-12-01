@@ -1,55 +1,93 @@
+'use strict';
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const engine = require('../src/engine.js');
-const { MODULES, POWER, WAVES, ENEMIES, deployCost, canDeploy, waveDamage, computeCollected, judgePromise } = engine;
+const Engine = require('../src/engine.js');
 
-test('CommonJS and the browser global use the same engine API', () => {
-  assert.equal(globalThis.PlayloopEngine, engine);
+test('browser global and CommonJS export expose the same AbyssEngine API', () => {
+  assert.equal(globalThis.AbyssEngine, Engine);
+  assert.equal(Engine.MAX_LEVEL, 10);
 });
 
-test('deployment sums an empty loadout, mixed modules and an upgrade', () => {
-  assert.equal(deployCost([]), 0);
-  assert.equal(
-    deployCost([{ type: 'armor', upgraded: true }, { type: 'turret' }]),
-    MODULES.armor.cost + MODULES.armor.upgrade.cost + MODULES.turret.cost,
+test('moduleUpgradeCost scales monotonically and stops at MAX_LEVEL', () => {
+  const lv1 = Engine.moduleUpgradeCost('turret', 1);
+  const lv2 = Engine.moduleUpgradeCost('turret', 2);
+  const lv9 = Engine.moduleUpgradeCost('turret', 9);
+  assert.ok(lv1 > 0 && lv2 > lv1 && lv9 > lv2);
+  assert.equal(Engine.moduleUpgradeCost('turret', 10), null);
+  assert.equal(Engine.moduleUpgradeCost('unknown', 1), null);
+});
+
+test('moduleRefundScrap returns 70% of total invested scrap', () => {
+  const investedLv1 = Engine.MODULES.turret.buildScrap;
+  assert.equal(Engine.moduleRefundScrap('turret', 1), Math.round(investedLv1 * 0.7));
+
+  const investedLv3 = investedLv1 + Engine.moduleUpgradeCost('turret', 1) + Engine.moduleUpgradeCost('turret', 2);
+  assert.equal(Engine.moduleRefundScrap('turret', 3), Math.round(investedLv3 * 0.7));
+});
+
+test('moduleStats applies Lv.5 and Lv.10 tier perks', () => {
+  const t1 = Engine.moduleStats('turret', 1);
+  const t5 = Engine.moduleStats('turret', 5);
+  const t10 = Engine.moduleStats('turret', 10);
+  assert.equal(t1.perk, null);
+  assert.ok(t5.perk && t5.dps > t1.dps * 2);
+  assert.ok(t10.perk && t10.dps > t5.dps);
+
+  const s5 = Engine.moduleStats('sonar', 5);
+  assert.equal(s5.vulnerability, 0.2);
+
+  const a10 = Engine.moduleStats('armor', 10);
+  assert.equal(a10.damageReduction, 0.2);
+});
+
+test('computeLoadoutStats aggregates power, HP, regen, slow, and vulnerability-boosted DPS', () => {
+  const loadout = [
+    { type: 'turret', slot: 0, level: 1 },
+    { type: 'sonar', slot: 1, level: 5 },
+    { type: 'armor', slot: 2, level: 1 },
+  ];
+  const stats = Engine.computeLoadoutStats(loadout, 6, 120);
+  assert.equal(stats.powerUsed, 5);
+  assert.equal(stats.powerLeft, 1);
+  assert.equal(stats.maxHp, 165);
+  assert.ok(stats.regen > 1);
+  assert.equal(stats.vulnerability, 0.2);
+  assert.equal(stats.totalDps, Math.round(14 * 1.2 * 10) / 10);
+});
+
+test('canPlaceModule enforces scrap, power, slot bounds, and free moves', () => {
+  const empty = [null, null, null];
+  assert.deepEqual(
+    Engine.canPlaceModule(empty, { type: 'turret', slot: 0, scrap: 10, maxSlots: 3, maxPower: 6 }),
+    { ok: false, reason: 'no_scrap' },
   );
-  assert.equal(deployCost([{ type: 'sonar' }, { type: 'sonar' }]), 2 * MODULES.sonar.cost);
+  assert.deepEqual(
+    Engine.canPlaceModule(empty, { type: 'turret', slot: 0, scrap: 50, maxSlots: 3, maxPower: 1 }),
+    { ok: false, reason: 'no_power' },
+  );
+  assert.deepEqual(
+    Engine.canPlaceModule(empty, { type: 'turret', slot: 0, scrap: 50, maxSlots: 3, maxPower: 6 }),
+    { ok: true },
+  );
+
+  // Moving an already placed module costs 0 scrap and 0 power
+  const onePlaced = [{ type: 'turret', slot: 0, level: 2 }, null, null];
+  assert.deepEqual(
+    Engine.canPlaceModule(onePlaced, { type: 'turret', slot: 2, scrap: 0, maxSlots: 3, maxPower: 2, originSlot: 0 }),
+    { ok: true },
+  );
 });
 
-test('deployment rejects duplicate slots, overspending and unknown modules', () => {
-  const loadout = [{ type: 'armor', slot: 0, upgraded: true }, { type: 'turret', slot: 1 }];
-  assert.deepEqual(canDeploy(POWER, loadout), { ok: true });
-  assert.deepEqual(canDeploy(POWER - 1, loadout), { ok: false, reason: 'no_power' });
-  assert.deepEqual(canDeploy(POWER, [loadout[0], { type: 'sonar', slot: 0 }]), { ok: false, reason: 'occupied' });
-  assert.deepEqual(canDeploy(POWER, [{ type: 'toString' }]), { ok: false, reason: 'unknown' });
-});
+test('generateWave scales HP and scrap and marks every 5th/10th wave as elite/boss', () => {
+  const w1 = Engine.generateWave(1);
+  const w5 = Engine.generateWave(5);
+  const w10 = Engine.generateWave(10);
 
-test('wave damage equals every enemy in the wave hitting the core once', () => {
-  const expected = WAVES.map(({ spawn }) => spawn
-    .flatMap(({ kind, count }) => Array(count).fill(ENEMIES[kind].damage))
-    .reduce((a, b) => a + b, 0));
-  assert.deepEqual(WAVES.map((_, index) => waveDamage(index)), expected);
-});
-
-test('collection pays per kill and per unspent power', () => {
-  assert.equal(computeCollected({ kills: 0, powerLeft: 0 }), 0);
-  assert.equal(computeCollected({ kills: 3, powerLeft: 2 }), 290);
-});
-
-const result = { held: true, hpLeft: 60, kills: 0, collected: 0, giantKilled: false };
-
-test('fear is kept on a loss or below 60 HP', () => {
-  assert.equal(judgePromise('fear', { ...result, held: false }).kept, true);
-  assert.equal(judgePromise('fear', { ...result, hpLeft: 59 }).kept, true);
-  assert.equal(judgePromise('fear', result).kept, false);
-});
-
-test('gain uses the collected amount at the 2400 boundary', () => {
-  assert.equal(judgePromise('gain', { ...result, collected: 2399 }).kept, false);
-  assert.equal(judgePromise('gain', { ...result, collected: 2400 }).kept, true);
-});
-
-test('curious follows the giant kill flag', () => {
-  assert.equal(judgePromise('curious', result).kept, false);
-  assert.equal(judgePromise('curious', { ...result, giantKilled: true }).kept, true);
+  assert.equal(w1.isBoss, false);
+  assert.equal(w1.spawn.length, 1);
+  assert.equal(w5.isMiniBoss, true);
+  assert.equal(w10.isBoss, true);
+  assert.ok(w10.clearBonus > w1.clearBonus * 3);
+  assert.ok(w10.spawn.some((g) => g.kind === 'giant'));
 });

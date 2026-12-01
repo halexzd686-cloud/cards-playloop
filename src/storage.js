@@ -1,0 +1,122 @@
+(function () {
+  'use strict';
+
+  const engine = typeof module !== 'undefined' && typeof require === 'function'
+    ? require('./engine.js')
+    : globalThis.AbyssEngine;
+
+  const SAVE_KEY = 'abyss07_idle_save_v1';
+  const SCHEMA_VERSION = 1;
+
+  function createDefaultState(now = Date.now()) {
+    return {
+      version: SCHEMA_VERSION,
+      savedAt: now,
+      scrap: engine.STARTING_SCRAP,
+      wave: 1,
+      bestWave: 1,
+      totalKills: 0,
+      maxSlots: engine.BASE_SLOTS,
+      maxPower: engine.BASE_POWER,
+      speed: 1,
+      hp: engine.CORE_HP,
+      loadout: Array(engine.BASE_SLOTS).fill(null),
+    };
+  }
+
+  function sanitizeState(raw, now = Date.now()) {
+    const base = createDefaultState(now);
+    if (!raw || typeof raw !== 'object') return base;
+
+    const maxSlots = Number.isInteger(raw.maxSlots) && raw.maxSlots >= engine.BASE_SLOTS && raw.maxSlots <= 12
+      ? raw.maxSlots
+      : base.maxSlots;
+    const maxPower = Number.isFinite(raw.maxPower) && raw.maxPower >= engine.BASE_POWER
+      ? Math.floor(raw.maxPower)
+      : base.maxPower;
+
+    const loadout = Array(maxSlots).fill(null);
+    if (Array.isArray(raw.loadout)) {
+      for (let i = 0; i < Math.min(maxSlots, raw.loadout.length); i++) {
+        const entry = raw.loadout[i];
+        if (!entry || typeof entry !== 'object') continue;
+        if (!Object.hasOwn(engine.MODULES, entry.type)) continue;
+        const level = Number.isInteger(entry.level)
+          ? Math.max(1, Math.min(engine.MAX_LEVEL, entry.level))
+          : 1;
+        loadout[i] = { type: entry.type, slot: i, level };
+      }
+    }
+
+    const stats = engine.computeLoadoutStats(loadout, maxPower, engine.CORE_HP);
+    const wave = Number.isInteger(raw.wave) && raw.wave >= 1 ? raw.wave : 1;
+    const bestWave = Number.isInteger(raw.bestWave) && raw.bestWave >= wave ? raw.bestWave : wave;
+    const scrap = Number.isFinite(raw.scrap) && raw.scrap >= 0 ? Math.floor(raw.scrap) : base.scrap;
+    const totalKills = Number.isInteger(raw.totalKills) && raw.totalKills >= 0 ? raw.totalKills : 0;
+    const speed = engine.SPEED_OPTIONS.includes(raw.speed) ? raw.speed : 1;
+    const hp = Number.isFinite(raw.hp) && raw.hp > 0 ? Math.min(stats.maxHp, raw.hp) : stats.maxHp;
+    const savedAt = Number.isFinite(raw.savedAt) && raw.savedAt > 0 ? raw.savedAt : now;
+
+    return {
+      version: SCHEMA_VERSION,
+      savedAt,
+      scrap,
+      wave,
+      bestWave,
+      totalKills,
+      maxSlots,
+      maxPower,
+      speed,
+      hp,
+      loadout,
+    };
+  }
+
+  function saveState(state, storage = globalThis.localStorage, now = Date.now()) {
+    const clean = sanitizeState({ ...state, savedAt: now }, now);
+    try {
+      storage?.setItem(SAVE_KEY, JSON.stringify(clean));
+      return { ok: true, state: clean };
+    } catch (error) {
+      return { ok: false, error: error?.message || 'storage_failed', state: clean };
+    }
+  }
+
+  function loadState(storage = globalThis.localStorage, now = Date.now()) {
+    try {
+      const rawText = storage?.getItem(SAVE_KEY);
+      if (!rawText) return { found: false, state: createDefaultState(now) };
+      const parsed = JSON.parse(rawText);
+      return { found: true, state: sanitizeState(parsed, now) };
+    } catch {
+      return { found: false, state: createDefaultState(now) };
+    }
+  }
+
+  function clearState(storage = globalThis.localStorage) {
+    try {
+      storage?.removeItem(SAVE_KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function exportSaveJson(state) {
+    return JSON.stringify(sanitizeState(state), null, 2);
+  }
+
+  const API = {
+    SAVE_KEY,
+    SCHEMA_VERSION,
+    createDefaultState,
+    sanitizeState,
+    saveState,
+    loadState,
+    clearState,
+    exportSaveJson,
+  };
+
+  globalThis.AbyssStorage = API;
+  if (typeof module !== 'undefined') module.exports = API;
+})();
