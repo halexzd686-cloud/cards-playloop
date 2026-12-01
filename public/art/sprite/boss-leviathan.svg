@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <defs>
+    <radialGradient id="levAura" cx="50%" cy="54%" r="48%">
+      <stop offset="0%" stop-color="#ff5a3c" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#1a090d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="levCarapace" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b1620"/>
+      <stop offset="50%" stop-color="#1f0d16"/>
+      <stop offset="100%" stop-color="#0d0710"/>
+    </linearGradient>
+    <radialGradient id="levCore" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff0c2"/>
+      <stop offset="55%" stop-color="#ff6633"/>
+      <stop offset="100%" stop-color="#7a150e"/>
+    </radialGradient>
+  </defs>
+  <circle cx="96" cy="98" r="88" fill="url(#levAura)"/>
+  <!-- Massive abyssal kraken tentacles -->
+  <path d="M44 58 C18 32, 24 14, 48 16 C38 30, 44 42, 58 50" fill="#2b1019" stroke="#ff6b4a" stroke-width="2.5"/>
+  <path d="M148 58 C174 32, 168 14, 144 16 C154 30, 148 42, 134 50" fill="#2b1019" stroke="#ff6b4a" stroke-width="2.5"/>
+  <path d="M36 98 C10 92, 8 118, 28 134 C24 118, 34 112, 46 112" fill="#240e16" stroke="#ff8252" stroke-width="2.2"/>
+  <path d="M156 98 C182 92, 184 118, 164 134 C168 118, 158 112, 146 112" fill="#240e16" stroke="#ff8252" stroke-width="2.2"/>
+  <!-- Horned leviathan armored hull -->
+  <path d="M96 18 L138 46 L154 96 L136 146 L96 174 L56 146 L38 96 L54 46 Z" fill="url(#levCarapace)" stroke="#ff6b4a" stroke-width="3.4"/>
+  <!-- Dorsal ribbed spine plates -->
+  <path d="M96 28 L122 52 L114 82 L96 72 L78 82 L70 52 Z" fill="#4a1a24" stroke="#ff945e" stroke-width="2"/>
+  <path d="M60 96 L96 82 L132 96 L120 132 L96 146 L72 132 Z" fill="#32111b" stroke="#ff7a4d" stroke-width="2.2"/>
+  <!-- Molten abyssal furnace core -->
+  <circle cx="96" cy="108" r="18" fill="url(#levCore)" stroke="#ffd68a" stroke-width="2.4"/>
+  <!-- Predatory glowing mandibles & eyes -->
+  <path d="M62 142 L76 176 L88 156 M130 142 L116 176 L104 156" fill="#4a161c" stroke="#ffb06b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="74" cy="134" rx="7" ry="4.5" transform="rotate(24 74 134)" fill="#fff0a6" stroke="#ff5a3c" stroke-width="1.6"/>
+  <ellipse cx="118" cy="134" rx="7" ry="4.5" transform="rotate(-24 118 134)" fill="#fff0a6" stroke="#ff5a3c" stroke-width="1.6"/>
+</svg>

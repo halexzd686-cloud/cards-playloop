@@ -207,6 +207,31 @@
       </div>
     </section>
 
+    <!-- Pre-Stage Tactical Intelligence Briefing Modal -->
+    <section id="intel-modal" class="full-overlay intel-overlay" aria-labelledby="intel-heading" hidden>
+      <div class="plate panel card intel-card">
+        <div class="intel-head">
+          <span class="intel-depth-pill" id="intel-depth">200m</span>
+          <div>
+            <p class="title-kicker">海域敌情预警</p>
+            <h1 id="intel-heading" tabindex="-1">第 1 关 · 浅海前哨</h1>
+          </div>
+        </div>
+        <p class="modal-sub" id="intel-summary"></p>
+        <div id="intel-threats" class="intel-threats"></div>
+        <div id="intel-boss" class="intel-boss">
+          <img id="intel-boss-img" class="intel-boss-img" src="art/sprite/boss-leviathan.svg" alt="">
+          <div class="intel-boss-copy">
+            <strong id="intel-boss-name">关底 BOSS · 深渊利维坦</strong>
+            <p id="intel-boss-warn"></p>
+          </div>
+        </div>
+        <div class="result-actions">
+          <button type="button" class="primary" id="intel-start-btn">开始第 1 关</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Full-screen Start Game Overlay -->
     <section id="title-modal" class="full-overlay" aria-labelledby="title-heading">
       <div class="plate panel card title-card">
@@ -257,6 +282,7 @@
   <script src="../src/flow.js"></script>
   <script src="../src/zones.js"></script>
   <script src="../src/chest.js"></script>
+  <script src="../src/intel.js"></script>
   <script src="../src/audio.js"></script>
   <script src="js/game.js"></script>
   <script type="module" src="js/three-stage.js"></script>

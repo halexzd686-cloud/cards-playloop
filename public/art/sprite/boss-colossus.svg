@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <defs>
+    <radialGradient id="colAura" cx="50%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#ffd166" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#12141c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="colArmor" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3d382c"/>
+      <stop offset="50%" stop-color="#1d222b"/>
+      <stop offset="100%" stop-color="#0d121a"/>
+    </linearGradient>
+    <radialGradient id="colCore" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff8d6"/>
+      <stop offset="55%" stop-color="#ffb83b"/>
+      <stop offset="100%" stop-color="#7a4208"/>
+    </radialGradient>
+  </defs>
+  <circle cx="96" cy="96" r="88" fill="url(#colAura)"/>
+  <!-- Massive twin siege claws -->
+  <path d="M44 106 L16 124 L26 168 L58 154 L46 132 Z" fill="#2a2d36" stroke="#ffd166" stroke-width="3"/>
+  <path d="M148 106 L176 124 L166 168 L134 154 L146 132 Z" fill="#2a2d36" stroke="#ffd166" stroke-width="3"/>
+  <!-- Heavy octagonal dreadnought hull -->
+  <polygon points="62,22 130,22 164,62 164,124 128,162 64,162 28,124 28,62" fill="url(#colArmor)" stroke="#ffd166" stroke-width="3.6"/>
+  <!-- Layered pressure-resistant bulkhead plates -->
+  <polygon points="70,38 122,38 146,68 146,116 120,144 72,144 46,116 46,68" fill="#171f2b" stroke="#99b0bd" stroke-width="2.4"/>
+  <path d="M46 92 H146 M96 38 V144" stroke="#ffd16688" stroke-width="2.4"/>
+  <!-- Pressurized reactor core -->
+  <polygon points="96,66 122,92 96,118 70,92" fill="url(#colCore)" stroke="#fff0b8" stroke-width="2.4"/>
+  <!-- Heavy front ramming visor -->
+  <path d="M64 146 L96 176 L128 146 Z" fill="#3a3324" stroke="#ffe082" stroke-width="2.8"/>
+  <circle cx="76" cy="140" r="4.5" fill="#fff0a6"/><circle cx="116" cy="140" r="4.5" fill="#fff0a6"/>
+</svg>

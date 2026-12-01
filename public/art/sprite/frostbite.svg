@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="frGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#b8f7ff" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#0a2638" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="64" cy="64" r="56" fill="url(#frGlow)"/>
+  <!-- Glacial crystal fins -->
+  <polygon points="64,10 82,42 118,54 88,76 96,114 64,96 32,114 40,76 10,54 46,42" fill="#133d57" stroke="#9cf8ff" stroke-width="2.6" stroke-linejoin="round"/>
+  <polygon points="64,26 84,58 64,104 44,58" fill="#1f6180" stroke="#e3fdff" stroke-width="2.2"/>
+  <polygon points="64,46 74,64 64,82 54,64" fill="#e8ffff" stroke="#6ce8ff" stroke-width="1.6"/>
+</svg>

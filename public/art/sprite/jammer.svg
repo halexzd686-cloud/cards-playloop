@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="jmGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#c47dff" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#190826" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="64" cy="64" r="56" fill="url(#jmGlow)"/>
+  <!-- Sleek EMP jammer manta silhouette -->
+  <path d="M64 18 L114 58 L98 92 L78 82 L64 114 L50 82 L30 92 L14 58 Z" fill="#2a1142" stroke="#d48cff" stroke-width="2.8" stroke-linejoin="round"/>
+  <!-- Twin front EMP jammer antennas -->
+  <path d="M44 88 L36 116 M84 88 L92 116" stroke="#ff7ae5" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="36" cy="116" r="4" fill="#ffb8f2"/><circle cx="92" cy="116" r="4" fill="#ffb8f2"/>
+  <!-- Pulsing purple jammer core -->
+  <circle cx="64" cy="64" r="13" fill="#ff5ca8" stroke="#ffffff" stroke-width="2"/>
+  <path d="M56 64 L64 54 L72 64 L64 74 Z" fill="#ffffff"/>
+</svg>

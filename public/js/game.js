@@ -7,6 +7,7 @@
   const Flow = globalThis.AbyssFlow;
   const Zones = globalThis.AbyssZones;
   const Chest = globalThis.AbyssChest;
+  const Intel = globalThis.AbyssIntel;
   const AudioMod = globalThis.AbyssAudio;
 
   const {
@@ -62,11 +63,21 @@
     medium: { file: 'crab.png', width: 56, height: 50 },
     splitter: { file: 'splitter.svg', width: 52, height: 52 },
     aegis: { file: 'aegis.svg', width: 56, height: 56 },
+    frostbite: { file: 'frostbite.svg', width: 46, height: 46 },
+    jammer: { file: 'jammer.svg', width: 50, height: 50 },
+    bulwark: { file: 'bulwark.svg', width: 58, height: 58 },
     giant: { file: 'giant.png', width: 96, height: 96 },
   };
   for (const sprite of Object.values(enemySprites)) {
     sprite.image = new Image();
     sprite.image.src = `art/sprite/${sprite.file}`;
+  }
+
+  const bossSprites = {};
+  for (const file of ['boss-leviathan.svg', 'boss-siren.svg', 'boss-colossus.svg', 'boss-overlord.svg']) {
+    const img = new Image();
+    img.src = `art/sprite/${file}`;
+    bossSprites[file] = img;
   }
 
   const particles = Array.from({ length: 20 }, () => ({
@@ -241,6 +252,7 @@
   let selectedSlot = null;
   let branchListKey = null;
   let chestSelectedId = null;
+  const seenIntelStages = [];
   let harvesterScrapAcc = 0;
   let outpostOpen = false;
   let outpostListBuilt = false;
@@ -781,6 +793,46 @@
     confirmBtn.textContent = `选择「${def.name}」`;
   }
 
+  function openIntelModal(stage) {
+    if (!Intel) return false;
+    const data = Intel.getStageIntel(stage);
+    if (!data) return false;
+    if (!seenIntelStages.includes(data.stage)) seenIntelStages.push(data.stage);
+    clearDrag();
+    selectedSlot = null;
+    outpostOpen = false;
+    $('outpost-drawer').hidden = true;
+    renderSlots();
+    renderInspector();
+    flow.openModal();
+    syncFlowUI();
+
+    $('intel-depth').textContent = data.depth;
+    $('intel-heading').textContent = data.title;
+    $('intel-summary').textContent = data.summary;
+    const threatsEl = $('intel-threats');
+    threatsEl.replaceChildren();
+    for (const t of data.threats) {
+      const row = document.createElement('div');
+      row.className = 'intel-threat-row';
+      row.innerHTML = `
+        <div class="intel-threat-top">
+          <strong>${t.name}</strong>
+          <span class="intel-threat-tag">${t.tag}</span>
+        </div>
+        <p class="intel-threat-counter">应对：${t.counter}</p>`;
+      threatsEl.append(row);
+    }
+    $('intel-boss-img').src = `art/sprite/${data.boss.sprite}`;
+    $('intel-boss-name').textContent = `关底 BOSS · ${data.boss.name}`;
+    $('intel-boss-warn').textContent = data.boss.warning;
+    $('intel-start-btn').textContent = `开始第 ${data.stage} 关`;
+    $('intel-modal').hidden = false;
+    $('intel-heading').focus({ preventScroll: true });
+    audio?.playWaveStart(false);
+    return true;
+  }
+
   function confirmChestPick() {
     if (!state.pendingChest || !chestSelectedId) return;
     const res = Chest.applyChestChoice(state.unlockedModules, state.pendingChest.choices, chestSelectedId);
@@ -792,14 +844,21 @@
 
     $('chest-modal').hidden = true;
     buildTray();
-    flow.closeModal({ startPlaying: true });
-    syncFlowUI();
     audio?.unlock();
     audio?.playEvolve('plasma');
-    logThreat(`🎁 已永久解锁新防御塔【${pickedName}】！进入第 ${Chest.getStageNumber(state.wave)} 关`);
+    logThreat(`🎁 解锁新防御塔「${pickedName}」`);
     applyZoneVisuals(state.wave, true);
-    nextWaveAt = simTimeMs + 1400;
     persistNow();
+
+    if (Intel?.shouldShowStageIntel(state.wave, seenIntelStages)) {
+      flow.closeModal({ startPlaying: true });
+      openIntelModal(Chest.getStageNumber(state.wave));
+      return;
+    }
+
+    flow.closeModal({ startPlaying: true });
+    syncFlowUI();
+    nextWaveAt = simTimeMs + 1400;
     renderHud();
   }
 
@@ -942,9 +1001,11 @@
         chassis.innerHTML = renderChassisSvg(level, isBranched ? branch : null, mStats?.color);
       }
 
+      const isJammed = Boolean(installed && simTimeMs < (installed.jammedUntil || -Infinity));
       element.classList.toggle('selected', selectedSlot === slot && Boolean(installed));
       element.classList.toggle('branched', isBranched);
       element.classList.toggle('branch-ready', isBranchReady && !allBranchesUsed);
+      element.classList.toggle('jammed', isJammed);
       if (installed) {
         element.dataset.tier = String(level);
       } else {
@@ -961,7 +1022,9 @@
 
       levelBadge.hidden = !installed;
       if (installed) {
-        levelBadge.textContent = isBranched ? 'MAX' : allBranchesUsed ? 'Lv.5 顶' : isBranchReady ? 'Lv.5⚡' : `Lv.${installed.level}`;
+        levelBadge.textContent = isJammed
+          ? '⚡干扰'
+          : isBranched ? 'MAX' : allBranchesUsed ? 'Lv.5 顶' : isBranchReady ? 'Lv.5⚡' : `Lv.${installed.level}`;
       }
 
       pips.hidden = !installed;
@@ -1336,7 +1399,17 @@
           damage: group.damage,
           scrap,
           isBossUnit: Boolean(group.isBossUnit),
+          bossId: group.bossId || null,
           bossTitle: group.bossTitle || null,
+          bossSprite: group.bossSprite || null,
+          bossAbilities: group.bossAbilities || [],
+          immuneFreeze: Boolean(group.immuneFreeze),
+          armorResist: group.armorResist || 0,
+          jamTargets: group.jamTargets || 0,
+          jamDurationMs: group.jamDurationMs || 0,
+          jamIntervalMs: group.jamIntervalMs || 0,
+          jamTimerMs: group.jamIntervalMs ? 2200 : 0,
+          jamCount: group.jamCount || 0,
           phase1Triggered: false,
           phase2Triggered: false,
           frozenUntil: -Infinity,
@@ -1387,10 +1460,41 @@
     tag.textContent = `+⚙${amount}`;
   }
 
+  function jamRandomTowers(count, durationMs, sx, sy) {
+    if (count <= 0 || durationMs <= 0) return 0;
+    const candidates = state.loadout.filter((m) => Boolean(m));
+    if (candidates.length === 0) return 0;
+    // Shuffle candidates
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = candidates[i];
+      candidates[i] = candidates[j];
+      candidates[j] = tmp;
+    }
+    const picked = candidates.slice(0, Math.min(count, candidates.length));
+    for (const mod of picked) {
+      mod.jammedUntil = Math.max(mod.jammedUntil || -Infinity, simTimeMs + durationMs);
+      const pos = positions[mod.slot];
+      if (pos) {
+        shotEffects.push({
+          x1: sx, y1: sy, x2: pos.x, y2: pos.y,
+          color: '#e07aff', width: 2.8, jagged: true,
+          createdAt: simTimeMs, expiresAt: simTimeMs + 340,
+        });
+      }
+    }
+    audio?.playThorns();
+    renderSlots();
+    return picked.length;
+  }
+
   function applyDamageToEnemy(enemy, dmg, styleClass = '', shieldMult = 1) {
     if (!enemy || enemy.hp <= 0 || dmg <= 0) return;
-    const shredMult = 1 + (enemy.armorShred && simTimeMs < (enemy.acidUntil || -Infinity) ? enemy.armorShred : 0);
-    let remaining = dmg * shredMult;
+    const shred = enemy.armorShred && simTimeMs < (enemy.acidUntil || -Infinity) ? enemy.armorShred : 0;
+    const effectiveResist = Math.max(0, (enemy.armorResist || 0) - shred);
+    const resistMult = 1 - effectiveResist;
+    const shredBonus = shred > (enemy.armorResist || 0) ? (1 + (shred - (enemy.armorResist || 0))) : 1;
+    let remaining = dmg * resistMult * shredBonus;
     let absorbed = 0;
     if (enemy.shield > 0) {
       const shieldDmg = remaining * Math.max(1, shieldMult);
@@ -1403,46 +1507,63 @@
     enemy.hp -= remaining;
     showEnemyHit(enemy, absorbed + hpShown, simTimeMs, styleClass);
 
-    // Boss phase abilities at 60% HP (summon) and 30% HP (shield enrage)
+    // Boss phase abilities at 60% HP and 30% HP
     if (enemy.isBossUnit && enemy.hp > 0) {
       const ratio = enemy.hp / enemy.maxHp;
+      const ex = Math.cos(enemy.angle) * enemy.radius;
+      const ey = Math.sin(enemy.angle) * enemy.radius;
+      const abilities = enemy.bossAbilities || [];
+
       if (!enemy.phase1Triggered && ratio <= 0.6) {
         enemy.phase1Triggered = true;
-        const ex = Math.cos(enemy.angle) * enemy.radius;
-        const ey = Math.sin(enemy.angle) * enemy.radius;
-        shockwaves.push({
-          x: ex, y: ey, maxRadius: 95, color: '#b47cff',
-          createdAt: simTimeMs, expiresAt: simTimeMs + 420,
-        });
-        for (let k = 0; k < 4; k++) {
-          const a = enemy.angle + (k - 1.5) * 0.24;
-          const kind = k % 2 === 0 ? 'eel' : 'small';
-          const hp = Math.max(12, Math.round(enemy.maxHp * 0.06));
-          enemies.push({
-            kind, angle: a, radius: enemy.radius + 12,
-            hp, maxHp: hp, shield: 0, maxShield: 0,
-            speed: kind === 'eel' ? 42 : 30, damage: 10, scrap: 8,
-            isBossUnit: false, bossTitle: null,
-            phase1Triggered: true, phase2Triggered: true, frozenUntil: -Infinity,
-          });
+        if (abilities.includes('jam_towers')) {
+          const jammed = jamRandomTowers(enemy.jamCount || 3, enemy.jamDurationMs || 3200, ex, ey);
+          shockwaves.push({ x: ex, y: ey, maxRadius: 110, color: '#d48cff', createdAt: simTimeMs, expiresAt: simTimeMs + 420 });
+          logThreat(`⚡ BOSS「${enemy.bossTitle}」释放 EMP，干扰 ${jammed} 座防御塔瘫痪！`);
         }
-        audio?.playWaveStart(true);
-        logThreat(`⚠ BOSS【${enemy.bossTitle || '深渊利维坦'}】释放深渊召唤！`);
+        if (abilities.includes('summon') || abilities.includes('summon_eels')) {
+          const isEelPack = abilities.includes('summon_eels');
+          shockwaves.push({ x: ex, y: ey, maxRadius: 95, color: '#b47cff', createdAt: simTimeMs, expiresAt: simTimeMs + 420 });
+          for (let k = 0; k < 4; k++) {
+            const a = enemy.angle + (k - 1.5) * 0.24;
+            const kind = isEelPack || k % 2 === 0 ? 'eel' : 'small';
+            const hp = Math.max(14, Math.round(enemy.maxHp * 0.06));
+            enemies.push({
+              kind, angle: a, radius: enemy.radius + 12,
+              hp, maxHp: hp, shield: 0, maxShield: 0,
+              speed: kind === 'eel' ? 42 : 30, damage: 10, scrap: 8,
+              isBossUnit: false, bossTitle: null, bossSprite: null, bossAbilities: [],
+              immuneFreeze: false, armorResist: 0,
+              jamTargets: 0, jamDurationMs: 0, jamIntervalMs: 0, jamTimerMs: 0, jamCount: 0,
+              phase1Triggered: true, phase2Triggered: true, frozenUntil: -Infinity,
+            });
+          }
+          audio?.playWaveStart(true);
+          logThreat(`⚠ BOSS「${enemy.bossTitle}」召唤深海护卫！`);
+        }
+        if (abilities.includes('armor_shell')) {
+          enemy.armorResist = Math.min(0.65, (enemy.armorResist || 0) + 0.15);
+          shockwaves.push({ x: ex, y: ey, maxRadius: 105, color: '#ffd166', createdAt: simTimeMs, expiresAt: simTimeMs + 420 });
+          audio?.playWaveStart(true);
+          logThreat(`🛡 BOSS「${enemy.bossTitle}」开启高压重甲外壳！`);
+        }
       }
       if (!enemy.phase2Triggered && ratio <= 0.3) {
         enemy.phase2Triggered = true;
+        if (abilities.includes('jam_towers')) {
+          const jammed = jamRandomTowers(enemy.jamCount || 3, enemy.jamDurationMs || 3200, ex, ey);
+          if (jammed > 0) logThreat(`⚡ BOSS「${enemy.bossTitle}」二次干扰 ${jammed} 座塔！`);
+        }
         const regenShield = Math.max(40, Math.round((enemy.maxShield || enemy.maxHp * 0.3) * 0.85));
         enemy.shield = Math.min(Math.max(enemy.maxShield, regenShield), enemy.shield + regenShield);
         enemy.maxShield = Math.max(enemy.maxShield, enemy.shield);
         enemy.speed = Math.round(enemy.speed * 1.25 * 10) / 10;
-        const ex = Math.cos(enemy.angle) * enemy.radius;
-        const ey = Math.sin(enemy.angle) * enemy.radius;
         shockwaves.push({
           x: ex, y: ey, maxRadius: 115, color: '#ff5a3c',
           createdAt: simTimeMs, expiresAt: simTimeMs + 460,
         });
         audio?.playWaveStart(true);
-        logThreat(`⚠ BOSS【${enemy.bossTitle || '深渊利维坦'}】护盾再生并狂暴加速！`);
+        logThreat(`⚠ BOSS「${enemy.bossTitle}」护盾再生并狂暴加速！`);
       }
     }
 
@@ -1540,14 +1661,16 @@
       }
     }
 
-    // Cryo Resonance periodic global freeze pulse
+    // Cryo Resonance periodic global freeze pulse (respects immuneFreeze)
     if (stats.freezeIntervalMs > 0 && enemies.length > 0) {
       cryoTimerMs += ms;
       if (cryoTimerMs >= stats.freezeIntervalMs) {
         cryoTimerMs -= stats.freezeIntervalMs;
         const freezeEnd = simTimeMs + stats.freezeDurationMs;
         for (const enemy of enemies) {
-          if (enemy.hp > 0) enemy.frozenUntil = Math.max(enemy.frozenUntil || 0, freezeEnd);
+          if (enemy.hp > 0 && !enemy.immuneFreeze) {
+            enemy.frozenUntil = Math.max(enemy.frozenUntil || 0, freezeEnd);
+          }
         }
         shockwaves.push({
           x: 0, y: 0, maxRadius: DISTANCE_TO_SLOT + 180, color: '#6ce8ff',
@@ -1566,6 +1689,10 @@
 
     for (const mod of state.loadout) {
       if (!mod || !attackingSet.has(mod.type)) continue;
+      if (simTimeMs < (mod.jammedUntil || -Infinity)) {
+        mod.target = null;
+        continue;
+      }
       const mStats = moduleStats(mod.type, mod.level, mod.branch);
       const effectiveRange = (mStats.range || 195) + stats.rangeBonus;
       const { x, y } = positions[mod.slot];
@@ -1825,9 +1952,20 @@
         enemies.splice(i, 1);
         continue;
       }
-      const isFrozen = simTimeMs < (enemy.frozenUntil || -Infinity) || simTimeMs < (enemy.stunUntil || -Infinity);
+      const isFrozen = !enemy.immuneFreeze && (simTimeMs < (enemy.frozenUntil || -Infinity) || simTimeMs < (enemy.stunUntil || -Infinity));
       const speedFactor = isFrozen ? 0 : (1 - activeSlow);
       enemy.radius -= enemy.speed * speedFactor * dt;
+
+      // Jammer enemy periodic tower EMP jamming
+      if (enemy.jamTargets > 0 && enemy.jamIntervalMs > 0 && !isFrozen && enemy.radius <= DISTANCE_TO_SLOT + 165) {
+        enemy.jamTimerMs = (enemy.jamTimerMs || 0) - ms;
+        if (enemy.jamTimerMs <= 0) {
+          enemy.jamTimerMs = enemy.jamIntervalMs;
+          const ex = Math.cos(enemy.angle) * enemy.radius;
+          const ey = Math.sin(enemy.angle) * enemy.radius;
+          jamRandomTowers(enemy.jamTargets, enemy.jamDurationMs || 2600, ex, ey);
+        }
+      }
 
       if (enemy.radius <= CORE_RADIUS) {
         enemies.splice(i, 1);
@@ -2090,6 +2228,18 @@
       combat.restore();
     }
 
+    // Distinct Boss sprite when available
+    if (enemy.bossSprite && bossSprites[enemy.bossSprite]?.complete && bossSprites[enemy.bossSprite].naturalWidth > 0) {
+      const bossImg = bossSprites[enemy.bossSprite];
+      if (!motion.matches && !isFrozen) combat.rotate(Math.sin(simTimeMs / 240) * 0.05);
+      if (hitAge < 90) combat.filter = 'brightness(2.2) contrast(1.1)';
+      else if (isFrozen) combat.filter = 'hue-rotate(25deg) brightness(1.35)';
+      combat.drawImage(bossImg, -52, -52, 104, 104);
+      combat.filter = 'none';
+      combat.restore();
+      return;
+    }
+
     const spriteEntry = enemySprites[kind];
     if (spriteEntry?.image?.complete && spriteEntry.image.naturalWidth > 0) {
       const { image: sprite, width: spriteWidth, height: spriteHeight } = spriteEntry;
@@ -2298,6 +2448,7 @@
       }
 
       renderHud();
+      if (state.loadout.some((m) => m && m.jammedUntil)) renderSlots();
       if (selectedSlot !== null && flow.getState().canInteract) renderInspector();
       paintCombat();
       paintStage(now);
@@ -2329,6 +2480,10 @@
     if (flow.startGame()) {
       syncFlowUI();
       if (state.pendingChest && openChestModal(state.pendingChest)) {
+        return;
+      }
+      if (!currentWaveDef && Intel?.shouldShowStageIntel(state.wave, seenIntelStages)) {
+        openIntelModal(Chest.getStageNumber(state.wave));
         return;
       }
       if (!currentWaveDef) spawnWave(state.wave);
@@ -2390,6 +2545,16 @@
   $('skill-orbital').addEventListener('click', useOrbitalStrike);
   $('skill-overdrive').addEventListener('click', useOverdrive);
   $('chest-confirm-btn').addEventListener('click', confirmChestPick);
+  $('intel-start-btn').addEventListener('click', () => {
+    $('intel-modal').hidden = true;
+    audio?.unlock();
+    audio?.playUiClick();
+    flow.closeModal({ startPlaying: true });
+    syncFlowUI();
+    if (!currentWaveDef) spawnWave(state.wave);
+    renderSlots();
+    renderHud();
+  });
 
   $('outpost-btn').addEventListener('click', () => {
     if (!flow.getState().canInteract) return;

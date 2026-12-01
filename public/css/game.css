@@ -1565,6 +1565,120 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
   line-height: 1.35;
 }
 
+/* ===== V4.2 Pre-Stage Intel Modal & Jammed Tower VFX ===== */
+.intel-overlay {
+  z-index: 37;
+}
+.intel-card {
+  width: min(100%, 540px);
+  max-height: min(90dvh, 660px);
+  overflow-y: auto;
+}
+.intel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.intel-depth-pill {
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--zone-accent, var(--accent));
+  background: rgba(8, 28, 40, 0.92);
+  color: var(--zone-accent, var(--accent));
+  font: 800 13px/1 var(--mono);
+}
+.intel-card h1 {
+  font-size: 20px;
+  color: var(--gold);
+}
+.intel-threats {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 10px;
+}
+.intel-threat-row {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(63, 224, 196, 0.25);
+  background: rgba(6, 20, 30, 0.86);
+}
+.intel-threat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.intel-threat-top strong {
+  color: #f0fdff;
+  font-size: 13px;
+}
+.intel-threat-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 107, 74, 0.2);
+  border: 1px solid rgba(255, 107, 74, 0.45);
+  color: #ffb8a3;
+  font: 700 10px/1.3 var(--mono);
+}
+.intel-threat-counter {
+  margin: 0;
+  color: var(--accent);
+  font-size: 11px;
+}
+.intel-boss {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 107, 74, 0.55);
+  background: linear-gradient(145deg, rgba(38, 12, 22, 0.88), rgba(14, 10, 22, 0.94));
+}
+.intel-boss-img {
+  width: 68px;
+  height: 68px;
+  flex: none;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(255, 90, 60, 0.45));
+}
+.intel-boss-copy strong {
+  display: block;
+  color: #ff825c;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+.intel-boss-copy p {
+  margin: 0;
+  color: #ffe3d8;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Jammed / EMP-Disabled Tower Visual */
+.slot.jammed .hexagon path {
+  stroke: #d48cff !important;
+  fill: #241038 !important;
+  stroke-dasharray: 4 3;
+}
+.slot.jammed .slot-sprite,
+.slot.jammed .slot-svg-base,
+.slot.jammed .slot-branch-art {
+  filter: grayscale(0.7) brightness(0.75) drop-shadow(0 0 8px #d48cff) !important;
+}
+.slot.jammed .slot-level {
+  border-color: #ff66c4;
+  background: #330d2e;
+  color: #ffb8f2;
+}
+
+
 
 
 

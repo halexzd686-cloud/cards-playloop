@@ -322,6 +322,9 @@ const BURST_STYLE = {
   medium: { color: COLORS.amber, hit: 10, kill: 22 },
   splitter: { color: new THREE.Color('#ff7ae5'), hit: 10, kill: 24 },
   aegis: { color: new THREE.Color('#6ce8ff'), hit: 10, kill: 24 },
+  frostbite: { color: new THREE.Color('#b8f7ff'), hit: 9, kill: 22 },
+  jammer: { color: new THREE.Color('#d48cff'), hit: 10, kill: 24 },
+  bulwark: { color: new THREE.Color('#ffba66'), hit: 11, kill: 26 },
   giant: { color: COLORS.red, hit: 12, kill: 36 },
 };
 
