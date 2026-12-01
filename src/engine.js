@@ -19,6 +19,9 @@
   const REFUND_RATE = 0.7;
   const SPEED_OPTIONS = [1, 2, 4];
   const SONAR_PULSE = { durationMs: 4000, cooldownMs: 14000, slow: 0.65 };
+  const BASE_UNLOCKED_MODULES = Object.freeze(['turret', 'sonar', 'armor']);
+  const CHEST_POOL_MODULES = Object.freeze(['torpedo', 'laser', 'emp', 'drone', 'gravity', 'acid', 'amplifier', 'harvester']);
+  const ATTACKING_MODULE_TYPES = Object.freeze(['turret', 'torpedo', 'laser', 'emp', 'drone', 'gravity', 'acid']);
 
   const OUTPOST_UPGRADES = {
     base: {
@@ -51,6 +54,7 @@
     turret: {
       name: '脉冲炮塔',
       detail: '自动攻击',
+      description: '均衡稳定的自动脉冲火力，可进化为极速清群或重炮破甲。',
       powerCost: 2,
       buildScrap: 35,
       upgradeCosts: [50, 100, 185, 340, 620],
@@ -92,6 +96,7 @@
     sonar: {
       name: '声呐阵列',
       detail: '减速易伤',
+      description: '提供全局减速与易伤光环，可进化为极寒冰冻或暴击标记。',
       powerCost: 2,
       buildScrap: 30,
       upgradeCosts: [45, 90, 165, 300, 540],
@@ -129,6 +134,7 @@
     armor: {
       name: '装甲板',
       detail: '加固自修',
+      description: '大幅强化核心生命与自修能力，可进化为高压反伤或纳米护盾。',
       powerCost: 1,
       buildScrap: 25,
       upgradeCosts: [40, 80, 150, 270, 490],
@@ -162,6 +168,314 @@
           scrapBonus: 0.25,
           thornsDamage: 0,
           thornsKnockback: 0,
+        },
+      },
+    },
+    torpedo: {
+      name: '鱼雷发射井',
+      detail: '远程高爆',
+      description: '超远射程发射追踪高爆鱼雷，附带范围溅射与破甲效果。',
+      powerCost: 2,
+      buildScrap: 45,
+      upgradeCosts: [65, 130, 240, 430, 760],
+      color: '#ff944d',
+      branches: {
+        cluster: {
+          id: 'cluster',
+          name: '集束齐射井',
+          tag: '三联齐射 · 广域覆盖',
+          color: '#ffb84d',
+          summary: '每次齐射 3 枚追踪鱼雷覆盖大片海域，清剿中大型集群',
+          fireIntervalMs: 1350,
+          damagePerShot: 52,
+          range: 295,
+          aoeRadius: 38,
+          aoeDamageRatio: 0.5,
+          armorPenBonus: 0.25,
+          projectileSpeed: 260,
+          salvoCount: 3,
+        },
+        nuke: {
+          id: 'nuke',
+          name: '深海核鱼雷',
+          tag: '超距核爆 · 毁灭溅射',
+          color: '#ff5238',
+          summary: '超长射程发射深海核鱼雷，引发巨型冲击波并重创重甲',
+          fireIntervalMs: 2600,
+          damagePerShot: 260,
+          range: 340,
+          aoeRadius: 96,
+          aoeDamageRatio: 0.75,
+          armorPenBonus: 0.5,
+          projectileSpeed: 220,
+          salvoCount: 1,
+        },
+      },
+    },
+    laser: {
+      name: '棱镜激光塔',
+      detail: '聚焦升温',
+      description: '持续锁定同一目标时伤害不断飙升，专克高血巨兽与关底 BOSS。',
+      powerCost: 2,
+      buildScrap: 45,
+      upgradeCosts: [65, 130, 235, 420, 740],
+      color: '#ff5ca8',
+      branches: {
+        meltdown: {
+          id: 'meltdown',
+          name: '熔毁灼烧束',
+          tag: '极限升温 · 专杀BOSS',
+          color: '#ff3b7f',
+          summary: '锁定同一目标伤害最高飙升至 320%，附带 50% 重甲穿透',
+          fireIntervalMs: 180,
+          damagePerShot: 14,
+          range: 235,
+          rampMaxBonus: 2.2,
+          beamTargets: 1,
+          armorPenBonus: 0.5,
+        },
+        prism: {
+          id: 'prism',
+          name: '折射棱镜塔',
+          tag: '三束折射 · 稳定清场',
+          color: '#ff85d0',
+          summary: '同时折射 3 道高温激光束锁定多个目标，全面压制多线敌群',
+          fireIntervalMs: 200,
+          damagePerShot: 11.5,
+          range: 225,
+          rampMaxBonus: 0.9,
+          beamTargets: 3,
+          armorPenBonus: 0.2,
+        },
+      },
+    },
+    emp: {
+      name: '电磁干扰塔',
+      detail: '破盾麻痹',
+      description: '释放高压电磁脉冲，对护盾造成高倍伤害并短暂麻痹敌军。',
+      powerCost: 2,
+      buildScrap: 40,
+      upgradeCosts: [55, 115, 210, 380, 680],
+      color: '#6e9eff',
+      branches: {
+        breaker: {
+          id: 'breaker',
+          name: '脉冲破盾仪',
+          tag: '四倍破盾 · 范围震荡',
+          color: '#52b8ff',
+          summary: '对护盾造成 4 倍毁灭打击，附带大范围电磁震荡与麻痹',
+          fireIntervalMs: 880,
+          damagePerShot: 52,
+          range: 225,
+          shieldDamageMult: 4.0,
+          stunDurationMs: 650,
+          aoeRadius: 82,
+          aoeDamageRatio: 0.75,
+          chainTargets: 0,
+          chainDamageRatio: 0,
+          chainRange: 0,
+        },
+        storm: {
+          id: 'storm',
+          name: '高压雷暴塔',
+          tag: '全图落雷 · 连锁麻痹',
+          color: '#9c7bff',
+          summary: '释放高压雷暴链式打击 5 个目标并造成近 1 秒强效麻痹',
+          fireIntervalMs: 1450,
+          damagePerShot: 78,
+          range: 245,
+          shieldDamageMult: 2.6,
+          stunDurationMs: 950,
+          aoeRadius: 0,
+          aoeDamageRatio: 0,
+          chainTargets: 4,
+          chainDamageRatio: 0.75,
+          chainRange: 140,
+        },
+      },
+    },
+    drone: {
+      name: '无人机母巢',
+      detail: '全图追猎',
+      description: '派出自律深海无人机全图追击漏网高速敌军，攻击无视射程死角。',
+      powerCost: 2,
+      buildScrap: 45,
+      upgradeCosts: [60, 120, 220, 400, 720],
+      color: '#52f0c8',
+      branches: {
+        swarm: {
+          id: 'swarm',
+          name: '蜂群截击巢',
+          tag: '五机蜂群 · 极速追杀',
+          color: '#2ee6b8',
+          summary: '派出 5 架高速截击机全图高频追猎，彻底清除漏网快怪',
+          fireIntervalMs: 220,
+          damagePerShot: 21,
+          range: 480,
+          droneCount: 5,
+          coreHealPerShot: 0,
+          shieldMax: 0,
+          shieldIntervalMs: 0,
+        },
+        support: {
+          id: 'support',
+          name: '工程支援巢',
+          tag: '攻守兼备 · 维修护航',
+          color: '#7ef7b0',
+          summary: '追击敌军的同时每次攻击修复核心生命并周期生成护盾',
+          fireIntervalMs: 360,
+          damagePerShot: 22,
+          range: 460,
+          droneCount: 3,
+          coreHealPerShot: 1.8,
+          shieldMax: 45,
+          shieldIntervalMs: 10000,
+        },
+      },
+    },
+    gravity: {
+      name: '引力奇点塔',
+      detail: '聚怪推斥',
+      description: '操控深海引力场拉聚敌群或震退近身威胁，是范围炮塔的绝佳搭档。',
+      powerCost: 2,
+      buildScrap: 40,
+      upgradeCosts: [55, 110, 200, 360, 650],
+      color: '#a36bff',
+      branches: {
+        blackhole: {
+          id: 'blackhole',
+          name: '黑洞坍缩器',
+          tag: '强力聚怪 · 引力压碎',
+          color: '#c47dff',
+          summary: '制造小型黑洞将大范围敌群强力拉聚并压碎，配合巨炮/核鱼雷打出爆炸 Combo',
+          fireIntervalMs: 1200,
+          damagePerShot: 56,
+          range: 245,
+          aoeRadius: 95,
+          aoeDamageRatio: 0.85,
+          pullRadius: 105,
+          pullStrength: 42,
+          knockback: 22,
+        },
+        repulsor: {
+          id: 'repulsor',
+          name: '潮汐推斥塔',
+          tag: '巨浪震退 · 守护核心',
+          color: '#6ec6ff',
+          summary: '周期释放深海潮汐冲击波，将贴脸敌群大幅震退回外圈',
+          fireIntervalMs: 1350,
+          damagePerShot: 42,
+          range: 240,
+          aoeRadius: 110,
+          aoeDamageRatio: 0.7,
+          pullRadius: 0,
+          pullStrength: 0,
+          knockback: 68,
+        },
+      },
+    },
+    acid: {
+      name: '腐蚀酸液塔',
+      detail: '毒伤削甲',
+      description: '低电耗辅助火力，喷射腐蚀酸液造成持续毒伤并削弱敌方护甲。',
+      powerCost: 1,
+      buildScrap: 30,
+      upgradeCosts: [45, 90, 165, 300, 540],
+      color: '#95f042',
+      branches: {
+        mist: {
+          id: 'mist',
+          name: '深渊毒雾喷口',
+          tag: '广域毒雾 · 持续熔解',
+          color: '#7ef53b',
+          summary: '喷洒大范围强腐蚀毒雾，令整片敌群持续掉血并削弱护甲 30%',
+          fireIntervalMs: 680,
+          damagePerShot: 18,
+          acidDps: 28,
+          acidDurationMs: 5500,
+          armorShred: 0.3,
+          aoeRadius: 84,
+          aoeDamageRatio: 0.8,
+          range: 220,
+        },
+        corrosive: {
+          id: 'corrosive',
+          name: '强酸破甲炮',
+          tag: '极限削甲 · 强酸穿蚀',
+          color: '#c9ff3b',
+          summary: '大幅削弱目标护甲 50% 并附加高额强酸持续伤害，专克重甲巨兽',
+          fireIntervalMs: 760,
+          damagePerShot: 28,
+          acidDps: 36,
+          acidDurationMs: 6000,
+          armorShred: 0.5,
+          aoeRadius: 40,
+          aoeDamageRatio: 0.6,
+          range: 240,
+        },
+      },
+    },
+    amplifier: {
+      name: '能量增幅塔',
+      detail: '全塔增伤',
+      description: '低电耗纯光环辅助塔，不直接攻击，但全面增幅全体炮塔伤害与射速。',
+      powerCost: 1,
+      buildScrap: 35,
+      upgradeCosts: [50, 100, 185, 340, 620],
+      color: '#ffd95e',
+      branches: {
+        overclock: {
+          id: 'overclock',
+          name: '超频矩阵',
+          tag: '极速超频 · 射速光环',
+          color: '#ffea6b',
+          summary: '全体攻击塔射速 +38%、伤害 +24%，极致放大高频火力流派',
+          auraDamageBonus: 0.24,
+          auraFireRateBonus: 0.38,
+          critBonus: 0,
+          critMultiplier: 1,
+        },
+        focus: {
+          id: 'focus',
+          name: '聚能增压塔',
+          tag: '聚能暴伤 · 核爆光环',
+          color: '#ffaa3b',
+          summary: '全体攻击塔伤害 +45%、暴击率 +18%，配合重炮与核鱼雷毁天灭地',
+          auraDamageBonus: 0.45,
+          auraFireRateBonus: 0.14,
+          critBonus: 0.18,
+          critMultiplier: 1.85,
+        },
+      },
+    },
+    harvester: {
+      name: '采集钻探机',
+      detail: '自动产骸',
+      description: '低电耗深海经济设施，持续自动钻探残骸并提升击杀收益，前期运营核心。',
+      powerCost: 1,
+      buildScrap: 30,
+      upgradeCosts: [45, 95, 175, 320, 580],
+      color: '#4de8a5',
+      branches: {
+        miner: {
+          id: 'miner',
+          name: '深海采矿阵',
+          tag: '高速采矿 · 稳定印钞',
+          color: '#3cf2b5',
+          summary: '每秒自动产出 12.5 残骸并提升 20% 击杀残骸，快速撑起三环要塞',
+          scrapPerSec: 12.5,
+          scrapBonus: 0.2,
+          waveBonusScrap: 0,
+        },
+        smelter: {
+          id: 'smelter',
+          name: '残骸拆解炉',
+          tag: '精炼暴利 · 波次分红',
+          color: '#ffd166',
+          summary: '击杀残骸 +42%，每波清剿额外发放 +140 残骸红利',
+          scrapPerSec: 6.0,
+          scrapBonus: 0.42,
+          waveBonusScrap: 140,
         },
       },
     },
@@ -234,17 +548,101 @@
     return Math.round((damagePerShot / (fireIntervalMs / 1000)) * 10) / 10;
   }
 
+  const NEW_MODULE_BASE_STATS = {
+    torpedo: (step) => ({
+      fireIntervalMs: 1500 - step * 75,
+      damagePerShot: Math.round((24 + step * 13) * 10) / 10,
+      range: 260 + step * 10,
+      aoeRadius: 42,
+      aoeDamageRatio: 0.55,
+      armorPenBonus: 0.25,
+      projectileSpeed: 240,
+      salvoCount: 1,
+    }),
+    laser: (step) => ({
+      fireIntervalMs: 220,
+      damagePerShot: Math.round((3.4 + step * 1.9) * 10) / 10,
+      range: 200 + step * 6,
+      rampMaxBonus: Math.round((0.8 + step * 0.15) * 100) / 100,
+      beamTargets: 1,
+      armorPenBonus: 0.1,
+    }),
+    emp: (step) => ({
+      fireIntervalMs: 1100 - step * 50,
+      damagePerShot: Math.round((14 + step * 7.5) * 10) / 10,
+      range: 195 + step * 6,
+      shieldDamageMult: 2.4,
+      stunDurationMs: 280 + step * 50,
+      aoeRadius: 48,
+      aoeDamageRatio: 0.6,
+      chainTargets: 0,
+      chainDamageRatio: 0,
+      chainRange: 0,
+    }),
+    drone: (step) => ({
+      fireIntervalMs: 520 - step * 25,
+      damagePerShot: Math.round((8.5 + step * 4.8) * 10) / 10,
+      range: 420,
+      droneCount: 1 + Math.floor((step + 1) / 2),
+      coreHealPerShot: 0,
+      shieldMax: 0,
+      shieldIntervalMs: 0,
+    }),
+    gravity: (step) => ({
+      fireIntervalMs: 1600 - step * 70,
+      damagePerShot: Math.round((11 + step * 6) * 10) / 10,
+      range: 210 + step * 6,
+      aoeRadius: 68,
+      aoeDamageRatio: 0.7,
+      pullRadius: 72,
+      pullStrength: 18 + step * 4,
+      knockback: 14 + step * 3,
+    }),
+    acid: (step) => ({
+      fireIntervalMs: 850 - step * 35,
+      damagePerShot: Math.round((6 + step * 3.2) * 10) / 10,
+      acidDps: Math.round((5 + step * 3.5) * 10) / 10,
+      acidDurationMs: 4000,
+      armorShred: Math.round((0.12 + step * 0.04) * 100) / 100,
+      range: 195 + step * 5,
+      aoeRadius: 34,
+      aoeDamageRatio: 0.6,
+    }),
+    amplifier: (step) => ({
+      auraDamageBonus: Math.round((0.08 + step * 0.04) * 100) / 100,
+      auraFireRateBonus: Math.round((0.05 + step * 0.03) * 100) / 100,
+      critBonus: 0,
+      critMultiplier: 1,
+    }),
+    harvester: (step) => ({
+      scrapPerSec: Math.round((1.8 + step * 1.1) * 10) / 10,
+      scrapBonus: Math.round((0.06 + step * 0.03) * 100) / 100,
+      waveBonusScrap: 0,
+    }),
+  };
+
+  function moduleDps(stats) {
+    const hitsPerVolley = stats.salvoCount ?? stats.beamTargets ?? 1;
+    const directDps = damagePerSecond(stats.damagePerShot * hitsPerVolley, stats.fireIntervalMs);
+    return stats.acidDps === undefined ? directDps : Math.round((directDps + stats.acidDps) * 10) / 10;
+  }
+
   function moduleStats(type, level = 1, branch = null) {
     if (!Object.hasOwn(MODULES, type)) return null;
     if (level === MAX_LEVEL && isValidBranch(type, branch)) {
       const branchDef = MODULES[type].branches[branch];
       const stats = { ...branchDef, branch, branchName: branchDef.name, perk: branchDef.tag };
-      if (type === 'turret') stats.dps = damagePerSecond(stats.damagePerShot, stats.fireIntervalMs);
+      if (ATTACKING_MODULE_TYPES.includes(type)) stats.dps = moduleDps(stats);
       return stats;
     }
 
     const lv = Math.max(1, Math.min(BRANCH_LEVEL - 1, Math.floor(level)));
     const base = { color: '#2ee6c9', branch: null, branchName: null };
+    if (Object.hasOwn(NEW_MODULE_BASE_STATS, type)) {
+      const stats = { ...base, color: MODULES[type].color, ...NEW_MODULE_BASE_STATS[type](lv - 1) };
+      if (ATTACKING_MODULE_TYPES.includes(type)) stats.dps = moduleDps(stats);
+      return stats;
+    }
     if (type === 'turret') {
       const fireIntervalMs = 650 - (lv - 1) * 35;
       const damagePerShot = Math.round((9 + (lv - 1) * 5.5) * 10) / 10;
@@ -418,19 +816,22 @@
     let shieldMax = 0;
     let shieldIntervalMs = 0;
     let scrapBonus = 0;
+    let auraDamageBonus = 0;
+    let auraFireRateBonus = 0;
+    let scrapPerSec = 0;
+    let waveBonusScrap = 0;
 
     for (const item of loadout) {
       if (!item || !Object.hasOwn(MODULES, item.type)) continue;
       const def = MODULES[item.type];
       const stats = moduleStats(item.type, item.level ?? 1, item.branch ?? null);
       powerUsed += def.powerCost;
-      if (item.type === 'turret') {
+      if (ATTACKING_MODULE_TYPES.includes(item.type)) {
         totalDps += stats.dps;
-      } else if (item.type === 'sonar') {
+      }
+      if (item.type === 'sonar') {
         passiveSlow = Math.max(passiveSlow, stats.slow);
         vulnerability = Math.max(vulnerability, stats.vulnerability);
-        critChance = Math.max(critChance, stats.critBonus);
-        critMultiplier = Math.max(critMultiplier, stats.critMultiplier);
         rangeBonus = Math.max(rangeBonus, stats.rangeBonus);
         if (stats.freezeIntervalMs > 0 && (freezeIntervalMs === 0 || stats.freezeIntervalMs < freezeIntervalMs)) {
           freezeIntervalMs = stats.freezeIntervalMs;
@@ -442,17 +843,28 @@
         damageReduction += stats.damageReduction;
         thornsDamage += stats.thornsDamage;
         thornsKnockback = Math.max(thornsKnockback, stats.thornsKnockback);
-        shieldMax += stats.shieldMax;
-        if (stats.shieldIntervalMs > 0 && (shieldIntervalMs === 0 || stats.shieldIntervalMs < shieldIntervalMs)) {
-          shieldIntervalMs = stats.shieldIntervalMs;
-        }
-        scrapBonus += stats.scrapBonus;
+      } else if (item.type === 'amplifier') {
+        auraDamageBonus += stats.auraDamageBonus;
+        auraFireRateBonus += stats.auraFireRateBonus;
+      } else if (item.type === 'harvester') {
+        scrapPerSec += stats.scrapPerSec;
+        waveBonusScrap += stats.waveBonusScrap;
       }
+      critChance = Math.max(critChance, stats.critBonus ?? 0);
+      critMultiplier = Math.max(critMultiplier, stats.critMultiplier ?? 1);
+      shieldMax += stats.shieldMax ?? 0;
+      if (stats.shieldIntervalMs > 0 && (shieldIntervalMs === 0 || stats.shieldIntervalMs < shieldIntervalMs)) {
+        shieldIntervalMs = stats.shieldIntervalMs;
+      }
+      scrapBonus += stats.scrapBonus ?? 0;
     }
 
     critChance = Math.min(0.5, critChance);
+    auraDamageBonus = Math.min(1.2, Math.round(auraDamageBonus * 100) / 100);
+    auraFireRateBonus = Math.min(0.9, Math.round(auraFireRateBonus * 100) / 100);
     const critDpsMultiplier = 1 + critChance * (critMultiplier - 1);
-    const effectiveDps = Math.round(totalDps * firepowerMult * (1 + vulnerability) * critDpsMultiplier * 10) / 10;
+    const auraDpsMultiplier = (1 + auraDamageBonus) * (1 + auraFireRateBonus);
+    const effectiveDps = Math.round(totalDps * firepowerMult * (1 + vulnerability) * critDpsMultiplier * auraDpsMultiplier * 10) / 10;
     return {
       powerUsed,
       powerLeft: maxPower - powerUsed,
@@ -473,11 +885,20 @@
       shieldMax,
       shieldIntervalMs,
       scrapBonus: Math.round(Math.min(1.2, scrapBonus + salvageBonus) * 100) / 100,
+      auraDamageBonus,
+      auraFireRateBonus,
+      scrapPerSec: Math.round(scrapPerSec * 10) / 10,
+      waveBonusScrap,
     };
   }
 
-  function canPlaceModule(loadout, { type, slot, scrap, maxSlots = BASE_SLOTS, maxPower = BASE_POWER, originSlot = null }) {
+  function canPlaceModule(loadout, {
+    type, slot, scrap, maxSlots = BASE_SLOTS, maxPower = BASE_POWER, originSlot = null, unlockedModules = null,
+  }) {
     if (!Object.hasOwn(MODULES, type)) return { ok: false, reason: 'unknown' };
+    if (originSlot === null && Array.isArray(unlockedModules) && !unlockedModules.includes(type)) {
+      return { ok: false, reason: 'locked' };
+    }
     if (slot == null || slot < 0 || slot >= maxSlots) return { ok: false, reason: 'out_of_bounds' };
     if (slot === originSlot) return { ok: false, reason: 'same_slot' };
     if (loadout[slot]) return { ok: false, reason: 'occupied' };
@@ -569,6 +990,9 @@
     REFUND_RATE,
     SPEED_OPTIONS,
     SONAR_PULSE,
+    BASE_UNLOCKED_MODULES,
+    CHEST_POOL_MODULES,
+    ATTACKING_MODULE_TYPES,
     OUTPOST_UPGRADES,
     MODULES,
     ENEMIES,

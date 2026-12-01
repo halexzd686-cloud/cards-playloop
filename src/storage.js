@@ -6,7 +6,7 @@
     : globalThis.AbyssEngine;
 
   const SAVE_KEY = 'abyss07_idle_save_v1';
-  const SCHEMA_VERSION = 4;
+  const SCHEMA_VERSION = 5;
 
   function createDefaultState(now = Date.now()) {
     return {
@@ -23,6 +23,8 @@
       speed: 1,
       hp: engine.CORE_HP,
       loadout: Array(engine.BASE_SLOTS).fill(null),
+      unlockedModules: [...engine.BASE_UNLOCKED_MODULES],
+      pendingChest: null,
     };
   }
 
@@ -47,13 +49,20 @@
       hull: clampInteger(raw.tech?.hull, 0, engine.TECH_MAX_LEVEL),
     };
 
+    const unlockedModules = new Set(base.unlockedModules);
+    if (Array.isArray(raw.unlockedModules)) {
+      for (const type of raw.unlockedModules) {
+        if (typeof type === 'string' && Object.hasOwn(engine.MODULES, type)) unlockedModules.add(type);
+      }
+    }
+
     const loadout = Array(maxSlots).fill(null);
     if (Array.isArray(raw.loadout)) {
       const seenBranches = new Set();
       for (let i = 0; i < Math.min(maxSlots, raw.loadout.length); i++) {
         const entry = raw.loadout[i];
         if (!entry || typeof entry !== 'object') continue;
-        if (!Object.hasOwn(engine.MODULES, entry.type)) continue;
+        if (typeof entry.type !== 'string' || !Object.hasOwn(engine.MODULES, entry.type)) continue;
         let level = Number.isInteger(entry.level) ? Math.max(1, entry.level) : 1;
         let branch = null;
         if (level === engine.MAX_LEVEL && engine.isValidBranch(entry.type, entry.branch)) {
@@ -68,7 +77,18 @@
           level = engine.BRANCH_LEVEL - 1;
         }
         loadout[i] = { type: entry.type, slot: i, level, branch };
+        unlockedModules.add(entry.type);
       }
+    }
+
+    let pendingChest = null;
+    const chest = raw.pendingChest;
+    if (chest && typeof chest === 'object' && !Array.isArray(chest) &&
+        Number.isInteger(chest.stage) && chest.stage >= 1 && Array.isArray(chest.choices)) {
+      const choices = [...new Set(chest.choices.filter((type) =>
+        engine.CHEST_POOL_MODULES.includes(type) && !unlockedModules.has(type)
+      ))];
+      if (choices.length >= 1 && choices.length <= 2) pendingChest = { stage: chest.stage, choices };
     }
 
     const stats = engine.computeLoadoutStats(loadout, maxPower, engine.CORE_HP, tech);
@@ -94,6 +114,8 @@
       speed,
       hp,
       loadout,
+      unlockedModules: [...unlockedModules],
+      pendingChest,
     };
   }
 

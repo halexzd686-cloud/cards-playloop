@@ -122,6 +122,59 @@ test('level 6 exposes the stats and labels for all six branches', () => {
   assert.equal(Engine.isValidBranch('turret', ['plasma']), false);
 });
 
+test('all 11 module types and 22 unique branches expose stats', () => {
+  const baseTypes = ['turret', 'sonar', 'armor'];
+  const chestTypes = ['torpedo', 'laser', 'emp', 'drone', 'gravity', 'acid', 'amplifier', 'harvester'];
+  const attackTypes = ['turret', 'torpedo', 'laser', 'emp', 'drone', 'gravity', 'acid'];
+  assert.deepEqual(Engine.BASE_UNLOCKED_MODULES, baseTypes);
+  assert.deepEqual(Engine.CHEST_POOL_MODULES, chestTypes);
+  assert.deepEqual(Engine.ATTACKING_MODULE_TYPES, attackTypes);
+  assert.ok(Object.isFrozen(Engine.BASE_UNLOCKED_MODULES));
+  assert.ok(Object.isFrozen(Engine.CHEST_POOL_MODULES));
+  assert.ok(Object.isFrozen(Engine.ATTACKING_MODULE_TYPES));
+  assert.deepEqual(Object.keys(Engine.MODULES), [...baseTypes, ...chestTypes]);
+
+  const branchIds = new Set();
+  for (const [type, def] of Object.entries(Engine.MODULES)) {
+    assert.ok(def.description);
+    for (let level = 1; level < Engine.BRANCH_LEVEL; level++) {
+      const stats = Engine.moduleStats(type, level);
+      assert.equal(stats.branch, null);
+      assert.ok(Engine.moduleUpgradeCost(type, level) > 0);
+      if (attackTypes.includes(type)) assert.ok(stats.dps > 0);
+    }
+    const branches = Engine.getModuleBranches(type);
+    assert.equal(branches.length, 2);
+    for (const branch of branches) {
+      branchIds.add(branch.id);
+      const stats = Engine.moduleStats(type, Engine.BRANCH_LEVEL, branch.id);
+      assert.equal(stats.branch, branch.id);
+      assert.equal(stats.branchName, branch.name);
+      assert.equal(stats.perk, branch.tag);
+      assert.equal(stats.color, branch.color);
+      assert.ok(stats.summary);
+      if (attackTypes.includes(type)) assert.ok(stats.dps > 0);
+    }
+  }
+  assert.equal(branchIds.size, 22);
+});
+
+test('new tower DPS reflects level scaling, salvos, beams, and acid damage', () => {
+  const expectedDps = {
+    torpedo: [16, 63.3, 115.6, 100],
+    laser: [15.5, 50, 77.8, 172.5],
+    emp: [12.7, 48.9, 59.1, 53.8],
+    drone: [16.3, 66, 95.5, 61.1],
+    gravity: [6.9, 26.5, 46.7, 31.1],
+    acid: [12.1, 45.5, 54.5, 72.8],
+  };
+  for (const [type, expected] of Object.entries(expectedDps)) {
+    const baseDps = [1, 5].map((level) => Engine.moduleStats(type, level).dps);
+    const branchDps = Engine.getModuleBranches(type).map(({ id }) => Engine.moduleStats(type, 6, id).dps);
+    assert.deepEqual([...baseDps, ...branchDps], expected, type);
+  }
+});
+
 test('branch availability counts only matching level 6 towers and can exclude a slot', () => {
   const cryo = { type: 'sonar', slot: 4, level: 6, branch: 'cryo' };
   const beacon = { type: 'sonar', level: 5, branch: 'beacon' };
@@ -352,6 +405,7 @@ test('computeLoadoutStats aggregates power, HP, regen, slow, and vulnerability-b
     damageReduction: 0, totalDps: 16.6, firepowerMult: 1, critChance: 0, critMultiplier: 1, rangeBonus: 0,
     freezeIntervalMs: 0, freezeDurationMs: 0, thornsDamage: 0, thornsKnockback: 0,
     shieldMax: 0, shieldIntervalMs: 0, scrapBonus: 0,
+    auraDamageBonus: 0, auraFireRateBonus: 0, scrapPerSec: 0, waveBonusScrap: 0,
   });
 });
 
@@ -375,6 +429,7 @@ test('computeLoadoutStats combines branches and caps stacked armor effects', () 
     damageReduction: 0.65, totalDps: 318.8, firepowerMult: 1, critChance: 0.25, critMultiplier: 1.75, rangeBonus: 35,
     freezeIntervalMs: 6000, freezeDurationMs: 1400, thornsDamage: 110, thornsKnockback: 42,
     shieldMax: 225, shieldIntervalMs: 12000, scrapBonus: 0.75,
+    auraDamageBonus: 0, auraFireRateBonus: 0, scrapPerSec: 0, waveBonusScrap: 0,
   };
   assert.deepEqual(Engine.computeLoadoutStats(loadout, 16, 150), expected);
   assert.deepEqual(Engine.computeLoadoutStats([...loadout].reverse(), 16, 150), expected);
@@ -393,6 +448,49 @@ test('computeLoadoutStats combines tech bonuses with module stats', () => {
   assert.equal(stats.maxHp, 480);
   assert.equal(stats.scrapBonus, 0.61);
   assert.deepEqual(Engine.computeLoadoutStats(loadout, 10, 150, null), Engine.computeLoadoutStats(loadout, 10, 150));
+});
+
+test('computeLoadoutStats combines attacking towers, auras, shields, and economy', () => {
+  const loadout = [
+    { type: 'turret' },
+    { type: 'torpedo', level: 6, branch: 'cluster' },
+    { type: 'laser', level: 6, branch: 'prism' },
+    { type: 'emp' },
+    { type: 'drone', level: 6, branch: 'support' },
+    { type: 'gravity' },
+    { type: 'acid' },
+    { type: 'amplifier', level: 6, branch: 'overclock' },
+    { type: 'amplifier', level: 6, branch: 'focus' },
+    { type: 'harvester', level: 6, branch: 'miner' },
+    { type: 'harvester', level: 6, branch: 'smelter' },
+    { type: 'armor', level: 6, branch: 'nano' },
+    { type: 'sonar', level: 6, branch: 'beacon' },
+  ];
+  const stats = Engine.computeLoadoutStats(loadout, 24, Engine.CORE_HP, { firepower: 1, salvage: 2 });
+  assert.equal(stats.powerUsed, 20);
+  assert.equal(stats.totalDps, 2096.1);
+  assert.equal(stats.auraDamageBonus, 0.69);
+  assert.equal(stats.auraFireRateBonus, 0.52);
+  assert.equal(stats.critChance, 0.25);
+  assert.equal(stats.critMultiplier, 1.85);
+  assert.equal(stats.shieldMax, 120);
+  assert.equal(stats.shieldIntervalMs, 10000);
+  assert.equal(stats.scrapBonus, 1.11);
+  assert.equal(stats.scrapPerSec, 18.5);
+  assert.equal(stats.waveBonusScrap, 140);
+  assert.equal(Engine.computeLoadoutStats(loadout.slice(0, -1)).critChance, 0.18);
+});
+
+test('computeLoadoutStats caps stacked amplifier auras before applying them', () => {
+  const stats = Engine.computeLoadoutStats([
+    { type: 'torpedo' },
+    { type: 'amplifier', level: 6, branch: 'overclock' },
+    { type: 'amplifier', level: 6, branch: 'focus' },
+    ...Array(3).fill({ type: 'amplifier', level: 5 }),
+  ], 24);
+  assert.equal(stats.auraDamageBonus, 1.2);
+  assert.equal(stats.auraFireRateBonus, 0.9);
+  assert.equal(stats.totalDps, 77.1);
 });
 
 test('canPlaceModule enforces scrap, power, slot bounds, and free moves', () => {
@@ -416,6 +514,21 @@ test('canPlaceModule enforces scrap, power, slot bounds, and free moves', () => 
     Engine.canPlaceModule(onePlaced, { type: 'turret', slot: 2, scrap: 0, maxSlots: 3, maxPower: 2, originSlot: 0 }),
     { ok: true },
   );
+});
+
+test('canPlaceModule checks the optional unlock list for new placements', () => {
+  const empty = [null, null, null];
+  const options = { type: 'torpedo', slot: 1, scrap: 45 };
+  assert.deepEqual(Engine.canPlaceModule(empty, { ...options, unlockedModules: Engine.BASE_UNLOCKED_MODULES }), {
+    ok: false, reason: 'locked',
+  });
+  assert.deepEqual(Engine.canPlaceModule(empty, { ...options, unlockedModules: ['torpedo'] }), { ok: true });
+  assert.deepEqual(Engine.canPlaceModule(empty, options), { ok: true });
+
+  const placed = [{ type: 'torpedo', slot: 0 }, null, null];
+  assert.deepEqual(Engine.canPlaceModule(placed, {
+    ...options, scrap: 0, originSlot: 0, unlockedModules: Engine.BASE_UNLOCKED_MODULES,
+  }), { ok: true });
 });
 
 test('generateWave scales HP and scrap and marks every 5th/10th wave as elite/boss', () => {

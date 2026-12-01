@@ -13,7 +13,7 @@ function memoryStorage() {
   };
 }
 
-test('saveState and loadState round-trip V4 outpost expansion and tech', () => {
+test('saveState and loadState round-trip outpost expansion and tech', () => {
   const mem = memoryStorage();
   const initial = Storage.createDefaultState(1000);
   initial.scrap = 320;
@@ -29,16 +29,76 @@ test('saveState and loadState round-trip V4 outpost expansion and tech', () => {
 
   const saved = Storage.saveState(initial, mem, 5000);
   assert.equal(saved.ok, true);
-  assert.equal(Storage.SCHEMA_VERSION, 4);
+  assert.equal(Storage.SCHEMA_VERSION, 5);
   assert.deepEqual(saved.state, {
     ...initial,
-    version: 4,
+    version: 5,
     savedAt: 5000,
     loadout: [{ ...initial.loadout[0], branch: null }, ...Array(11).fill(null), initial.loadout[12]],
   });
 
   const loaded = Storage.loadState(mem, 9000);
   assert.deepEqual(loaded, { found: true, state: saved.state });
+});
+
+test('Storage V5 round-trips unlocked modules and a pending chest', () => {
+  const mem = memoryStorage();
+  const initial = Storage.createDefaultState(1000);
+  initial.unlockedModules.push('laser', 'harvester');
+  initial.loadout[0] = { type: 'laser', slot: 0, level: 6, branch: 'prism' };
+  initial.pendingChest = { stage: 10, choices: ['torpedo', 'acid'] };
+
+  const saved = Storage.saveState(initial, mem, 5000);
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.state, { ...initial, savedAt: 5000 });
+  assert.deepEqual(Storage.loadState(mem, 9000), { found: true, state: saved.state });
+});
+
+test('loadState migrates a V4 save with the three base modules unlocked and no chest', () => {
+  const mem = memoryStorage();
+  const loadout = [null, { type: 'armor', slot: 1, level: 6, branch: 'nano' }, null];
+  mem.setItem(Storage.SAVE_KEY, JSON.stringify({
+    version: 4, wave: 12, scrap: 430, tech: { firepower: 2, salvage: 1, hull: 3 }, loadout,
+  }));
+
+  const { found, state } = Storage.loadState(mem, 2000);
+  assert.equal(found, true);
+  assert.equal(state.version, 5);
+  assert.equal(state.wave, 12);
+  assert.equal(state.scrap, 430);
+  assert.deepEqual(state.tech, { firepower: 2, salvage: 1, hull: 3 });
+  assert.deepEqual(state.loadout, loadout);
+  assert.deepEqual(state.unlockedModules, ['turret', 'sonar', 'armor']);
+  assert.equal(state.pendingChest, null);
+});
+
+test('sanitizeState keeps placed towers unlocked and filters duplicate or unavailable chest choices', () => {
+  const clean = Storage.sanitizeState({
+    unlockedModules: ['laser', 'laser', 'sonar', 'unknown', ['emp']],
+    loadout: [{ type: 'acid', level: 6, branch: 'mist' }],
+    pendingChest: { stage: 5, choices: ['drone', 'acid', 'laser', 'drone', 'unknown', 'turret', 'gravity'] },
+  }, 2000);
+
+  assert.deepEqual(clean.unlockedModules, ['turret', 'sonar', 'armor', 'laser', 'acid']);
+  assert.deepEqual(clean.loadout[0], { type: 'acid', slot: 0, level: 6, branch: 'mist' });
+  assert.deepEqual(clean.pendingChest, { stage: 5, choices: ['drone', 'gravity'] });
+});
+
+test('sanitizeState clears chests without a valid stage and one or two available choices', () => {
+  const invalidChests = [
+    5,
+    { stage: 0, choices: ['torpedo'] },
+    { stage: 1.5, choices: ['torpedo'] },
+    { stage: '1', choices: ['torpedo'] },
+    { stage: 1, choices: 'torpedo' },
+    { stage: 1, choices: ['turret', 'unknown', 'laser'] },
+    { stage: 1, choices: ['torpedo', 'drone', 'acid'] },
+  ];
+  for (const pendingChest of invalidChests) {
+    assert.equal(Storage.sanitizeState({ pendingChest, unlockedModules: ['laser'] }).pendingChest, null);
+  }
+  const oneChoice = Storage.sanitizeState({ pendingChest: { stage: 1, choices: ['torpedo', 'torpedo'] } });
+  assert.deepEqual(oneChoice.pendingChest, { stage: 1, choices: ['torpedo'] });
 });
 
 test('loadState migrates legacy level 6 and level 8 modules from the V1 key', () => {
@@ -54,7 +114,7 @@ test('loadState migrates legacy level 6 and level 8 modules from the V1 key', ()
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 4);
+  assert.equal(state.version, 5);
   assert.equal(state.savedAt, 5000);
   assert.equal(state.wave, 12);
   assert.equal(state.bestWave, 14);
@@ -83,7 +143,7 @@ test('loadState migrates V2 outpost limits and preserves branch choices', () => 
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 4);
+  assert.equal(state.version, 5);
   assert.equal(state.baseTier, 3);
   assert.equal(state.maxSlots, 8);
   assert.equal(state.maxPower, 14);
@@ -98,7 +158,7 @@ test('loadState infers tier 2 for a V3 save with five unlocked slots', () => {
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 4);
+  assert.equal(state.version, 5);
   assert.equal(state.baseTier, 2);
   assert.equal(state.maxSlots, 5);
   assert.equal(state.maxPower, 12);
