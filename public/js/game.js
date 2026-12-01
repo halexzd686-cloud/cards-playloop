@@ -12,8 +12,9 @@
     CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, MAX_SLOTS, MAX_BASE_TIER,
     SPEED_OPTIONS, SONAR_PULSE, MODULES, OUTPOST_UPGRADES, moduleUpgradeCost,
     moduleRefundScrap, moduleStats, computeLoadoutStats, canPlaceModule, generateWave,
-    getModuleBranches, needsBranchChoice, applyUpgrade, getSlotCapacityForTier,
-    getOutpostUpgradeCost, canPurchaseOutpostUpgrade, applyOutpostUpgrade,
+    getModuleBranches, getBranchAvailability, hasAllBranchesTaken, needsBranchChoice,
+    applyUpgrade, getSlotCapacityForTier, getOutpostUpgradeCost,
+    canPurchaseOutpostUpgrade, applyOutpostUpgrade,
   } = Engine;
 
   const { PHASES } = Flow;
@@ -480,24 +481,87 @@
     }
   }
 
+  const RING_LAYOUT = [
+    { count: 3, radius: 96, offset: -Math.PI / 2 },
+    { count: 4, radius: 172, offset: -Math.PI / 4 },
+    { count: 6, radius: 252, offset: -Math.PI / 2 },
+  ];
+
+  function renderBaseDeckSvg() {
+    const svg = $('base-deck-svg');
+    if (!svg || svg.childNodes.length > 0) return;
+
+    const ringCoords = (ring) => Array.from({ length: ring.count }, (_, i) => {
+      const a = ring.offset - (fullTurn * i) / ring.count;
+      return { x: Math.cos(a) * ring.radius, y: Math.sin(a) * ring.radius, a };
+    });
+    const r1 = ringCoords(RING_LAYOUT[0]);
+    const r2 = ringCoords(RING_LAYOUT[1]);
+    const r3 = ringCoords(RING_LAYOUT[2]);
+
+    const hexPad = (x, y, stroke) => {
+      const pts = Array.from({ length: 6 }, (_, i) => {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        return `${(x + Math.cos(a) * 32).toFixed(1)},${(y + Math.sin(a) * 32).toFixed(1)}`;
+      }).join(' ');
+      return `<polygon points="${pts}" fill="#071a26c8" stroke="${stroke}" stroke-width="1.4" stroke-dasharray="4 3"/>`;
+    };
+
+    const t1Struts = r1.map((p) =>
+      `<line x1="0" y1="0" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" stroke="#1b5868" stroke-width="10" stroke-linecap="round"/>` +
+      `<line x1="0" y1="0" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" stroke="#3fe0c499" stroke-width="2" stroke-linecap="round"/>`
+    ).join('');
+
+    const t2Bridges = r2.map((p) => {
+      const ix = Math.cos(p.a) * 96;
+      const iy = Math.sin(p.a) * 96;
+      return `<line x1="${ix.toFixed(1)}" y1="${iy.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" stroke="#103647" stroke-width="14" stroke-linecap="round"/>` +
+        `<line x1="${ix.toFixed(1)}" y1="${iy.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" stroke="#3fe0c4aa" stroke-width="2.2" stroke-dasharray="6 4"/>` +
+        hexPad(p.x, p.y, '#3fe0c466');
+    }).join('');
+
+    const t3Bridges = r3.map((p) => {
+      const ix = Math.cos(p.a) * 172;
+      const iy = Math.sin(p.a) * 172;
+      return `<line x1="${ix.toFixed(1)}" y1="${iy.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" stroke="#1c2c3d" stroke-width="15" stroke-linecap="round"/>` +
+        `<line x1="${ix.toFixed(1)}" y1="${iy.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" stroke="#ffd166aa" stroke-width="2.2" stroke-dasharray="7 4"/>` +
+        hexPad(p.x, p.y, '#ffd16666');
+    }).join('');
+
+    svg.innerHTML = `
+      <g class="deck-layer deck-tier-3">
+        <circle cx="0" cy="0" r="252" fill="none" stroke="#0d1e2de0" stroke-width="28"/>
+        <circle cx="0" cy="0" r="266" fill="none" stroke="#ffd16688" stroke-width="2"/>
+        <circle cx="0" cy="0" r="238" fill="none" stroke="#3fe0c455" stroke-width="1.5" stroke-dasharray="14 8"/>
+        ${t3Bridges}
+      </g>
+      <g class="deck-layer deck-tier-2">
+        <circle cx="0" cy="0" r="172" fill="none" stroke="#0a2434e0" stroke-width="24"/>
+        <circle cx="0" cy="0" r="184" fill="none" stroke="#3fe0c488" stroke-width="2"/>
+        <circle cx="0" cy="0" r="160" fill="none" stroke="#3fe0c444" stroke-width="1.5" stroke-dasharray="10 6"/>
+        ${t2Bridges}
+      </g>
+      <g class="deck-layer deck-tier-1">
+        <circle cx="0" cy="0" r="96" fill="none" stroke="#0b2838cc" stroke-width="16"/>
+        <circle cx="0" cy="0" r="104" fill="none" stroke="#3fe0c466" stroke-width="1.5"/>
+        ${t1Struts}
+      </g>`;
+  }
+
   function getBaseVisualScale() {
     const tier = state.baseTier || 1;
-    return tier === 3 ? 0.68 : tier === 2 ? 0.84 : 1;
+    return tier === 3 ? 0.58 : tier === 2 ? 0.76 : 1;
   }
 
   function recomputeGeometry() {
-    const rings = [
-      { count: 3, radius: 88, offset: -Math.PI / 2 },
-      { count: 4, radius: 148, offset: -Math.PI / 4 },
-      { count: 6, radius: 208, offset: -Math.PI / 2 },
-    ];
+    renderBaseDeckSvg();
     const scale = getBaseVisualScale();
     const domPositions = [];
     directions = [];
     positions = [];
 
     let remaining = state.maxSlots;
-    for (const ring of rings) {
+    for (const ring of RING_LAYOUT) {
       for (let i = 0; i < ring.count && remaining > 0; i++) {
         const angle = ring.offset - (fullTurn * i) / ring.count;
         const dx = Math.cos(angle) * ring.radius;
@@ -673,6 +737,7 @@
       const displayName = mStats?.branchName || (type ? MODULES[type].name : '');
       const isBranched = Boolean(installed && installed.level === MAX_LEVEL && installed.branch);
       const isBranchReady = Boolean(installed && needsBranchChoice(installed));
+      const allBranchesUsed = Boolean(isBranchReady && hasAllBranchesTaken(installed.type, state.loadout, slot));
 
       if (view.type !== type || view.branch !== branch || !label.hasChildNodes()) {
         view.type = type;
@@ -699,7 +764,7 @@
 
       element.classList.toggle('selected', selectedSlot === slot && Boolean(installed));
       element.classList.toggle('branched', isBranched);
-      element.classList.toggle('branch-ready', isBranchReady);
+      element.classList.toggle('branch-ready', isBranchReady && !allBranchesUsed);
       if (installed) {
         element.dataset.tier = String(level);
       } else {
@@ -716,7 +781,7 @@
 
       levelBadge.hidden = !installed;
       if (installed) {
-        levelBadge.textContent = isBranched ? 'MAX' : isBranchReady ? 'Lv.5⚡' : `Lv.${installed.level}`;
+        levelBadge.textContent = isBranched ? 'MAX' : allBranchesUsed ? 'Lv.5 顶' : isBranchReady ? 'Lv.5⚡' : `Lv.${installed.level}`;
       }
 
       pips.hidden = !installed;
@@ -783,12 +848,19 @@
       $('ins-stats').textContent = `核心上限 +${mStats.maxHp} · 自修 +${mStats.regen}/s${extra}`;
     }
 
+    const branchAvailability = isBranchStep
+      ? getBranchAvailability(installed.type, state.loadout, selectedSlot)
+      : [];
+    const allTaken = isBranchStep && hasAllBranchesTaken(installed.type, state.loadout, selectedSlot);
+
     if (isMax && mStats.summary) {
       $('ins-perk').textContent = `${mStats.summary}（已锁定分支，仅可拆除重造）`;
+    } else if (allTaken) {
+      $('ins-perk').textContent = '双分支均已达全场唯一上限（本塔最高 Lv.5，拆除已有满级塔可释放名额）';
     } else if (isBranchStep) {
-      $('ins-perk').textContent = '已达分支进化节点！请从下方二选一进化至 Lv.6 终极形态：';
+      $('ins-perk').textContent = '已达分支进化节点！每种 Lv.6 分支全场仅限 1 座：';
     } else {
-      $('ins-perk').textContent = `Lv.${MAX_LEVEL} 解锁双分支终极进化（选定不可回退）`;
+      $('ins-perk').textContent = `Lv.${MAX_LEVEL} 解锁双分支终极进化（每种分支全场唯一）`;
     }
 
     const branchBox = $('ins-branches');
@@ -799,16 +871,20 @@
       branchBox.hidden = false;
       upBtn.hidden = true;
       const list = $('ins-branch-list');
-      const nextKey = `${selectedSlot}:${installed.type}:${installed.level}`;
+      const takenSig = branchAvailability.map((b) => (b.taken ? '1' : '0')).join('');
+      const nextKey = `${selectedSlot}:${installed.type}:${installed.level}:${takenSig}`;
       if (branchListKey !== nextKey) {
         branchListKey = nextKey;
-        const branches = getModuleBranches(installed.type);
         list.replaceChildren();
-        for (const br of branches) {
+        for (const br of branchAvailability) {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'branch-card';
+          btn.className = `branch-card${br.taken ? ' branch-taken' : ''}`;
+          btn.dataset.taken = br.taken ? '1' : '0';
           btn.style.setProperty('--branch-color', br.color);
+          const footerHtml = br.taken
+            ? '<span class="branch-taken-pill">已存在 · 场上唯一</span>'
+            : `<span class="branch-card-cost">进化 · ⚙ ${numFmt.format(upCost)}</span>`;
           btn.innerHTML = `
             <div class="branch-card-head">
               ${branchArtSvg(br.id, 'branch-card-icon')}
@@ -816,14 +892,14 @@
             </div>
             <span class="branch-card-tag">${br.tag}</span>
             <p class="branch-card-desc">${br.summary}</p>
-            <span class="branch-card-cost">进化 · ⚙ ${numFmt.format(upCost)}</span>`;
+            ${footerHtml}`;
           btn.addEventListener('click', () => evolveSelected(br.id));
           list.append(btn);
         }
       }
       const cantAfford = state.scrap < upCost;
       for (const btn of list.children) {
-        btn.disabled = cantAfford;
+        btn.disabled = btn.dataset.taken === '1' || cantAfford;
       }
     } else {
       branchListKey = null;
@@ -876,8 +952,13 @@
     if (!flow.getState().canInteract || selectedSlot === null) return;
     const installed = state.loadout[selectedSlot];
     if (!installed) return;
-    const result = applyUpgrade(installed, state.scrap, branchId);
-    if (!result.ok) return;
+    const result = applyUpgrade(installed, state.scrap, branchId, state.loadout);
+    if (!result.ok) {
+      if (result.reason === 'branch_taken' || result.reason === 'all_branches_taken') {
+        logThreat('该 Lv.6 终极分支在场上已存在（每种满级分支全场唯一）');
+      }
+      return;
+    }
     state.scrap = result.scrap;
     state.loadout[selectedSlot] = result.module;
     const mStats = moduleStats(result.module.type, result.module.level, result.module.branch);
