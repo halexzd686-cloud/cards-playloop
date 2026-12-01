@@ -16,13 +16,16 @@
 public/play.html         （引入 vendor 与 importmap，加 Three.js 容器）
 public/js/game.js        （渲染部分重写；状态机与 record() 调用保留）
 public/css/game.css      （HUD/控制区样式）
-public/vendor/three.module.js   （新增：从 npm 包 three@0.187.0 复制 build/three.module.js）
-public/vendor/addons/**         （新增：只复制实际用到的 postprocessing 文件及其依赖）
+public/vendor/three.module.js   （已由我放好，不要改）
+public/vendor/three.core.js     （已由我放好，three.module.js 依赖它，不要改）
+public/vendor/postprocessing/** （已由我放好，可直接 import）
+public/vendor/shaders/**        （已由我放好）
+scripts/serve.mjs               （可改：现在是写死的路由表，请改成"仓库内静态服务"）
 ```
 
 ## 禁止修改
 
-`src/engine.js`、`src/session.js`、`test/**`、`docs/**`、`data/**`、`package.json`（不要加依赖）。
+`src/engine.js`、`src/session.js`、`test/**`、`docs/**`、`data/**`、`package.json`（不要加依赖）、`public/vendor/**`（已放好的第三方文件）。
 
 ## 必须保持不变
 
@@ -34,7 +37,14 @@ public/vendor/addons/**         （新增：只复制实际用到的 postprocess
 ## 技术约束（重要，别浪费时间）
 
 - **不需要支持 `file://`**。这一轮用 `node scripts/serve.mjs` 起本地服务看效果；单文件离线版我在后面用打包解决，你不要碰。
-- 用 `importmap` 指向 `public/vendor/` 下的本地文件，不要从 CDN 加载（我会断网验收）。
+- 用 `importmap` 指向 `public/vendor/` 下的本地文件，不要从 CDN 加载（我会断网验收）。示例：
+  ```html
+  <script type="importmap">{"imports":{
+    "three":"../vendor/three.module.js",
+    "three/addons/":"../vendor/"
+  }}</script>
+  ```
+- `scripts/serve.mjs` 改成通用静态服务：以仓库根为根目录，`/public/...`、`/src/...` 直接映射到对应文件，`.js` 用 `text/javascript`，禁止 `..` 越界，仍然监听 `127.0.0.1:4173` 且保持 `?v=` 查询串可用。
 - 没有构建步骤；`public/vendor/three.module.js` 是复制进来的原始 ESM 文件。
 - 移动端优先：390×780 先做对，再考虑 ≥900px 的桌面布局（舞台 420 宽居中 + 右侧面板）。
 
