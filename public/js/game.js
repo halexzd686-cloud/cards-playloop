@@ -24,6 +24,8 @@
   const arena = document.querySelector('.arena');
   const core = document.querySelector('.core');
   const banner = document.querySelector('.banner');
+  const timer = $('timer');
+  const threatLog = $('threat-log');
   const shakeWrap = $('shake-wrap');
   const fxLayer = document.querySelector('.fx-layer');
   const stages = Array.from(document.querySelectorAll('[data-stage]'));
@@ -37,6 +39,7 @@
   const loadout = Array(SLOT_COUNT).fill(null);
   const enemies = [];
   const enemyHits = new WeakMap();
+  const flashTimers = new WeakMap();
   const particles = Array.from({ length: 20 }, () => ({
     x: Math.random(), y: Math.random(), radius: 1 + Math.random(), alpha: 0.15 + Math.random() * 0.25,
   }));
@@ -149,18 +152,28 @@
     renderHud();
   }
 
-  function flash(element, className) {
+  function flash(element, className, duration) {
     element.classList.remove(className);
     void element.offsetWidth;
     element.classList.add(className);
+    if (duration === undefined) return;
+    clearTimeout(flashTimers.get(element));
+    flashTimers.set(element, setTimeout(() => {
+      element.classList.remove(className);
+      flashTimers.delete(element);
+    }, duration + 60));
   }
 
-  function addEffect(className) {
+  function addEffect(className, duration) {
     const effect = document.createElement('span');
     effect.className = className;
-    for (const event of ['animationend', 'animationcancel']) {
-      effect.addEventListener(event, () => effect.remove(), { once: true });
+    const fallback = setTimeout(cleanup, duration + 60);
+    function cleanup() {
+      clearTimeout(fallback);
+      effect.remove();
     }
+    effect.addEventListener('animationend', cleanup, { once: true });
+    effect.addEventListener('animationcancel', cleanup, { once: true });
     fxLayer.append(effect);
     return effect;
   }
@@ -170,7 +183,7 @@
     let hit = enemyHits.get(enemy);
     // Turret damage is continuous. Group consecutive ticks into readable numbers.
     if (!hit || at - hit.at >= 250) {
-      const number = addEffect('damage-number');
+      const number = addEffect('damage-number', 420);
       number.style.left = `${width / 2 + Math.cos(enemy.angle) * enemy.radius}px`;
       number.style.top = `${height / 2 + Math.sin(enemy.angle) * enemy.radius - 10}px`;
       hit = { at, number, damage: 0 };
@@ -264,6 +277,7 @@
     phase = next;
     phaseSince = at;
     game.dataset.phase = next;
+    banner.hidden = next !== 'battle';
     for (const stage of stages) {
       if (stage.dataset.stage === next) stage.setAttribute('aria-current', 'step');
       else stage.removeAttribute('aria-current');
@@ -277,10 +291,8 @@
   }
 
   function showPhaseView(view, visible) {
-    if (view.hidden === !visible) return;
-    view.inert = !visible;
-    view.classList.toggle('leaving', !visible && !motion.matches);
     view.hidden = !visible;
+    view.inert = !visible;
   }
 
   function startDeploy(at) {
@@ -300,8 +312,16 @@
     const payload = { phase: 'end', days: REPLAY_HOURS };
     if (skipped) payload.skipped = true;
     record('offline_replay', payload);
+    timer.textContent = `${Math.ceil(seconds(STAGES.battle))}s`;
     changePhase('battle', at);
     spawnWave(WAVES[waveIndex++]);
+  }
+
+  function logThreat(message) {
+    const entry = document.createElement('li');
+    entry.textContent = message;
+    threatLog.prepend(entry);
+    if (threatLog.children.length > 3) threatLog.lastElementChild.remove();
   }
 
   function spawnWave(wave) {
@@ -320,7 +340,9 @@
       }
     }
     $('wave').textContent = `第 ${wave.n} / ${WAVES.length} 波`;
-    if (!motion.matches) flash(banner, 'wave-start');
+    if (wave.n === 1) threatLog.replaceChildren();
+    logThreat(`第 ${wave.n} 波 · ${count} 个目标`);
+    if (!motion.matches) flash(banner, 'wave-start', 300);
     record('wave_start', { n: wave.n, enemies: count });
   }
 
@@ -377,10 +399,11 @@
         hp = Math.max(0, hp - stats.damage);
         lastHitAt = stepEnd;
         if (!motion.matches) {
-          flash(game, 'core-pulse');
-          flash(shakeWrap, 'shaking');
+          flash(game, 'core-pulse', 400);
+          flash(shakeWrap, 'shaking', 160);
         }
         renderHud();
+        logThreat(`核心受击 · ${percent.format(hp / maxHp)}`);
         record('core_hit', { dmg: stats.damage, hp_left: hp, wave: enemy.wave });
         if (hp === 0) {
           conclude(false);
@@ -402,7 +425,7 @@
     pulseAt = elapsedBattle;
     $('sonar').setAttribute('aria-disabled', 'true');
     $('charge-state').textContent = '充能已用';
-    if (!motion.matches) addEffect('sonar-ring');
+    if (!motion.matches) addEffect('sonar-ring', 3000);
     record('sonar', { wave });
   }
 
@@ -552,7 +575,7 @@
     if (phase === 'replay' && stageElapsed(now) >= STAGES.replay) startBattle(phaseSince + STAGES.replay, false);
     if (phase === 'battle') advanceBattle(stageElapsed(now));
     const progress = Math.min(1, stageElapsed(now) / (STAGES[phase] ?? 1));
-    $('timer').textContent = STAGES[phase] ? `${Math.ceil(seconds(STAGES[phase] * (1 - progress)))}s` : '';
+    if (phase === 'battle') timer.textContent = `${Math.ceil(seconds(STAGES.battle * (1 - progress)))}s`;
     if (phase === 'hook') $('hook-progress').style.width = `${(1 - progress) * 100}%`;
     if (phase === 'replay') {
       $('replay-hours').textContent = `${Math.round(REPLAY_HOURS * progress)} / ${REPLAY_HOURS} 小时`;
@@ -564,16 +587,6 @@
     paintCombat();
     if (phase !== 'result') requestAnimationFrame(frame);
   }
-
-  game.addEventListener('animationend', ({ animationName, target }) => {
-    if (animationName === 'phase-out') target.classList.remove('leaving');
-    if (animationName === 'comboPop') banner.classList.remove('wave-start');
-    if (animationName === 'red-edge') game.classList.remove('core-pulse');
-    if (animationName === 'shake') shakeWrap.classList.remove('shaking');
-  });
-  game.addEventListener('animationcancel', ({ animationName, target }) => {
-    if (animationName === 'phase-out') target.classList.remove('leaving');
-  });
 
   document.addEventListener('pointermove', trackDrag, { passive: false });
   document.addEventListener('pointerup', drop);

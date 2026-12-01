@@ -12,7 +12,7 @@
   <main class="game" data-phase="loading">
     <div class="scene-bg" aria-hidden="true">
       <picture>
-        <source media="(min-width: 900px)" srcset="art/scene/bg-landscape.png">
+        <source media="(min-width: 1000px)" srcset="art/scene/bg-landscape.png">
         <img src="art/scene/bg-portrait.png" alt="">
       </picture>
     </div>
@@ -26,6 +26,16 @@
       <div class="readouts">
         <div class="plate chip pill"><span>⚡ 电力</span><strong id="power"></strong></div>
         <div class="plate chip pill" id="integrity-pill"><span>▮ 完整度</span><strong id="integrity"></strong></div>
+      </div>
+      <ol class="phases" aria-label="任务阶段">
+        <li data-stage="hook">开场</li>
+        <li data-stage="deploy">布防</li>
+        <li data-stage="replay">离线回放</li>
+        <li data-stage="battle">夜袭</li>
+      </ol>
+      <div class="plate banner" hidden>
+        <span id="wave" aria-live="polite"></span>
+        <span id="timer" class="timer" aria-label="当前阶段剩余时间"></span>
       </div>
     </header>
 
@@ -90,17 +100,6 @@
       </section>
     </section>
 
-    <div class="plate banner">
-      <ol class="phases" aria-label="任务阶段">
-        <li data-stage="hook">开场</li>
-        <li data-stage="deploy">布防</li>
-        <li data-stage="replay">离线回放</li>
-        <li data-stage="battle">夜袭</li>
-      </ol>
-      <span id="wave" aria-live="polite"></span>
-      <span id="timer" class="timer" aria-label="当前阶段剩余时间"></span>
-    </div>
-
     <section id="controls" class="actions" aria-label="任务控制">
       <div id="deploy-controls" class="phase-controls phase-view" hidden>
         <div class="tray" id="tray" aria-label="可用模块"></div>
@@ -118,19 +117,30 @@
           </button>
         </div>
       </div>
-      <div class="phase-controls phase-view" id="battle-controls" hidden>
-        <div class="control-bar">
-          <span class="plate chip charge-status">
-            <svg class="button-icon" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/><path class="charge" d="m14 14 5-5M14 14h.01"/></svg>
-            <small id="charge-state">已充能</small>
-          </span>
-          <button type="button" class="sonar-button" id="sonar" aria-describedby="charge-state">
-            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13h5l2-6 3 11 3-5h7"/></svg>
-            声呐脉冲
-          </button>
-        </div>
-      </div>
     </section>
+
+    <div class="side-panels">
+      <section class="plate panel threat-panel" aria-labelledby="threat-title">
+        <h2 id="threat-title">威胁日志</h2>
+        <ul id="threat-log"><li>等待夜袭</li></ul>
+      </section>
+      <section class="plate panel sonar-panel" aria-label="声呐">
+        <h2>声呐</h2>
+        <p class="sonar-standby">夜袭时可用</p>
+        <div class="phase-controls phase-view" id="battle-controls" hidden>
+          <div class="control-bar">
+            <span class="plate chip charge-status">
+              <svg class="button-icon" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/><path class="charge" d="m14 14 5-5M14 14h.01"/></svg>
+              <small id="charge-state">已充能</small>
+            </span>
+            <button type="button" class="sonar-button" id="sonar" aria-describedby="charge-state">
+              <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13h5l2-6 3 11 3-5h7"/></svg>
+              声呐脉冲
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
   <script src="../src/engine.js"></script>
   <script src="../src/session.js"></script>
