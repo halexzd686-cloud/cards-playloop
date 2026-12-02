@@ -293,6 +293,7 @@
   let activeNodeMutator = null;
   let relicOnPicked = null;
   let chestAfterCallback = null;
+  let armedBuildType = null;
 
   let pendingOffline = null;
   let selectedSlot = null;
@@ -1201,8 +1202,12 @@
         logThreat('🏆 恭喜通关全部 4 大深渊海域远征！');
       }
       const nextStepAfterRelic = () => {
+        if (comp.victory) {
+          openVictoryModal();
+          return;
+        }
         const locked = Chest.getLockedPool(CHEST_POOL_MODULES, state.unlockedModules);
-        if (locked.length > 0 && !comp.victory) {
+        if (locked.length > 0) {
           const choices = Chest.drawChestChoices(CHEST_POOL_MODULES, state.unlockedModules, 2);
           state.pendingChest = { stage: node.act, choices, rerollsLeft: getMetaBonuses().chestRerolls };
           chestAfterCallback = () => openMapModal(false);
@@ -1225,6 +1230,55 @@
     persistNow();
     openMapModal(false);
     return true;
+  }
+
+  function openVictoryModal() {
+    clearDrag();
+    armedBuildType = null;
+    syncBuildArmUI();
+    selectedSlot = null;
+    outpostOpen = false;
+    $('outpost-drawer').hidden = true;
+    if (flow.getState().phase !== PHASES.MODAL) flow.openModal();
+    syncFlowUI();
+
+    const diff = getCurrentDifficulty();
+    const relicIds = state?.expedition?.relics || [];
+    $('vic-diff').textContent = `${diff.name} (${diff.crystalMult}×)`;
+    $('vic-kills').textContent = numFmt.format(state.totalKills);
+    $('vic-relics-count').textContent = `${relicIds.length} 件`;
+    $('vic-crystals').textContent = `${numFmt.format(metaState?.crystals || 0)} 💎`;
+
+    // Find MVP highest-damage tower
+    let mvp = null;
+    for (const mod of state.loadout) {
+      if (!mod || !ATTACKING_MODULE_TYPES.includes(mod.type)) continue;
+      if (!mvp || (mod.totalDamage || 0) > (mvp.totalDamage || 0)) mvp = mod;
+    }
+    const mvpBox = $('victory-mvp');
+    if (mvp && mvpBox) {
+      const mStats = moduleStats(mvp.type, mvp.level, mvp.branch);
+      mvpBox.hidden = false;
+      $('vic-mvp-name').textContent = `${mStats.branchName || MODULES[mvp.type].name} (Lv.${mvp.level})`;
+      $('vic-mvp-stats').textContent = `总输出 ${numFmt.format(Math.round(mvp.totalDamage || 0))} · 击杀 ${numFmt.format(mvp.kills || 0)}`;
+    } else if (mvpBox) {
+      mvpBox.hidden = true;
+    }
+
+    renderRelicStrip($('victory-relics'));
+    $('victory-modal').hidden = false;
+    $('victory-heading').focus({ preventScroll: true });
+    audio?.playEvolve('beacon');
+  }
+
+  function syncBuildArmUI() {
+    for (const [type, el] of trayViews.entries()) {
+      el.classList.toggle('armed', armedBuildType === type);
+    }
+    slotViews.forEach((view, slot) => {
+      const isEmptyTarget = Boolean(armedBuildType && !state?.loadout?.[slot] && flow.getState().canInteract);
+      view.element.classList.toggle('build-target', isEmptyTarget);
+    });
   }
 
   function getCurrentDifficulty() {
@@ -1688,7 +1742,17 @@
       face.addEventListener('pointerdown', (event) => {
         if (!flow.getState().canInteract) return;
         const installed = state.loadout[slot];
-        if (!installed) return;
+        if (!installed) {
+          if (armedBuildType) {
+            event.preventDefault();
+            placeModuleFromTray(armedBuildType, slot);
+          }
+          return;
+        }
+        if (armedBuildType) {
+          armedBuildType = null;
+          syncBuildArmUI();
+        }
         beginDrag(event, installed.type, slot);
       });
       $('slots').append(element);
@@ -2720,6 +2784,38 @@
     if (source.hasPointerCapture(id)) source.releasePointerCapture(id);
   }
 
+  function placeModuleFromTray(type, slot) {
+    const check = canPlaceModule(state.loadout, {
+      type,
+      slot,
+      scrap: state.scrap,
+      maxSlots: state.maxSlots,
+      maxPower: state.maxPower,
+      originSlot: null,
+      unlockedModules: state.unlockedModules,
+    });
+    if (!check.ok) {
+      flash(slotViews[slot].element, 'rejected');
+      if (check.reason === 'no_scrap') logThreat(`残骸不足：建造 ${MODULES[type].name} 需 ⚙ ${MODULES[type].buildScrap}`);
+      else if (check.reason === 'no_power') logThreat(`电力不足：建造 ${MODULES[type].name} 需 ⚡ ${MODULES[type].powerCost}`);
+      return false;
+    }
+    state.scrap -= MODULES[type].buildScrap;
+    state.loadout[slot] = { type, slot, level: 1, branch: null };
+    selectedSlot = slot;
+    armedBuildType = null;
+    logThreat(`部署 ${MODULES[type].name} 至 ${slot + 1} 号舱`);
+    audio?.unlock();
+    audio?.playPlace();
+    syncStats(true);
+    renderSlots();
+    syncBuildArmUI();
+    renderInspector();
+    renderHud();
+    persistNow();
+    return true;
+  }
+
   function drop(event) {
     if (event.pointerId !== drag?.id) return;
     event.preventDefault();
@@ -2733,8 +2829,23 @@
       return;
     }
 
+    // Tap-to-build dual mode (ideal for mobile touch!): tapping a tray tower arms it for tap-on-slot placement
+    if (origin === null && !moved) {
+      armedBuildType = armedBuildType === type ? null : type;
+      audio?.unlock();
+      audio?.playUiClick();
+      syncBuildArmUI();
+      if (armedBuildType) logThreat(`已选定「${MODULES[type].name}」，点击任意高亮空舱即可部署`);
+      return;
+    }
+
     const slot = getSlotAtPoint(event);
     if (slot === null) return;
+
+    if (origin === null) {
+      placeModuleFromTray(type, slot);
+      return;
+    }
 
     const check = canPlaceModule(state.loadout, {
       type,
@@ -2747,22 +2858,13 @@
     });
     if (!check.ok) {
       flash(slotViews[slot].element, 'rejected');
-      if (check.reason === 'no_scrap') logThreat(`残骸不足：建造 ${MODULES[type].name} 需 ⚙ ${MODULES[type].buildScrap}`);
-      else if (check.reason === 'no_power') logThreat(`电力不足：建造 ${MODULES[type].name} 需 ⚡ ${MODULES[type].powerCost}`);
       return;
     }
 
-    if (origin !== null) {
-      const moving = state.loadout[origin];
-      state.loadout[origin] = null;
-      state.loadout[slot] = { ...moving, slot };
-      if (selectedSlot === origin) selectedSlot = slot;
-    } else {
-      state.scrap -= MODULES[type].buildScrap;
-      state.loadout[slot] = { type, slot, level: 1, branch: null };
-      selectedSlot = slot;
-      logThreat(`部署 ${MODULES[type].name} 至 ${slot + 1} 号舱`);
-    }
+    const moving = state.loadout[origin];
+    state.loadout[origin] = null;
+    state.loadout[slot] = { ...moving, slot };
+    if (selectedSlot === origin) selectedSlot = slot;
 
     audio?.unlock();
     audio?.playPlace();
@@ -4611,7 +4713,32 @@
   $('meta-tab-talents')?.addEventListener('click', () => { audio?.playUiClick(); renderMetaModal('talents'); });
   $('meta-tab-achievements')?.addEventListener('click', () => { audio?.playUiClick(); renderMetaModal('achievements'); });
 
+  $('victory-endless-btn')?.addEventListener('click', () => {
+    $('victory-modal').hidden = true;
+    audio?.unlock();
+    audio?.playWaveStart(true);
+    nodeWavesRemaining = 0;
+    activeNodeMutator = null;
+    state.wave = Math.max(41, state.wave);
+    flow.closeModal({ startPlaying: true });
+    syncFlowUI();
+    logThreat('🌌 进入无尽深渊冲层模式 · 第 41 波启动！');
+    spawnWave(state.wave);
+    persistNow();
+  });
+
+  $('victory-newrun-btn')?.addEventListener('click', () => {
+    resettingSave = true;
+    Storage.clearState();
+    location.reload();
+  });
+
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && armedBuildType) {
+      armedBuildType = null;
+      syncBuildArmUI();
+      return;
+    }
     if (event.key === 'Escape' && mapOpen && mapCanDismiss) {
       closeMapModal();
       return;

@@ -24,6 +24,7 @@ const routes = [
 ];
 
 const port = Number(process.env.PORT) || 4173;
+const host = process.env.HOST || '127.0.0.1';
 
 createServer(async (request, response) => {
   const pathname = request.url.split('?')[0];
@@ -58,6 +59,6 @@ createServer(async (request, response) => {
     console.error(error);
     response.writeHead(500).end('Could not read asset');
   }
-}).listen(port, '127.0.0.1', () => {
-  console.log(`ABYSS-07 running at http://127.0.0.1:${port}/`);
+}).listen(port, host, () => {
+  console.log(`ABYSS-07 running at http://${host}:${port}/`);
 });
