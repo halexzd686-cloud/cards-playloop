@@ -10,6 +10,8 @@
   const Intel = globalThis.AbyssIntel;
   const Meta = globalThis.AbyssMeta;
   const Achievements = globalThis.AbyssAchievements;
+  const Relics = globalThis.AbyssRelics;
+  const Expedition = globalThis.AbyssExpedition;
   const AudioMod = globalThis.AbyssAudio;
   const BgmMod = globalThis.AbyssBgm;
 
@@ -283,7 +285,13 @@
 
   const discoveryQueue = [];
   let discoveryOpen = false;
-  let nextWaveTotalWaitMs = 1600;
+  let nextWaveTotalWaitMs = 4500;
+  let mapOpen = false;
+  let mapCanDismiss = false;
+  let nodeWavesRemaining = 0;
+  let activeNodeMutator = null;
+  let relicOnPicked = null;
+  let chestAfterCallback = null;
 
   let pendingOffline = null;
   let selectedSlot = null;
@@ -414,6 +422,8 @@
     $('codex-btn').disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING;
     const metaBtn = $('meta-btn');
     if (metaBtn) metaBtn.disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING;
+    const mapBtn = $('map-btn');
+    if (mapBtn) mapBtn.disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING || fs.phase === PHASES.TITLE;
     $('reset-save').disabled = !fs.canInteract;
     if (!fs.canInteract && outpostOpen) {
       outpostOpen = false;
@@ -589,6 +599,592 @@
       return { startScrapBonus: 0, basePowerBonus: 0, damageMult: 1, coreHpMult: 1, coreRegenMult: 1, chestRerolls: 0 };
     }
     return Meta.computeTalentBonuses(metaState.talents);
+  }
+
+  function ensureExpedition() {
+    if (!Expedition || !state) return null;
+    if (!state.expedition || !state.expedition.map || !Array.isArray(state.expedition.map.nodes)) {
+      state.expedition = Expedition.createExpeditionState();
+    }
+    return state.expedition;
+  }
+
+  function getRelicBonuses() {
+    if (!Relics || !state?.expedition?.relics) {
+      return {
+        sonarArmorShred: 0, outerFireRateBonus: 0, cryoShellFreezeMs: 0, scrapBonus: 0,
+        powerBonus: 0, coreHpMult: 1, coreRegenMult: 1, critChanceBonus: 0, critMultBonus: 0,
+        skillCooldownMult: 1, rangeMult: 1, detectRadiusMult: 1, overclockCostMult: 1,
+        overclockDurationBonusMs: 0, thornsBonus: 0, crystalMult: 1,
+      };
+    }
+    return Relics.computeRelicBonuses(state.expedition.relics);
+  }
+
+  function renderRelicStrip(containerEl) {
+    if (!containerEl || !Relics) return;
+    const ids = state?.expedition?.relics || [];
+    containerEl.replaceChildren();
+    if (ids.length === 0) {
+      if (containerEl.id === 'hud-relics') containerEl.hidden = true;
+      else containerEl.innerHTML = '<span class="relic-chip">尚未装备深海遗物 · 击败精英或探索异常获取</span>';
+      return;
+    }
+    containerEl.hidden = false;
+    for (const id of ids) {
+      const r = Relics.getRelic(id);
+      if (!r) continue;
+      const chip = document.createElement('span');
+      chip.className = `relic-chip ${r.rarity}`;
+      chip.title = `${r.name}：${r.desc}`;
+      chip.textContent = `${r.icon} ${r.name}`;
+      containerEl.append(chip);
+    }
+  }
+
+  function syncRelicHud() {
+    renderRelicStrip($('hud-relics'));
+    renderRelicStrip($('map-relics'));
+  }
+
+  function equipRelic(relicId) {
+    if (!Relics || !Relics.isValidRelic(relicId)) return false;
+    const exp = ensureExpedition();
+    if (!exp) return false;
+    if (!exp.relics.includes(relicId)) {
+      exp.relics = [...exp.relics, relicId];
+      if (relicId === 'reactor_core') {
+        state.maxPower = Math.min(Engine.MAX_POWER, state.maxPower + 2);
+      }
+      const r = Relics.getRelic(relicId);
+      logThreat(`🔮 获得深海遗物【${r.icon} ${r.name}】· ${r.desc}`);
+      syncStats(true);
+      syncRelicHud();
+      renderHud();
+      persistNow();
+      return true;
+    }
+    return false;
+  }
+
+  function openRelicModal(kickerText, onPicked) {
+    if (!Relics) {
+      onPicked?.();
+      return false;
+    }
+    const exp = ensureExpedition();
+    const choices = Relics.drawRelicChoices(exp?.relics || [], 3);
+    if (choices.length === 0) {
+      state.scrap += 120;
+      logThreat('🔮 全部深海遗物已收集！转化为 ⚙ +120 残骸');
+      onPicked?.();
+      return false;
+    }
+    relicOnPicked = onPicked || null;
+    if (flow.getState().phase !== PHASES.MODAL) flow.openModal();
+    syncFlowUI();
+    $('relic-kicker').textContent = kickerText || '☠️ 精英战利品 · 深海遗物';
+    const box = $('relic-choices');
+    box.replaceChildren();
+    for (const id of choices) {
+      const r = Relics.getRelic(id);
+      if (!r) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `relic-pick-btn rarity-${r.rarity}`;
+      btn.innerHTML = `<span class="relic-pick-icon">${r.icon}</span><strong>${r.name}</strong><small>${r.desc}</small>`;
+      btn.addEventListener('click', () => {
+        audio?.unlock();
+        audio?.playEvolve('beacon');
+        equipRelic(id);
+        $('relic-modal').hidden = true;
+        const cb = relicOnPicked;
+        relicOnPicked = null;
+        if (cb) cb();
+        else openMapModal(false);
+      });
+      box.append(btn);
+    }
+    $('relic-modal').hidden = false;
+    $('relic-heading').focus({ preventScroll: true });
+    audio?.playEvolve('beacon');
+    return true;
+  }
+
+  function upgradeRandomTowerFree() {
+    const candidates = state.loadout.filter((m) => m && m.level < MAX_LEVEL - 1);
+    if (candidates.length === 0) return null;
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    picked.level += 1;
+    syncStats(true);
+    renderSlots();
+    return MODULES[picked.type]?.name || picked.type;
+  }
+
+  function openRestModal() {
+    if (flow.getState().phase !== PHASES.MODAL) flow.openModal();
+    syncFlowUI();
+    const box = $('rest-choices');
+    box.replaceChildren();
+    const canUpgradeAny = state.loadout.some((m) => m && m.level < MAX_LEVEL - 1);
+    const canAddPower = state.maxPower < Engine.MAX_POWER;
+    const options = [
+      {
+        label: '🛠️ 紧急修核（回复 45% 核心完整度）',
+        hint: `当前完整度 ${percent.format(state.hp / stats.maxHp)}`,
+        disabled: false,
+        run: () => {
+          const heal = Math.round(stats.maxHp * 0.45);
+          state.hp = Math.min(stats.maxHp, state.hp + heal);
+          logThreat(`🛠️ 维修站紧急修核 · 回复 +${heal} 完整度`);
+        },
+      },
+      {
+        label: '⚡ 前哨锻造（免费升级随机 1 座防御塔 +1 级）',
+        hint: canUpgradeAny ? '不消耗任何残骸，直接强化防线核心火力' : '暂无可免费升级的防御塔（改为获得 +90 残骸）',
+        disabled: false,
+        run: () => {
+          const name = upgradeRandomTowerFree();
+          if (name) logThreat(`⚡ 维修站免费锻造：【${name}】升至更高等级！`);
+          else {
+            state.scrap += 90;
+            logThreat('⚡ 维修站补给拆解 · 获得 ⚙ +90 残骸');
+          }
+        },
+      },
+      {
+        label: '🔋 反应堆扩容（永久 +2⚡ 电力上限）',
+        hint: canAddPower ? `当前电力上限 ${state.maxPower}⚡ → ${Math.min(Engine.MAX_POWER, state.maxPower + 2)}⚡` : '电力已达上限（改为获得 +100 残骸）',
+        disabled: false,
+        run: () => {
+          if (state.maxPower < Engine.MAX_POWER) {
+            state.maxPower = Math.min(Engine.MAX_POWER, state.maxPower + 2);
+            syncStats(true);
+            logThreat(`🔋 维修站扩容成功 · 电力上限提升至 ${state.maxPower}⚡`);
+          } else {
+            state.scrap += 100;
+            logThreat('🔋 反应堆过剩能量回收 · 获得 ⚙ +100 残骸');
+          }
+        },
+      },
+    ];
+    for (const opt of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'event-choice-btn';
+      btn.disabled = opt.disabled;
+      btn.innerHTML = `<strong>${opt.label}</strong><small>${opt.hint}</small>`;
+      btn.addEventListener('click', () => {
+        audio?.unlock();
+        audio?.playUpgrade(4);
+        opt.run();
+        $('rest-modal').hidden = true;
+        const comp = Expedition.completeActiveNode(state.expedition);
+        if (comp.ok) state.expedition = comp.state;
+        renderHud();
+        persistNow();
+        openMapModal(false);
+      });
+      box.append(btn);
+    }
+    $('rest-modal').hidden = false;
+    $('rest-heading').focus({ preventScroll: true });
+  }
+
+  function openEventModal() {
+    if (!Relics) {
+      openMapModal(false);
+      return;
+    }
+    const exp = ensureExpedition();
+    const ev = Relics.drawEvent(exp.seenEvents || []);
+    if (!exp.seenEvents.includes(ev.id)) exp.seenEvents = [...exp.seenEvents, ev.id];
+    if (flow.getState().phase !== PHASES.MODAL) flow.openModal();
+    syncFlowUI();
+
+    $('event-icon').textContent = ev.icon;
+    $('event-title').textContent = ev.title;
+    $('event-story').textContent = ev.story;
+    $('event-result').hidden = true;
+    const choicesEl = $('event-choices');
+    choicesEl.hidden = false;
+    choicesEl.replaceChildren();
+
+    for (const ch of ev.choices) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'event-choice-btn';
+      const eff = ch.effect || {};
+      let disabled = false;
+      if (eff.kind === 'sacrifice_for_relic' && !state.loadout.some(Boolean)) disabled = true;
+      if (eff.kind === 'buy_relic' && state.scrap < (eff.cost || 110)) disabled = true;
+      btn.disabled = disabled;
+      btn.innerHTML = `<strong>${ch.label}</strong><small>${ch.hint}</small>`;
+      btn.addEventListener('click', () => {
+        audio?.unlock();
+        audio?.playUiClick();
+        let outcome = '你平稳驶离了这片异常海域。';
+        const dmgCore = (ratio) => {
+          const loss = Math.max(1, Math.round(stats.maxHp * ratio));
+          state.hp = Math.max(1, state.hp - loss);
+          return loss;
+        };
+        if (eff.kind === 'sacrifice_for_relic') {
+          const placed = state.loadout.map((m, idx) => (m ? idx : -1)).filter((i) => i >= 0);
+          if (placed.length > 0) {
+            const dropSlot = placed[Math.floor(Math.random() * placed.length)];
+            const lostName = MODULES[state.loadout[dropSlot].type]?.name || '防御塔';
+            state.loadout[dropSlot] = null;
+            syncStats(true);
+            renderSlots();
+            const picked = Relics.drawRelicChoices(exp.relics, 1)[0];
+            if (picked) {
+              equipRelic(picked);
+              const r = Relics.getRelic(picked);
+              outcome = `祭坛吞噬了【${lostName}】，赐予你深海遗物【${r.icon} ${r.name}】（${r.desc}）！`;
+            } else {
+              state.scrap += 140;
+              outcome = `祭坛吞噬了【${lostName}】，回报了 ⚙ +140 残骸！`;
+            }
+          }
+        } else if (eff.kind === 'hp_for_upgrade') {
+          const loss = dmgCore(eff.hpRatio || 0.25);
+          const upName = upgradeRandomTowerFree();
+          outcome = upName
+            ? `核心承受 −${loss} 损伤，强融使【${upName}】免费升至下一级！`
+            : `核心承受 −${loss} 损伤，但无可升级防御塔，回收 ⚙ +90 残骸。`;
+          if (!upName) state.scrap += 90;
+        } else if (eff.kind === 'scrap_for_hp') {
+          const loss = dmgCore(eff.hpRatio || 0.18);
+          state.scrap += eff.scrap || 100;
+          outcome = `强行打捞获得 ⚙ +${eff.scrap || 100} 残骸，核心受损 −${loss}。`;
+        } else if (eff.kind === 'heal') {
+          const heal = Math.round(stats.maxHp * (eff.hpRatio || 0.25));
+          state.hp = Math.min(stats.maxHp, state.hp + heal);
+          outcome = `核心修复 +${heal} 完整度，状态回稳。`;
+        } else if (eff.kind === 'power_for_hp') {
+          const loss = dmgCore(eff.hpRatio || 0.22);
+          state.maxPower = Math.min(Engine.MAX_POWER, state.maxPower + (eff.power || 2));
+          syncStats(true);
+          outcome = `并网成功！电力上限提升至 ${state.maxPower}⚡，核心承受 −${loss} 过载损伤。`;
+        } else if (eff.kind === 'gain_crystals') {
+          if (Meta && metaState) {
+            const g = Meta.grantCrystals(metaState, eff.crystals || 15, Date.now());
+            metaState = g.state;
+            persistMetaNow();
+          }
+          outcome = `成功萃取 💎 +${eff.crystals || 15} 深渊结晶！`;
+        } else if (eff.kind === 'buy_relic') {
+          state.scrap -= eff.cost || 110;
+          const picked = Relics.drawRelicChoices(exp.relics, 1)[0];
+          if (picked) {
+            equipRelic(picked);
+            const r = Relics.getRelic(picked);
+            outcome = `支付 ⚙ ${eff.cost || 110}，购得遗物【${r.icon} ${r.name}】！`;
+          } else {
+            state.scrap += eff.cost || 110;
+            outcome = '黑市已无新遗物，退还全部残骸。';
+          }
+        } else if (eff.kind === 'unlock_tower_or_scrap') {
+          const locked = Chest.getLockedPool(CHEST_POOL_MODULES, state.unlockedModules);
+          if (locked.length > 0) {
+            const choices = Chest.drawChestChoices(CHEST_POOL_MODULES, state.unlockedModules, 2);
+            $('event-modal').hidden = true;
+            const comp = Expedition.completeActiveNode(state.expedition);
+            if (comp.ok) state.expedition = comp.state;
+            state.pendingChest = { stage: exp.act, choices, rerollsLeft: getMetaBonuses().chestRerolls };
+            chestAfterCallback = () => openMapModal(false);
+            persistNow();
+            openChestModal(state.pendingChest);
+            return;
+          }
+          state.scrap += eff.scrap || 100;
+          outcome = `全塔蓝图已集齐，改为拆解获得 ⚙ +${eff.scrap || 100} 残骸！`;
+        } else if (eff.kind === 'gain_scrap') {
+          state.scrap += eff.scrap || 85;
+          outcome = `整箱拆解完成，获得 ⚙ +${eff.scrap || 85} 残骸。`;
+        } else if (eff.kind === 'heal_and_scrap') {
+          const heal = Math.round(stats.maxHp * (eff.hpRatio || 0.25));
+          state.hp = Math.min(stats.maxHp, state.hp + heal);
+          state.scrap += eff.scrap || 60;
+          outcome = `热能修复 +${heal} 完整度，并采集 ⚙ +${eff.scrap || 60} 残骸。`;
+        } else if (eff.kind === 'crystals_for_hp') {
+          const loss = dmgCore(eff.hpRatio || 0.20);
+          if (Meta && metaState) {
+            const g = Meta.grantCrystals(metaState, eff.crystals || 24, Date.now());
+            metaState = g.state;
+            persistMetaNow();
+          }
+          outcome = `深入喷口萃取 💎 +${eff.crystals || 24} 深渊结晶，核心高温受损 −${loss}。`;
+        } else if (eff.kind === 'free_upgrade_or_scrap') {
+          const upName = upgradeRandomTowerFree();
+          if (upName) outcome = `解码蓝图生效，【${upName}】免费升至更高等级！`;
+          else {
+            state.scrap += eff.scrap || 90;
+            outcome = `数据转化为 ⚙ +${eff.scrap || 90} 残骸。`;
+          }
+        } else if (eff.kind === 'relic_for_hp') {
+          const loss = dmgCore(eff.hpRatio || 0.15);
+          const picked = Relics.drawRelicChoices(exp.relics, 1)[0];
+          if (picked) {
+            equipRelic(picked);
+            const r = Relics.getRelic(picked);
+            outcome = `取走遗物【${r.icon} ${r.name}】，核心承受 −${loss} 压差冲击！`;
+          } else {
+            state.scrap += 110;
+            outcome = `密室已无新遗物，带走 ⚙ +110 残骸（核心受损 −${loss}）。`;
+          }
+        } else if (eff.kind === 'crystals_and_scrap') {
+          if (Meta && metaState) {
+            const g = Meta.grantCrystals(metaState, eff.crystals || 15, Date.now());
+            metaState = g.state;
+            persistMetaNow();
+          }
+          state.scrap += eff.scrap || 50;
+          outcome = `扫描铭文获得 💎 +${eff.crystals || 15} 深渊结晶与 ⚙ +${eff.scrap || 50} 残骸。`;
+        }
+
+        logThreat(`❓ ${ev.title}：${outcome}`);
+        choicesEl.hidden = true;
+        $('event-result-text').textContent = outcome;
+        $('event-result').hidden = false;
+        renderHud();
+        persistNow();
+      });
+      choicesEl.append(btn);
+    }
+
+    $('event-modal').hidden = false;
+    $('event-title').focus({ preventScroll: true });
+  }
+
+  function renderMapModal() {
+    const exp = ensureExpedition();
+    if (!exp) return;
+    const actMeta = Expedition.ACT_META[Math.max(0, Math.min(3, exp.act - 1))] || Expedition.ACT_META[0];
+    $('map-act-kicker').textContent = `第 ${exp.act} 海域 · ${actMeta.name} ${actMeta.depth}`;
+    $('map-close').hidden = !mapCanDismiss;
+    renderRelicStrip($('map-relics'));
+
+    const selectable = new Set(Expedition.getSelectableNodeIds(exp));
+    const completed = new Set(exp.completedNodes || []);
+    const nodeById = new Map(exp.map.nodes.map((n) => [n.id, n]));
+
+    // Draw SVG dashed sonar route edges
+    const svg = $('map-svg');
+    const W = 560;
+    const H = 440;
+    let lines = '';
+    for (const node of exp.map.nodes) {
+      const x1 = node.x * W;
+      const y1 = node.y * H;
+      for (const nextId of node.next || []) {
+        const dst = nodeById.get(nextId);
+        if (!dst) continue;
+        const x2 = dst.x * W;
+        const y2 = dst.y * H;
+        const isHot = (node.id === exp.currentNodeId && selectable.has(dst.id));
+        const isDone = completed.has(node.id) && completed.has(dst.id);
+        const stroke = isHot ? '#ffd166' : isDone ? '#3fe0c4' : 'rgba(110, 175, 195, 0.28)';
+        const width = isHot ? 3 : isDone ? 2.5 : 1.6;
+        const dash = isHot ? '8 5' : isDone ? 'none' : '5 5';
+        lines += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
+      }
+    }
+    svg.innerHTML = lines;
+
+    // Render interactive node buttons
+    const nodesEl = $('map-nodes');
+    nodesEl.replaceChildren();
+    for (const node of exp.map.nodes) {
+      const typeDef = Expedition.NODE_TYPES[node.type] || Expedition.NODE_TYPES.combat;
+      const isSel = selectable.has(node.id);
+      const isVis = completed.has(node.id);
+      const isAct = exp.activeNodeId === node.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `map-node-btn type-${node.type}${isSel ? ' selectable' : isVis ? ' visited' : isAct ? ' visited' : ' locked'}`;
+      btn.style.left = `${(node.x * 100).toFixed(2)}%`;
+      btn.style.top = `${(node.y * 100).toFixed(2)}%`;
+      btn.disabled = !isSel;
+      const mutNote = node.mutator ? ` · ${node.mutator.name}(${node.mutator.desc})` : '';
+      btn.title = `${typeDef.name}：${typeDef.desc}${mutNote}`;
+      btn.innerHTML = `${typeDef.icon}<span class="node-label">${typeDef.name}</span>`;
+      if (isSel) {
+        btn.addEventListener('click', () => enterExpeditionNode(node.id));
+      }
+      nodesEl.append(btn);
+    }
+
+    if (exp.victory) {
+      $('map-hint').textContent = '🏆 恭喜通关四海域深渊远征！可点击「新开一局」挑战更高难度！';
+    } else if (mapCanDismiss) {
+      $('map-hint').textContent = '当前战斗进行中，关闭航路图可继续作战（支持查看已装备遗物）';
+    } else {
+      $('map-hint').textContent = '点击金色闪烁的声呐节点，选择你的下一条下潜航线';
+    }
+  }
+
+  function openMapModal(canDismiss = false) {
+    if (!Expedition) return false;
+    ensureExpedition();
+    mapCanDismiss = Boolean(canDismiss);
+    mapOpen = true;
+    clearDrag();
+    selectedSlot = null;
+    outpostOpen = false;
+    $('outpost-drawer').hidden = true;
+    renderSlots();
+    renderInspector();
+    if (flow.getState().phase !== PHASES.MODAL) flow.openModal();
+    syncFlowUI();
+    renderMapModal();
+    $('map-modal').hidden = false;
+    $('map-heading').focus({ preventScroll: true });
+    return true;
+  }
+
+  function closeMapModal() {
+    if (!mapOpen || !mapCanDismiss) return;
+    mapOpen = false;
+    $('map-modal').hidden = true;
+    audio?.playUiClick();
+    if (flow.getState().phase === PHASES.MODAL) {
+      flow.closeModal();
+      if (flow.getState().phase === PHASES.PLAYING) {
+        flow.pause();
+        flow.resume();
+        lastFrameNow = performance.now();
+      }
+      syncFlowUI();
+      renderHud();
+    }
+  }
+
+  function enterExpeditionNode(nodeId) {
+    const exp = ensureExpedition();
+    if (!exp) return;
+    const res = Expedition.enterNode(exp, nodeId);
+    if (!res.ok) return;
+    state.expedition = res.state;
+    const node = res.node;
+    mapOpen = false;
+    $('map-modal').hidden = true;
+    audio?.unlock();
+    audio?.playUiClick();
+    persistNow();
+
+    if (node.type === 'event') {
+      openEventModal();
+      return;
+    }
+    if (node.type === 'rest') {
+      openRestModal();
+      return;
+    }
+    if (node.type === 'supply') {
+      const comp = Expedition.completeActiveNode(state.expedition);
+      if (comp.ok) state.expedition = comp.state;
+      const locked = Chest.getLockedPool(CHEST_POOL_MODULES, state.unlockedModules);
+      if (locked.length > 0) {
+        const choices = Chest.drawChestChoices(CHEST_POOL_MODULES, state.unlockedModules, 2);
+        state.pendingChest = { stage: node.act, choices, rerollsLeft: getMetaBonuses().chestRerolls };
+        chestAfterCallback = () => openMapModal(false);
+        persistNow();
+        openChestModal(state.pendingChest);
+      } else {
+        openRelicModal('🎁 沉船军火库 · 深海遗物', () => openMapModal(false));
+      }
+      return;
+    }
+
+    // Combat / Elite / Boss node
+    const range = Expedition.getWaveRangeForNode(node);
+    state.wave = range.startWave;
+    if (state.wave > state.bestWave) state.bestWave = state.wave;
+    nodeWavesRemaining = range.count;
+    activeNodeMutator = node.mutator || null;
+    currentWaveDef = null;
+    nextWaveAt = null;
+    enemies.length = 0;
+    projectiles.length = 0;
+    ensureExpedition();
+    syncRelicHud();
+    applyZoneVisuals(state.wave, false);
+    if (activeNodeMutator) {
+      logThreat(`☠️ 精英伏击词条【${activeNodeMutator.name}】：${activeNodeMutator.desc}`);
+    }
+    flow.closeModal({ startPlaying: true });
+    syncFlowUI();
+    spawnWave(state.wave);
+    persistNow();
+  }
+
+  function finishExpeditionCombatNode() {
+    const exp = ensureExpedition();
+    if (!exp || !exp.activeNodeId) return false;
+    const comp = Expedition.completeActiveNode(exp);
+    if (!comp.ok) return false;
+    state.expedition = comp.state;
+    const node = comp.completedNode;
+    activeNodeMutator = null;
+    currentWaveDef = null;
+    nextWaveAt = null;
+    const diff = getCurrentDifficulty();
+    const rb = getRelicBonuses();
+
+    if (node.type === 'elite') {
+      if (Meta && metaState) {
+        const gained = Math.max(1, Math.round(14 * diff.crystalMult * rb.crystalMult));
+        metaState = Meta.grantCrystals(metaState, gained, Date.now()).state;
+        logThreat(`☠️ 精英伏击清剿！结算 💎 +${gained} 深渊结晶`);
+      }
+      recordMetaProgress({ wave: state.wave });
+      persistNow();
+      openRelicModal('☠️ 精英战利品 · 选择深海遗物', () => openMapModal(false));
+      return true;
+    }
+
+    if (node.type === 'boss') {
+      if (Meta && metaState) {
+        const baseCrys = Meta.computeStageClearCrystals(node.act, state.difficulty);
+        const gained = Math.max(1, Math.round(baseCrys * rb.crystalMult));
+        metaState = Meta.grantCrystals(metaState, gained, Date.now()).state;
+        logThreat(`👑 第 ${node.act} 海域主宰击败！结算 💎 +${gained} 深渊结晶！`);
+      }
+      recordMetaProgress({
+        wave: state.wave,
+        clearedStage: node.act,
+        clearedDifficulty: node.act >= 4 ? state.difficulty : null,
+      });
+      if (comp.victory) {
+        logThreat('🏆 恭喜通关全部 4 大深渊海域远征！');
+      }
+      const nextStepAfterRelic = () => {
+        const locked = Chest.getLockedPool(CHEST_POOL_MODULES, state.unlockedModules);
+        if (locked.length > 0 && !comp.victory) {
+          const choices = Chest.drawChestChoices(CHEST_POOL_MODULES, state.unlockedModules, 2);
+          state.pendingChest = { stage: node.act, choices, rerollsLeft: getMetaBonuses().chestRerolls };
+          chestAfterCallback = () => openMapModal(false);
+          persistNow();
+          openChestModal(state.pendingChest);
+        } else {
+          openMapModal(false);
+        }
+      };
+      persistNow();
+      openRelicModal(`👑 第 ${node.act} 海域主宰战利品`, nextStepAfterRelic);
+      return true;
+    }
+
+    // Standard combat node cleared
+    const clearScrap = Math.round(28 + node.act * 12);
+    state.scrap += clearScrap;
+    logThreat(`⚔️ 节点清剿完成！额外获得 ⚙ +${clearScrap}，返回深海航路图`);
+    recordMetaProgress({ wave: state.wave });
+    persistNow();
+    openMapModal(false);
+    return true;
   }
 
   function getCurrentDifficulty() {
@@ -1261,6 +1857,13 @@
     applyZoneVisuals(state.wave, true);
     persistNow();
 
+    if (chestAfterCallback) {
+      const cb = chestAfterCallback;
+      chestAfterCallback = null;
+      cb();
+      return;
+    }
+
     if (Intel?.shouldShowStageIntel(state.wave, seenIntelStages)) {
       flow.closeModal({ startPlaying: true });
       openIntelModal(Chest.getStageNumber(state.wave));
@@ -1278,11 +1881,16 @@
     const prevRatio = prevMax > 0 ? state.hp / prevMax : 1;
     const baseStats = computeLoadoutStats(state.loadout, state.maxPower, CORE_HP, state.tech);
     const bonuses = getMetaBonuses();
+    const rb = getRelicBonuses();
     stats = {
       ...baseStats,
-      maxHp: Math.max(1, Math.round(baseStats.maxHp * bonuses.coreHpMult)),
-      regen: Number((baseStats.regen * bonuses.coreRegenMult).toFixed(2)),
+      maxHp: Math.max(1, Math.round(baseStats.maxHp * bonuses.coreHpMult * rb.coreHpMult)),
+      regen: Number((baseStats.regen * bonuses.coreRegenMult * rb.coreRegenMult).toFixed(2)),
       totalDps: Number((baseStats.totalDps * bonuses.damageMult).toFixed(1)),
+      scrapBonus: (baseStats.scrapBonus || 0) + rb.scrapBonus,
+      critChance: Math.min(0.85, (baseStats.critChance || 0) + rb.critChanceBonus),
+      critMultiplier: (baseStats.critMultiplier || 2) + rb.critMultBonus,
+      thornsDamage: (baseStats.thornsDamage || 0) + rb.thornsBonus,
     };
     if (keepHpRatio) {
       state.hp = Math.min(stats.maxHp, Math.max(1, Math.round(stats.maxHp * prevRatio)));
@@ -1494,7 +2102,7 @@
       const pos = positions[i];
       if (!pos) continue;
       const ringBonus = getRingBonusForSlot(i);
-      const detectRadius = ringBonus.auraRadius + (mod.level >= 6 ? 150 : 110);
+      const detectRadius = (ringBonus.auraRadius + (mod.level >= 6 ? 150 : 110)) * getRelicBonuses().detectRadiusMult;
       if (Math.hypot(ex - pos.x, ey - pos.y) <= detectRadius) return true;
     }
     return false;
@@ -1838,7 +2446,7 @@
       ocBtn.hidden = !showOc;
       if (showOc) {
         const ocLeft = Math.max(0, (installed.overclockUntil || -Infinity) - simTimeMs);
-        const ocCost = getOverclockCost(state.wave);
+        const ocCost = Math.max(1, Math.round(getOverclockCost(state.wave) * getRelicBonuses().overclockCostMult));
         if (ocLeft > 0) {
           ocBtn.disabled = true;
           ocBtn.textContent = `🔥 超频中 ${(ocLeft / 1000).toFixed(1)}s`;
@@ -1974,10 +2582,12 @@
     const installed = state.loadout[selectedSlot];
     if (!installed || installed.level < MAX_LEVEL || !ATTACKING_MODULE_TYPES.includes(installed.type)) return;
     if (simTimeMs < (installed.overclockUntil || -Infinity)) return;
-    const cost = getOverclockCost(state.wave);
+    const rb = getRelicBonuses();
+    const cost = Math.max(1, Math.round(getOverclockCost(state.wave) * rb.overclockCostMult));
     if (state.scrap < cost) return;
     state.scrap -= cost;
-    installed.overclockUntil = simTimeMs + OVERCLOCK_DURATION_MS;
+    const ocDur = OVERCLOCK_DURATION_MS + rb.overclockDurationBonusMs;
+    installed.overclockUntil = simTimeMs + ocDur;
     const pos = positions[selectedSlot];
     if (pos && !motion.matches) {
       shockwaves.push({
@@ -2142,10 +2752,12 @@
         const baseRadius = group.kind === 'giant'
           ? DISTANCE_TO_SLOT + CORE_RADIUS + 95
           : DISTANCE_TO_SLOT + 130 + idx * 14;
-        const hp = Math.max(1, Math.round(group.hp * zone.enemyHpMult * diff.enemyHpMult));
-        const speed = Math.round(group.speed * zone.enemySpeedMult * diff.enemySpeedMult * 10) / 10;
+        const mutHp = activeNodeMutator?.hpMult || 1;
+        const mutSpd = activeNodeMutator?.speedMult || 1;
+        const hp = Math.max(1, Math.round(group.hp * zone.enemyHpMult * diff.enemyHpMult * mutHp));
+        const speed = Math.round(group.speed * zone.enemySpeedMult * diff.enemySpeedMult * mutSpd * 10) / 10;
         const scrap = Math.max(1, Math.round(group.scrap * zone.scrapMult * diff.scrapMult));
-        const maxShield = group.shield ? Math.round(group.shield * zone.enemyHpMult * diff.enemyHpMult) : 0;
+        const maxShield = group.shield ? Math.round(group.shield * zone.enemyHpMult * diff.enemyHpMult * mutHp) : 0;
         enemies.push({
           kind: group.kind,
           angle,
@@ -2539,8 +3151,9 @@
       }
       const mStats = moduleStats(mod.type, mod.level, mod.branch);
       const ringBonus = getRingBonusForSlot(mod.slot);
+      const rb = getRelicBonuses();
       const isOverclocked = simTimeMs < (mod.overclockUntil || -Infinity);
-      const effectiveRange = ((mStats.range || 195) + stats.rangeBonus) * ringBonus.rangeMult;
+      const effectiveRange = ((mStats.range || 195) + stats.rangeBonus) * ringBonus.rangeMult * rb.rangeMult;
       const { x, y } = positions[mod.slot];
 
       const inRange = [];
@@ -2563,7 +3176,8 @@
         }
       }
 
-      const modRateMult = rateMult * (isOverclocked ? OVERCLOCK_RATE_MULT : 1);
+      const outerBonus = ringBonus.ring === 2 ? (1 + rb.outerFireRateBonus) : 1;
+      const modRateMult = rateMult * outerBonus * (isOverclocked ? OVERCLOCK_RATE_MULT : 1);
       mod.fireCooldownMs = Math.max(0, (mod.fireCooldownMs || 0) - ms * modRateMult);
       if (!target || mod.fireCooldownMs > 0) continue;
       mod.fireCooldownMs = mStats.fireIntervalMs;
@@ -2809,8 +3423,16 @@
           const d = Math.hypot(ex - proj.tx, ey - proj.ty);
           if (enemy === proj.target) {
             applyDamageToEnemy(enemy, proj.damage, proj.isCrit ? 'crit' : 'heavy', 1, proj.sourceMod);
+            const freezeMs = getRelicBonuses().cryoShellFreezeMs;
+            if (freezeMs > 0 && !enemy.immuneFreeze) {
+              enemy.frozenUntil = Math.max(enemy.frozenUntil || 0, simTimeMs + freezeMs);
+            }
           } else if (d <= proj.aoeRadius) {
             applyDamageToEnemy(enemy, proj.damage * proj.aoeDamageRatio, 'heavy', 1, proj.sourceMod);
+            const freezeMs = getRelicBonuses().cryoShellFreezeMs;
+            if (freezeMs > 0 && !enemy.immuneFreeze) {
+              enemy.frozenUntil = Math.max(enemy.frozenUntil || 0, simTimeMs + freezeMs);
+            }
           }
         }
       } else {
@@ -2912,6 +3534,18 @@
         state.wave += 1;
         if (state.wave > state.bestWave) state.bestWave = state.wave;
 
+        if (nodeWavesRemaining > 0) {
+          nodeWavesRemaining -= 1;
+          if (nodeWavesRemaining <= 0 && state.expedition?.activeNodeId) {
+            finishExpeditionCombatNode();
+            return;
+          }
+          nextWaveTotalWaitMs = 4500;
+          nextWaveAt = simTimeMs + nextWaveTotalWaitMs;
+          persistNow();
+          return;
+        }
+
         if (Chest.isStageClearWave(prevWave)) {
           const clearedStage = Chest.getStageNumber(prevWave);
           if (Meta && metaState) {
@@ -2960,6 +3594,15 @@
     if (!res.ok) return;
     audio?.unlock();
     audio?.playSonar();
+    const sonarShred = getRelicBonuses().sonarArmorShred;
+    if (sonarShred > 0) {
+      for (const enemy of enemies) {
+        if (enemy.hp > 0) {
+          enemy.armorShred = Math.max(enemy.armorShred || 0, sonarShred);
+          enemy.acidUntil = Math.max(enemy.acidUntil || 0, simTimeMs + 5000);
+        }
+      }
+    }
     if (!motion.matches) {
       if (threeActive) threeStage.triggerSonarPulse();
       else addEffect('sonar-ring', 3000);
@@ -3701,8 +4344,22 @@
     }
     if (flow.startGame()) {
       syncFlowUI();
+      ensureExpedition();
+      syncRelicHud();
       if (state.pendingChest && openChestModal(state.pendingChest)) {
         return;
+      }
+      if (Expedition && state.expedition && !state.expedition.activeNodeId) {
+        openMapModal(false);
+        return;
+      }
+      if (Expedition && state.expedition?.activeNodeId && nodeWavesRemaining <= 0) {
+        const activeNode = Expedition.getNodeById(state.expedition.map, state.expedition.activeNodeId);
+        if (activeNode) {
+          const range = Expedition.getWaveRangeForNode(activeNode);
+          nodeWavesRemaining = Math.max(1, range.count);
+          activeNodeMutator = activeNode.mutator || null;
+        }
       }
       if (!currentWaveDef && Intel?.shouldShowStageIntel(state.wave, seenIntelStages)) {
         openIntelModal(Chest.getStageNumber(state.wave));
@@ -3782,6 +4439,21 @@
 
   $('ins-overclock')?.addEventListener('click', overclockSelected);
   $('disc-confirm-btn')?.addEventListener('click', closeDiscoveryModal);
+  $('map-btn')?.addEventListener('click', () => {
+    if (mapOpen) closeMapModal();
+    else openMapModal(true);
+  });
+  $('map-close')?.addEventListener('click', closeMapModal);
+  $('event-continue-btn')?.addEventListener('click', () => {
+    $('event-modal').hidden = true;
+    audio?.playUiClick();
+    if (Expedition && state.expedition?.activeNodeId) {
+      const comp = Expedition.completeActiveNode(state.expedition);
+      if (comp.ok) state.expedition = comp.state;
+    }
+    persistNow();
+    openMapModal(false);
+  });
 
   $('pause-btn').addEventListener('click', () => {
     if (!flow.pause()) return;
@@ -3892,6 +4564,10 @@
   $('meta-tab-achievements')?.addEventListener('click', () => { audio?.playUiClick(); renderMetaModal('achievements'); });
 
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && mapOpen && mapCanDismiss) {
+      closeMapModal();
+      return;
+    }
     if (event.key === 'Escape' && metaOpen) {
       closeMetaModal();
       return;
@@ -4025,6 +4701,8 @@
     }
 
     initialized = true;
+    ensureExpedition();
+    syncRelicHud();
     applyZoneVisuals(state.wave, false);
     renderMuteButton();
     renderBgmButton();
