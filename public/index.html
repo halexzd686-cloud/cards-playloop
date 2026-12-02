@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
-  <title>ABYSS-07 · 深渊前哨 V6.2</title>
+  <title>ABYSS-07 · 深渊前哨 V6.3</title>
   <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
@@ -50,6 +50,7 @@
             <input type="range" id="bgm-vol" class="bgm-vol" min="0" max="100" value="58" aria-label="背景音乐音量" title="调节深海 BGM 音量">
           </div>
           <button type="button" class="mini-btn mute-btn" id="mute-btn" title="开关音效" aria-label="开关音效" aria-pressed="false">🔊</button>
+          <button type="button" class="mini-btn mobile-only-btn" id="mobile-menu-btn" title="更多功能与音量设置" aria-label="打开前哨菜单">☰</button>
         </div>
       </div>
     </header>
@@ -420,6 +421,29 @@
       </div>
     </section>
 
+    <!-- V6.3 Mobile Compact Outpost Menu Modal -->
+    <section id="mobile-menu-modal" class="full-overlay mobile-menu-overlay" aria-labelledby="mobile-menu-heading" hidden>
+      <div class="plate panel card mobile-menu-card">
+        <div class="inspector-head">
+          <h1 id="mobile-menu-heading" tabindex="-1">前哨终端菜单</h1>
+          <button type="button" class="mini-btn" id="mobile-menu-close" aria-label="关闭菜单">✕</button>
+        </div>
+        <div class="mobile-menu-grid">
+          <button type="button" class="mini-btn" id="mm-meta-btn">💎 结晶天赋与成就</button>
+          <button type="button" class="mini-btn" id="mm-codex-btn">📖 深海战术图鉴</button>
+          <button type="button" class="mini-btn" id="mm-bgm-btn">🎵 深海 BGM：开</button>
+          <button type="button" class="mini-btn" id="mm-sfx-btn">🔊 战斗音效：开</button>
+        </div>
+        <div class="mm-vol-row">
+          <span>🎵 BGM 音量</span>
+          <input type="range" id="mm-bgm-vol" class="bgm-vol mm-vol-slider" min="0" max="100" value="58" aria-label="背景音乐音量">
+        </div>
+        <div class="result-actions">
+          <button type="button" class="danger-btn" id="mm-reset-btn">🔄 重置本局进度</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Full-screen Start Game Overlay -->
     <section id="title-modal" class="full-overlay" aria-labelledby="title-heading">
       <div class="plate panel card title-card">
@@ -427,7 +451,7 @@
           <svg viewBox="0 0 32 32"><path d="M16 2 29 9v14l-13 7L3 23V9Z"/><path d="m9 20 7-10 7 10m-10-2h6"/></svg>
         </div>
         <p class="title-kicker">ABYSS-07 · 深海前哨防卫系统</p>
-        <h1 id="title-heading" tabindex="-1">深渊前哨 V6.2</h1>
+        <h1 id="title-heading" tabindex="-1">深渊前哨 V6.3</h1>
         <p class="modal-sub" id="title-desc">深海六千米，前哨灯火未熄。布阵、守核、潜入更深处。</p>
         <div class="difficulty-section">
           <div class="difficulty-header">

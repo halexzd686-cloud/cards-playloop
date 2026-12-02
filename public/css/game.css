@@ -1305,15 +1305,8 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
 /* ===== V4.0 Materialized 3-Ring Steel Base Expansion & Spacious Layout ===== */
 .base {
   transform-origin: center center;
+  transform: scale(var(--base-scale, 1));
   transition: transform 820ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.base[data-tier="1"] { transform: scale(1); }
-.base[data-tier="2"] { transform: scale(0.88); }
-.base[data-tier="3"] { transform: scale(0.72); }
-
-@media (max-width: 999px) {
-  .base[data-tier="2"] { transform: scale(0.76); }
-  .base[data-tier="3"] { transform: scale(0.58); }
 }
 
 .base-deck-svg {
@@ -2780,14 +2773,203 @@ button { touch-action: manipulation; }
 @media (max-width: 600px) {
   .scroll-wrap {
     width: 100vw;
-    height: 92dvh;
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
   .scroll-sheet {
     padding: 8px 12px 8px;
   }
-  .scroll-cartouche h1 { font-size: 17px; }
-  .map-legend { font-size: 10px; gap: 4px 8px; }
-  .skills-bar .skill-btn { min-height: 44px; }
+  .scroll-cartouche h1 { font-size: 16px; }
+  .scroll-kicker { font-size: 10px; }
+  .map-legend { font-size: 9.5px; gap: 3px 7px; margin: 4px 0 3px; }
+  .map-hint { font-size: 10.5px; margin-top: 4px; }
+  .skills-bar .skill-btn { min-height: 40px; }
+}
+
+/* ===== V6.3 Dual-Platform (PC + Mobile / WeChat In-App Browser) Responsive System ===== */
+.full-overlay,
+.overlay {
+  padding: max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.full-overlay > .card,
+.overlay > .card {
+  max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-only-btn { display: none; }
+.mobile-menu-overlay { z-index: 41; }
+.mobile-menu-card { width: min(100%, 380px); }
+.mobile-menu-card h1 { font-size: 18px; color: var(--accent); margin: 0; }
+.mobile-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.mobile-menu-grid .mini-btn { min-height: 42px; font-size: 12px; }
+.mm-vol-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(63, 224, 196, 0.25);
+  background: rgba(6, 20, 30, 0.85);
+  color: var(--text);
+  font: 700 12px/1 var(--mono);
+}
+.mm-vol-slider { flex: 1; width: auto !important; }
+
+@media (max-width: 767px) {
+  .game {
+    padding: max(6px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+
+  /* Compact 2-row Mobile Topbar */
+  .topbar {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .identity { display: none; }
+  .readouts {
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .pill {
+    flex: 1;
+    min-width: 0;
+    min-height: 34px;
+    padding: 3px 6px;
+  }
+  .pill span { font-size: 10px; }
+  .pill strong { font-size: 12px; }
+
+  .wave-bar {
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .banner {
+    min-width: 0;
+    min-height: 32px;
+    padding: 3px 11px;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .early-call-btn {
+    padding: 3px 7px;
+    min-height: 28px;
+    font-size: 10px;
+  }
+  .speed-controls { gap: 3px; }
+  .speed-controls .mini-btn {
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  #meta-btn,
+  #codex-btn,
+  .bgm-control,
+  #mute-btn { display: none !important; }
+  .mobile-only-btn { display: inline-flex; }
+
+  /* Hide desktop side panels on mobile portrait */
+  .side-panels { display: none !important; }
+
+  /* Compact Single-Row Horizontal Scrollable Tower Tray + Clean Skill Bar */
+  .actions { gap: 5px; }
+  .tray,
+  .tray.multi-tray {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 6px;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .tray::-webkit-scrollbar { display: none; }
+  .tray-module {
+    flex: 0 0 auto;
+    min-width: 114px;
+    padding: 5px 7px;
+    min-height: 46px;
+  }
+  .skills-bar {
+    gap: 4px;
+  }
+  .skills-bar .skill-btn {
+    min-height: 38px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .skills-bar kbd,
+  #reset-save { display: none !important; }
+
+  /* Mobile Inspector fits without covering whole arena */
+  .inspector {
+    max-height: 46dvh;
+    overflow-y: auto;
+    padding: 10px 12px;
+  }
+
+  /* Compact Title Screen — guaranteed 100% visible including Start Button in WeChat! */
+  .title-card {
+    padding: 14px 12px !important;
+  }
+  .title-emblem {
+    width: 36px;
+    height: 36px;
+    margin: 0 auto 6px;
+  }
+  .title-emblem svg { width: 24px; height: 24px; }
+  .title-kicker { font-size: 10px; margin-bottom: 2px; }
+  .title-card h1 { font-size: 20px; margin: 2px 0 4px; }
+  .title-card .modal-sub { font-size: 12px; margin-bottom: 8px; }
+  .difficulty-section { margin: 6px 0; }
+  .difficulty-picker {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 5px;
+  }
+  .diff-card {
+    padding: 6px 5px;
+    text-align: center;
+  }
+  .diff-card-top {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .diff-card-top strong { font-size: 12px; }
+  .diff-badge { font-size: 9.5px; }
+  .diff-desc { display: none; }
+  .title-stats {
+    margin: 6px 0;
+    gap: 5px;
+  }
+  .title-stats .chip { padding: 5px 6px; }
+  .title-stats dt { font-size: 10px; }
+  .title-stats dd { font-size: 12px; }
+  .title-meta-bar {
+    margin: 6px 0 10px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .crystal-pill { font-size: 11px; }
+  .title-meta-actions .mini-btn {
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .title-card .result-actions button {
+    min-height: 42px;
+    font-size: 14px;
+  }
 }
 
 

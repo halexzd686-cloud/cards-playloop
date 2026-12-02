@@ -289,6 +289,7 @@
   let mapOpen = false;
   let mapCanDismiss = false;
   let mapScroll3D = null;
+  let mobileMenuOpen = false;
   let nodeWavesRemaining = 0;
   let activeNodeMutator = null;
   let relicOnPicked = null;
@@ -426,6 +427,8 @@
     if (metaBtn) metaBtn.disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING;
     const mapBtn = $('map-btn');
     if (mapBtn) mapBtn.disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING || fs.phase === PHASES.TITLE;
+    const mmBtn = $('mobile-menu-btn');
+    if (mmBtn) mmBtn.disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING;
     $('reset-save').disabled = !fs.canInteract;
     if (!fs.canInteract && outpostOpen) {
       outpostOpen = false;
@@ -1682,15 +1685,23 @@
   }
 
   function getBaseVisualScale() {
-    const tier = state.baseTier || 1;
+    const tier = state?.baseTier || 1;
     const isDesktop = window.innerWidth >= 1000;
-    if (isDesktop) return tier === 3 ? 0.72 : tier === 2 ? 0.88 : 1;
-    return tier === 3 ? 0.58 : tier === 2 ? 0.76 : 1;
+    const maxRadius = tier === 3 ? 252 : tier === 2 ? 172 : 96;
+    const arenaW = arena?.clientWidth || window.innerWidth;
+    const arenaH = arena?.clientHeight || (window.innerHeight * 0.5);
+    const minDim = Math.max(200, Math.min(arenaW, arenaH));
+    // Always fit the active ring + slot diameter cleanly inside the arena with zero clipping
+    const fitScale = Math.min(1, Math.max(0.36, (minDim - 18) / (maxRadius * 2 + 94)));
+    if (isDesktop) return Math.min(fitScale, tier === 3 ? 0.78 : tier === 2 ? 0.90 : 1);
+    return fitScale;
   }
 
   function recomputeGeometry() {
     renderBaseDeckSvg();
     const scale = getBaseVisualScale();
+    const baseEl = $('base-structure');
+    if (baseEl) baseEl.style.setProperty('--base-scale', scale.toFixed(3));
     const domPositions = [];
     directions = [];
     positions = [];
@@ -4712,6 +4723,93 @@
   $('meta-close')?.addEventListener('click', closeMetaModal);
   $('meta-tab-talents')?.addEventListener('click', () => { audio?.playUiClick(); renderMetaModal('talents'); });
   $('meta-tab-achievements')?.addEventListener('click', () => { audio?.playUiClick(); renderMetaModal('achievements'); });
+
+  function syncMobileMenuState() {
+    const bgmBtn = $('mm-bgm-btn');
+    if (bgmBtn) bgmBtn.textContent = `🎵 深海 BGM：${bgm?.isEnabled() ? '开' : '关'}`;
+    const sfxBtn = $('mm-sfx-btn');
+    if (sfxBtn) sfxBtn.textContent = `🔊 战斗音效：${audio?.isMuted() ? '关' : '开'}`;
+    const volEl = $('mm-bgm-vol');
+    if (volEl && bgm) volEl.value = String(Math.round(bgm.getVolume() * 100));
+  }
+
+  function openMobileMenu() {
+    const ph = flow.getState().phase;
+    if (ph === PHASES.PAUSED || ph === PHASES.RESUMING || (ph === PHASES.MODAL && !mobileMenuOpen)) return;
+    audio?.unlock();
+    audio?.playUiClick();
+    mobileMenuOpen = true;
+    clearDrag();
+    armedBuildType = null;
+    syncBuildArmUI();
+    flow.openModal();
+    syncFlowUI();
+    syncMobileMenuState();
+    $('mobile-menu-modal').hidden = false;
+    $('mobile-menu-heading').focus({ preventScroll: true });
+  }
+
+  function closeMobileMenu(resumeCombat = true) {
+    if (!mobileMenuOpen) return;
+    mobileMenuOpen = false;
+    $('mobile-menu-modal').hidden = true;
+    if (resumeCombat && flow.getState().phase === PHASES.MODAL) {
+      flow.closeModal();
+      if (flow.getState().phase === PHASES.PLAYING) {
+        flow.pause();
+        flow.resume();
+        lastFrameNow = performance.now();
+      }
+      syncFlowUI();
+      renderHud();
+    }
+  }
+
+  $('mobile-menu-btn')?.addEventListener('click', () => {
+    if (mobileMenuOpen) closeMobileMenu(true);
+    else openMobileMenu();
+  });
+  $('mobile-menu-close')?.addEventListener('click', () => { audio?.playUiClick(); closeMobileMenu(true); });
+  $('mm-meta-btn')?.addEventListener('click', () => {
+    closeMobileMenu(false);
+    if (flow.getState().phase === PHASES.MODAL) flow.closeModal();
+    openMetaModal('talents');
+  });
+  $('mm-codex-btn')?.addEventListener('click', () => {
+    closeMobileMenu(false);
+    if (flow.getState().phase === PHASES.MODAL) flow.closeModal();
+    $('codex-btn')?.click();
+  });
+  $('mm-bgm-btn')?.addEventListener('click', () => {
+    $('bgm-btn')?.click();
+    syncMobileMenuState();
+  });
+  $('mm-sfx-btn')?.addEventListener('click', () => {
+    $('mute-btn')?.click();
+    syncMobileMenuState();
+  });
+  $('mm-bgm-vol')?.addEventListener('input', (event) => {
+    const mainVol = $('bgm-vol');
+    if (mainVol) {
+      mainVol.value = event.target.value;
+      mainVol.dispatchEvent(new Event('input'));
+    }
+    syncMobileMenuState();
+  });
+  $('mm-reset-btn')?.addEventListener('click', () => {
+    if (!confirm('确认重置本局进度并从第 1 波重新开始？（深渊结晶、永久天赋与成就勋章将完整保留）')) return;
+    resettingSave = true;
+    Storage.clearState();
+    location.reload();
+  });
+
+  // WeChat in-app browser & iOS Safari audio auto-unlock on bridge ready / first touch
+  const unlockAllAudio = () => {
+    audio?.unlock();
+    if (bgm?.isEnabled() && flow.getState().phase !== PHASES.TITLE) bgm.start();
+  };
+  document.addEventListener('WeixinJSBridgeReady', unlockAllAudio, false);
+  window.addEventListener('touchstart', unlockAllAudio, { once: true, passive: true });
 
   $('victory-endless-btn')?.addEventListener('click', () => {
     $('victory-modal').hidden = true;
