@@ -135,14 +135,14 @@ test('exports the API through CommonJS and the browser global with frozen zone p
 
   assert.equal(BGM_ENABLED_KEY, 'abyss07_bgm_enabled_v1');
   assert.equal(BGM_VOLUME_KEY, 'abyss07_bgm_volume_v1');
-  assert.equal(DEFAULT_VOLUME, 0.24);
+  assert.equal(DEFAULT_VOLUME, 0.58);
   assert.equal(DUCK_FACTOR, 0.35);
 
   const expected = {
-    shallow: [110, [1, 1.125, 1.25, 1.5, 1.667], 920, 680, 'sine', 'triangle', 'calm'],
-    twilight: [98, [1, 1.125, 1.2, 1.5, 1.6], 780, 560, 'triangle', 'sine', 'mysterious'],
-    midnight: [82.41, [1, 1.067, 1.2, 1.414, 1.5], 660, 440, 'triangle', 'sawtooth', 'tense'],
-    abyss: [65.41, [1, 1.067, 1.2, 1.333, 1.5], 560, 380, 'sawtooth', 'sawtooth', 'ominous'],
+    shallow: [110, [1, 1.125, 1.25, 1.5, 1.667], 760, 1250, 'triangle', 'triangle', 'calm'],
+    twilight: [98, [1, 1.125, 1.2, 1.5, 1.6], 660, 1050, 'triangle', 'sine', 'mysterious'],
+    midnight: [82.41, [1, 1.067, 1.2, 1.414, 1.5], 560, 880, 'sawtooth', 'sawtooth', 'tense'],
+    abyss: [65.41, [1, 1.067, 1.2, 1.333, 1.5], 480, 740, 'sawtooth', 'sawtooth', 'ominous'],
   };
   assert.ok(Object.isFrozen(Bgm.ZONE_PROFILES));
   for (const [id, [rootHz, scale, stepMs, filterHz, padWave, pulseWave, depthFeel]] of Object.entries(expected)) {
@@ -162,7 +162,7 @@ test('restores and persists independent BGM settings with clamped numeric volume
     storage: mockStorage([[BGM_ENABLED_KEY, '0'], [BGM_VOLUME_KEY, '0.6'], [SFX_MUTE_KEY, '1']]),
   });
   assert.deepEqual(engine.getState(), {
-    enabled: false, volume: 0.6, zoneId: 'shallow', boss: false, ducked: false, playing: false, stepMs: 920,
+    enabled: false, volume: 0.6, zoneId: 'shallow', boss: false, ducked: false, playing: false, stepMs: 760,
   });
   assert.equal(engine.isEnabled(), false);
   assert.equal(engine.getVolume(), 0.6);
@@ -224,7 +224,7 @@ test('uses browser storage, timers and the prefixed audio context by default', (
       }
     },
     setInterval(_callback, delay) {
-      assert.equal(delay, 920);
+      assert.equal(delay, 760);
       active = true;
       return 0;
     },
@@ -260,11 +260,11 @@ test('starts lazily once, applies immediate gain changes and ducks smoothly', ()
   assert.deepEqual(filter.outputs, [master]);
   assert.deepEqual(master.outputs, [context.compressor]);
   assert.deepEqual(context.compressor.outputs, [context.destination]);
-  assert.equal(context.oscillators.length, 2);
+  assert.equal(context.oscillators.length, 4);
   assert.equal(engine.start(), true);
   assert.equal(contexts.length, 1);
   assert.equal(timers.size, 1);
-  assert.equal(context.oscillators.length, 2);
+  assert.equal(context.oscillators.length, 4);
 
   assert.equal(engine.setVolume(0.5), 0.5);
   assert.equal(master.gain.value, 0.5);
@@ -308,10 +308,10 @@ test('retimes for depth and boss changes, glides the live drone, and ignores sta
   }
 
   firstTimer.callback();
-  assert.equal(context.oscillators.length, 2);
+  assert.equal(context.oscillators.length, 4);
   engine.setMood({ boss: true });
   assert.deepEqual(cleared, [0, 1, 2, 3]);
-  const bossDelay = Math.round(560 * 0.68);
+  const bossDelay = Math.round(480 * 0.68);
   assert.equal(timers.get(4).delay, bossDelay);
   assert.equal(engine.getState().stepMs, bossDelay);
   engine.setMood();
@@ -319,37 +319,66 @@ test('retimes for depth and boss changes, glides the live drone, and ignores sta
   assert.equal(timers.size, 1);
   assert.equal(timers.get(4).delay, bossDelay);
   tick();
-  assert.equal(context.oscillators.length, 4);
-  assert.equal(context.oscillators.at(-1).type, 'sawtooth');
+  assert.equal(context.oscillators.length, 6);
+  assert.equal(context.oscillators.at(-2).type, 'sawtooth');
+  assert.equal(context.oscillators.at(-1).type, 'triangle');
 
   engine.setMood({ boss: false, zoneId: 'invalid' });
   assert.equal(engine.getState().zoneId, 'shallow');
-  assert.equal(timers.get(5).delay, 920);
+  assert.equal(timers.get(5).delay, 760);
   engine.dispose();
 });
 
-test('each zone schedules a finite pad and deterministic plucks on the expected steps', () => {
+test('each zone schedules the three-layer pad, bassline and sonar arpeggio on the expected steps', () => {
+  function assertEnvelope(source, peak, attackSeconds, durationSeconds) {
+    const [gain] = source.outputs;
+    const [onset, attack, release] = gain.gain.events;
+    assert.equal(onset[0], 'set');
+    assert.ok(onset[1] > 0);
+    assert.equal(attack[0], 'ramp');
+    assert.equal(attack[1], peak);
+    assert.ok(Math.abs(attack[2] - (source.startedAt + attackSeconds)) < 1e-9);
+    assert.equal(release[0], 'ramp');
+    assert.equal(release[1], onset[1]);
+    assert.ok(Math.abs(source.stoppedAt - source.startedAt - durationSeconds) < 1e-9);
+    assert.ok(Math.abs(release[2] - source.stoppedAt) < 1e-9);
+  }
+
   for (const profile of Object.values(Bgm.ZONE_PROFILES)) {
     const { engine, contexts, tick } = setup();
     engine.setMood({ zoneId: profile.id });
     engine.start();
     const [context] = contexts;
     assert.equal(context.filters[0].frequency.value, profile.filterHz);
-    const [pad, pluck] = context.oscillators;
-    assert.equal(pad.type, profile.padWave);
-    const pitch = profile.id === 'abyss' ? profile.rootHz * 0.5 : profile.rootHz;
-    assert.deepEqual(pad.frequency.events, [['set', pitch, pad.startedAt]]);
-    const padDuration = profile.stepMs * 3.8 / 1000;
-    assert.ok(Math.abs(pad.stoppedAt - pad.startedAt - padDuration) < 1e-9);
-    assert.ok(['sine', 'triangle'].includes(pluck.type));
-    assert.equal(pluck.frequency.events[0][1], profile.rootHz * 2);
 
-    for (const expected of [2, 3, 3, 5, 5, 6]) {
+    const seconds = profile.stepMs / 1000;
+    const pitch = profile.id === 'abyss' ? profile.rootHz * 0.5 : profile.rootHz;
+
+    const [pad, fifth, bass, pluck] = context.oscillators;
+    assert.equal(pad.type, profile.padWave);
+    assert.deepEqual(pad.frequency.events, [['set', pitch, pad.startedAt]]);
+    assertEnvelope(pad, 0.28, seconds * 0.9, seconds * 3.8);
+
+    assert.equal(fifth.type, 'sine');
+    assert.deepEqual(fifth.frequency.events, [['set', pitch * 1.5, fifth.startedAt]]);
+    assertEnvelope(fifth, 0.14, seconds * 1.1, seconds * 3.6);
+
+    assert.equal(bass.type, 'triangle');
+    assert.deepEqual(bass.frequency.events, [['set', profile.rootHz, bass.startedAt]]);
+    assertEnvelope(bass, 0.24, 0.02, seconds * 0.65);
+
+    assert.equal(pluck.type, 'triangle');
+    assert.equal(pluck.frequency.events[0][1], profile.rootHz * 2);
+    assertEnvelope(pluck, 0.18, 0.025, seconds * 0.75);
+
+    for (const expected of [4, 6, 7, 11, 11, 13]) {
       tick();
       assert.equal(context.oscillators.length, expected);
     }
-    assert.equal(context.oscillators[2].frequency.events[0][1], profile.rootHz * 2 * profile.scale[2]);
-    assert.equal(context.oscillators[5].frequency.events[0][1], profile.rootHz * 3 * profile.scale[2]);
+    assert.equal(context.oscillators[4].frequency.events[0][1], profile.rootHz * 0.75);
+    assert.equal(context.oscillators[5].frequency.events[0][1], profile.rootHz * 2 * profile.scale[2]);
+    assert.equal(context.oscillators[6].frequency.events[0][1], profile.rootHz * 2 * profile.scale[3]);
+    assert.equal(context.oscillators[12].frequency.events[0][1], profile.rootHz * 3 * profile.scale[2]);
 
     for (const source of context.oscillators) {
       const [gain] = source.outputs;
@@ -357,7 +386,9 @@ test('each zone schedules a finite pad and deterministic plucks on the expected 
       assert.ok(Number.isFinite(source.startedAt));
       assert.ok(Number.isFinite(source.stoppedAt) && source.stoppedAt > source.startedAt);
       const [onset, attack, release] = gain.gain.events;
-      assert.ok(onset[1] > 0 && attack[1] > onset[1] && attack[1] < 0.2);
+      assert.equal(onset[0], 'set');
+      assert.ok(onset[1] > 0);
+      assert.ok(attack[1] > onset[1]);
       assert.ok(onset[2] < attack[2] && attack[2] < release[2]);
       assert.deepEqual(release, ['ramp', onset[1], source.stoppedAt]);
 
@@ -370,23 +401,23 @@ test('each zone schedules a finite pad and deterministic plucks on the expected 
   }
 });
 
-test('boss adds a short descending sub-bass pulse on every step', () => {
+test('boss drives every step with the sub-bass pulse and sonar arpeggio', () => {
   const { engine, contexts, tick } = setup();
   const profile = Bgm.ZONE_PROFILES.midnight;
   engine.setMood({ zoneId: profile.id, boss: true });
   engine.start();
   const [context] = contexts;
 
-  for (const expected of [3, 5, 7, 9, 12]) {
+  for (const expected of [4, 6, 8, 10, 14]) {
     assert.equal(context.oscillators.length, expected);
-    const pulse = context.oscillators.at(-1);
+    const pulse = context.oscillators.at(-2);
     assert.equal(pulse.type, profile.pulseWave);
     assert.deepEqual(pulse.frequency.events, [
       ['set', profile.rootHz * 0.5, pulse.startedAt],
       ['ramp', profile.rootHz * 0.42, pulse.stoppedAt],
     ]);
     assert.ok(pulse.stoppedAt - pulse.startedAt < engine.getState().stepMs / 1000);
-    if (expected !== 12) tick();
+    if (expected !== 14) tick();
   }
   engine.dispose();
 });
@@ -419,7 +450,7 @@ test('suspended audio schedules no backlog and a later start can retry a failed 
   assert.equal(context.resumeCalls, 3);
   assert.equal(timers.size, 1);
   tick();
-  assert.equal(context.oscillators.length, 2);
+  assert.equal(context.oscillators.length, 4);
   assert.ok(context.oscillators.every(source => source.startedAt === context.currentTime));
   engine.dispose();
 });
@@ -458,7 +489,7 @@ test('stop releases active voices and dispose disconnects and closes the reusabl
   engine.start();
   assert.equal(contexts.length, 1);
   assert.equal(master.gain.value, DEFAULT_VOLUME);
-  assert.equal(context.oscillators.length, 5);
+  assert.equal(context.oscillators.length, 10);
   engine.dispose();
   engine.dispose();
   await Promise.resolve();
