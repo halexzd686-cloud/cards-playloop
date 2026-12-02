@@ -970,42 +970,53 @@
     const completed = new Set(exp.completedNodes || []);
     const nodeById = new Map(exp.map.nodes.map((n) => [n.id, n]));
 
-    // Draw SVG dashed sonar route edges
+    // Draw smooth curved SVG sonar route edges + left depth ruler
     const svg = $('map-svg');
-    const W = 560;
-    const H = 440;
+    const W = 660;
+    const H = 680;
     let lines = '';
+    for (let r = 0; r < 6; r++) {
+      const ry = (0.09 + r * 0.164) * H;
+      const tag = r === 5 ? 'BOSS' : `L${r + 1}`;
+      lines += `<line x1="22" y1="${ry.toFixed(1)}" x2="${W - 22}" y2="${ry.toFixed(1)}" stroke="rgba(63,224,196,0.08)" stroke-width="1" stroke-dasharray="4 6"/>`;
+      lines += `<text x="16" y="${(ry + 3).toFixed(1)}" fill="rgba(130,185,205,0.48)" font-family="monospace" font-size="11" font-weight="700">${tag}</text>`;
+    }
+    const mapY = (node) => 0.09 + node.row * 0.164;
     for (const node of exp.map.nodes) {
       const x1 = node.x * W;
-      const y1 = node.y * H;
+      const y1 = mapY(node) * H;
       for (const nextId of node.next || []) {
         const dst = nodeById.get(nextId);
         if (!dst) continue;
         const x2 = dst.x * W;
-        const y2 = dst.y * H;
+        const y2 = mapY(dst) * H;
+        const midY = (y1 + y2) / 2;
         const isHot = (node.id === exp.currentNodeId && selectable.has(dst.id));
         const isDone = completed.has(node.id) && completed.has(dst.id);
-        const stroke = isHot ? '#ffd166' : isDone ? '#3fe0c4' : 'rgba(110, 175, 195, 0.28)';
-        const width = isHot ? 3 : isDone ? 2.5 : 1.6;
+        const stroke = isHot ? '#ffd166' : isDone ? '#3fe0c4' : 'rgba(110, 175, 195, 0.30)';
+        const width = isHot ? 3.2 : isDone ? 2.6 : 1.7;
         const dash = isHot ? '8 5' : isDone ? 'none' : '5 5';
-        lines += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
+        lines += `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
       }
     }
     svg.innerHTML = lines;
 
-    // Render interactive node buttons
+    // Render interactive node buttons with generous vertical spacing
     const nodesEl = $('map-nodes');
     nodesEl.replaceChildren();
+    let focusY = null;
     for (const node of exp.map.nodes) {
       const typeDef = Expedition.NODE_TYPES[node.type] || Expedition.NODE_TYPES.combat;
       const isSel = selectable.has(node.id);
       const isVis = completed.has(node.id);
       const isAct = exp.activeNodeId === node.id;
+      const ny = mapY(node);
+      if (isSel && focusY === null) focusY = ny * H;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `map-node-btn type-${node.type}${isSel ? ' selectable' : isVis ? ' visited' : isAct ? ' visited' : ' locked'}`;
       btn.style.left = `${(node.x * 100).toFixed(2)}%`;
-      btn.style.top = `${(node.y * 100).toFixed(2)}%`;
+      btn.style.top = `${(ny * 100).toFixed(2)}%`;
       btn.disabled = !isSel;
       const mutNote = node.mutator ? ` · ${node.mutator.name}(${node.mutator.desc})` : '';
       btn.title = `${typeDef.name}：${typeDef.desc}${mutNote}`;
@@ -1014,6 +1025,13 @@
         btn.addEventListener('click', () => enterExpeditionNode(node.id));
       }
       nodesEl.append(btn);
+    }
+
+    const stageEl = $('map-stage');
+    if (stageEl && focusY !== null) {
+      requestAnimationFrame(() => {
+        stageEl.scrollTop = Math.max(0, focusY - stageEl.clientHeight * 0.42);
+      });
     }
 
     if (exp.victory) {
