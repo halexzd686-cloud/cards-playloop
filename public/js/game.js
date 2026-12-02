@@ -11,6 +11,7 @@
   const Meta = globalThis.AbyssMeta;
   const Achievements = globalThis.AbyssAchievements;
   const AudioMod = globalThis.AbyssAudio;
+  const BgmMod = globalThis.AbyssBgm;
 
   const {
     CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, MAX_SLOTS, MAX_BASE_TIER,
@@ -96,6 +97,9 @@
   const audio = AudioMod?.createAudioEngine
     ? AudioMod.createAudioEngine({ storage: globalThis.localStorage })
     : null;
+  const bgm = BgmMod?.createBgmEngine
+    ? BgmMod.createBgmEngine({ storage: globalThis.localStorage })
+    : null;
 
   function renderMuteButton() {
     const btn = $('mute-btn');
@@ -104,6 +108,24 @@
     btn.textContent = muted ? '🔇' : '🔊';
     btn.setAttribute('aria-pressed', String(muted));
     btn.title = muted ? '音效已静音（点击开启）' : '音效已开启（点击静音）';
+  }
+
+  function renderBgmButton() {
+    const btn = $('bgm-btn');
+    if (!btn) return;
+    const enabled = Boolean(bgm?.isEnabled());
+    btn.textContent = enabled ? '🎵' : '♪';
+    btn.setAttribute('aria-pressed', String(enabled));
+    btn.title = enabled ? '深海动态 BGM 已开启（点击静音）' : '深海动态 BGM 已关闭（点击开启）';
+  }
+
+  function syncBgmMood() {
+    if (!bgm || !state) return;
+    const zone = Zones.getZoneForWave(state.wave);
+    const hasBoss = Boolean(currentWaveDef?.isBoss && enemies.some((e) => e.isBossUnit && e.hp > 0));
+    const phase = flow.getState().phase;
+    bgm.setMood({ zoneId: zone.id, boss: hasBoss });
+    bgm.setDucked(phase !== PHASES.PLAYING);
   }
 
   function renderChassisSvg(level, branch, color) {
@@ -248,6 +270,7 @@
   const projectiles = [];
   const shotEffects = [];
   const shockwaves = [];
+  const muzzleFlashes = [];
   const enemyHits = new WeakMap();
   const flashTimers = new WeakMap();
 
@@ -393,6 +416,7 @@
       metaOpen = false;
       $('meta-modal').hidden = true;
     }
+    syncBgmMood();
   }
 
   function applyZoneVisuals(waveNumber, announce = false) {
@@ -1943,6 +1967,7 @@
     } else {
       logThreat(`第 ${waveNumber} 波来袭 · ${totalCount} 个目标`);
     }
+    syncBgmMood();
     renderHud();
   }
 
@@ -2012,18 +2037,43 @@
     const shredBonus = shred > (enemy.armorResist || 0) ? (1 + (shred - (enemy.armorResist || 0))) : 1;
     let remaining = dmg * getMetaBonuses().damageMult * resistMult * shredBonus;
     let absorbed = 0;
+    const prevShield = enemy.shield;
     if (enemy.shield > 0) {
       const shieldDmg = remaining * Math.max(1, shieldMult);
       absorbed = Math.min(enemy.shield, shieldDmg);
       enemy.shield -= absorbed;
       const usedBase = absorbed / Math.max(1, shieldMult);
       remaining = Math.max(0, remaining - usedBase);
+      if (prevShield > 0 && enemy.shield <= 0 && !motion.matches) {
+        const sx = Math.cos(enemy.angle) * enemy.radius;
+        const sy = Math.sin(enemy.angle) * enemy.radius;
+        shockwaves.push({
+          x: sx, y: sy,
+          maxRadius: enemy.isBossUnit ? 86 : 42,
+          color: '#6ce8ff',
+          createdAt: simTimeMs,
+          expiresAt: simTimeMs + 320,
+        });
+        if (enemy.isBossUnit) {
+          flash(shakeWrap, 'shaking', 180);
+          audio?.playFreeze();
+          logThreat(`💥 BOSS「${enemy.bossTitle}」能量护盾击碎！`);
+        }
+      }
     }
     const hpShown = Math.min(enemy.hp, remaining);
     enemy.hp -= remaining;
     const dealt = absorbed + hpShown;
     if (sourceMod && dealt > 0) {
       sourceMod.totalDamage = (sourceMod.totalDamage || 0) + dealt;
+    }
+    if (styleClass === 'crit' && !motion.matches && dealt > 0) {
+      const cx = Math.cos(enemy.angle) * enemy.radius;
+      const cy = Math.sin(enemy.angle) * enemy.radius;
+      shockwaves.push({
+        x: cx, y: cy, maxRadius: 24, color: '#ffd166',
+        createdAt: simTimeMs, expiresAt: simTimeMs + 190,
+      });
     }
     showEnemyHit(enemy, dealt, simTimeMs, styleClass);
 
@@ -2102,6 +2152,7 @@
         if (isBossKill || crossedKillMilestone) {
           recordMetaProgress({ defeatedBossId: isBossKill ? enemy.bossId : null });
         }
+        if (isBossKill) syncBgmMood();
       }
 
       // Splitter spawns 2 fast small jellies on death
@@ -2171,6 +2222,9 @@
     }
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       if (simTimeMs >= shockwaves[i].expiresAt) shockwaves.splice(i, 1);
+    }
+    for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+      if (simTimeMs >= muzzleFlashes[i].expiresAt) muzzleFlashes.splice(i, 1);
     }
 
     // Passive core regeneration & Harvester economy income
@@ -2282,6 +2336,22 @@
       const shieldMult = mStats.shieldDamageMult || 1;
       const tx = Math.cos(target.angle) * target.radius;
       const ty = Math.sin(target.angle) * target.radius;
+      const fireAngle = Math.atan2(ty - y, tx - x);
+      const isHeavyFire = mod.branch === 'heavy' || mod.type === 'torpedo';
+      mod.recoilUntil = simTimeMs + 115;
+      mod.recoilAngle = fireAngle;
+      mod.recoilStrength = isHeavyFire ? 5.5 : 3.2;
+      if (!motion.matches) {
+        muzzleFlashes.push({
+          x: x + Math.cos(fireAngle) * 18,
+          y: y + Math.sin(fireAngle) * 18,
+          angle: fireAngle,
+          color: mStats.color || '#3fe0c4',
+          size: isHeavyFire ? 13 : 8.5,
+          createdAt: simTimeMs,
+          expiresAt: simTimeMs + 95,
+        });
+      }
 
       // Projectile-based towers: Heavy Cannon & Torpedo Launcher
       if ((mod.type === 'turret' && mStats.aoeRadius > 0) || mod.type === 'torpedo') {
@@ -2952,7 +3022,53 @@
           view.sprite.style.setProperty('--aim', `${nextAim}rad`);
           view.aim = nextAim;
         }
+        if (!motion.matches && mod && simTimeMs < (mod.recoilUntil || -Infinity)) {
+          const t = Math.max(0, (mod.recoilUntil - simTimeMs) / 115);
+          const kick = (mod.recoilStrength || 3.2) * t * t;
+          const rx = -Math.cos(mod.recoilAngle || 0) * kick;
+          const ry = -Math.sin(mod.recoilAngle || 0) * kick;
+          view.sprite.style.setProperty('--recoil-x', `${rx.toFixed(2)}px`);
+          view.sprite.style.setProperty('--recoil-y', `${ry.toFixed(2)}px`);
+        } else if (view.sprite.style.getPropertyValue('--recoil-x') !== '0px') {
+          view.sprite.style.setProperty('--recoil-x', '0px');
+          view.sprite.style.setProperty('--recoil-y', '0px');
+        }
       }
+    }
+
+    // Draw directional muzzle flashes & sparks
+    for (const mf of muzzleFlashes) {
+      const life = Math.max(0, (mf.expiresAt - simTimeMs) / (mf.expiresAt - mf.createdAt));
+      if (life <= 0) continue;
+      combat.save();
+      combat.translate(mf.x, mf.y);
+      combat.rotate(mf.angle);
+      combat.globalAlpha = life * 0.92;
+      const len = mf.size * (0.7 + life * 0.8);
+      const wid = mf.size * 0.42 * life;
+      // Colored directional energy cone
+      combat.fillStyle = mf.color;
+      combat.beginPath();
+      combat.moveTo(0, -wid);
+      combat.lineTo(len, 0);
+      combat.lineTo(0, wid);
+      combat.closePath();
+      combat.fill();
+      // White-hot inner core
+      combat.fillStyle = '#ffffff';
+      combat.beginPath();
+      combat.arc(2, 0, Math.max(1.5, wid * 0.72), 0, fullTurn);
+      combat.fill();
+      // Twin spark streaks
+      combat.strokeStyle = mf.color;
+      combat.lineWidth = 1.4;
+      combat.beginPath();
+      combat.moveTo(len * 0.35, -wid * 0.8);
+      combat.lineTo(len * 1.15, -wid * 1.6);
+      combat.moveTo(len * 0.35, wid * 0.8);
+      combat.lineTo(len * 1.15, wid * 1.6);
+      combat.stroke();
+      combat.restore();
     }
 
     // Draw laser bolts & plasma chain lightning
@@ -3058,6 +3174,8 @@
     if (!initialized) return;
     audio?.unlock();
     audio?.playUiClick();
+    bgm?.start();
+    syncBgmMood();
     if (pendingOffline) {
       flow.openModal();
       syncFlowUI();
@@ -3106,6 +3224,18 @@
       audio.unlock();
       audio.playUiClick();
     }
+  });
+
+  $('bgm-btn')?.addEventListener('click', () => {
+    if (!bgm) return;
+    const enabled = bgm.toggleEnabled();
+    renderBgmButton();
+    if (enabled) {
+      bgm.start();
+      syncBgmMood();
+    }
+    audio?.unlock();
+    audio?.playUiClick();
   });
 
   $('pause-btn').addEventListener('click', () => {
@@ -3285,6 +3415,7 @@
   window.addEventListener('pagehide', () => {
     if (flow.getState().phase !== PHASES.TITLE) persistNow();
     persistMetaNow();
+    bgm?.dispose();
     threeStage?.dispose();
   });
   document.addEventListener('visibilitychange', () => {
@@ -3351,6 +3482,7 @@
     initialized = true;
     applyZoneVisuals(state.wave, false);
     renderMuteButton();
+    renderBgmButton();
     renderTitleScreen();
     syncFlowUI();
     renderHud();
