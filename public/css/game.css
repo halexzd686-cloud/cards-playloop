@@ -199,6 +199,11 @@ button:disabled { cursor: default; }
   padding: 4px 18px;
   color: #4a2c00;
   font: 800 var(--label)/1 var(--mono);
+  white-space: nowrap;
+}
+.banner > span {
+  white-space: nowrap;
+  flex: none;
 }
 .phases {
   grid-column: 1 / -1;
@@ -2220,12 +2225,13 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
   .bgm-vol { width: 42px; }
 }
 .early-call-btn {
-  margin-left: 6px;
-  padding: 2px 9px;
-  min-height: 24px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 209, 102, 0.85);
-  background: linear-gradient(145deg, rgba(255, 209, 102, 0.25), rgba(255, 138, 60, 0.22));
+  padding: 4px 11px;
+  min-height: 30px;
+  white-space: nowrap;
+  flex: none;
+  border-radius: 7px;
+  border: 1.5px solid rgba(255, 209, 102, 0.85);
+  background: linear-gradient(145deg, rgba(255, 209, 102, 0.28), rgba(255, 138, 60, 0.24));
   color: #ffe39b;
   font: 800 11px/1.2 var(--mono);
   text-shadow: none;

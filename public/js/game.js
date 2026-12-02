@@ -912,7 +912,7 @@
       $('start-game-btn').textContent = pendingOffline ? '查看离线战报并继续' : '继续守卫';
       $('title-reset-btn').hidden = false;
     } else {
-      $('title-desc').textContent = '部署深海防御塔、进化 Lv.6 唯一分支、收集深渊结晶永久强化前哨，挑战更高难度！';
+      $('title-desc').textContent = '深海六千米，前哨灯火未熄。布阵、守核、潜入更深处。';
       $('ts-label-1').textContent = '初始电力';
       $('ts-val-1').textContent = `⚡ ${state.maxPower}`;
       $('ts-label-2').textContent = '全塔共振';
