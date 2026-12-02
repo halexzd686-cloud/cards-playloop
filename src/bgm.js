@@ -3,26 +3,26 @@
 
   const BGM_ENABLED_KEY = 'abyss07_bgm_enabled_v1';
   const BGM_VOLUME_KEY = 'abyss07_bgm_volume_v1';
-  const DEFAULT_VOLUME = 0.24;
+  const DEFAULT_VOLUME = 0.58;
   const DUCK_FACTOR = 0.35;
   const SILENCE = 0.0001;
 
   const ZONE_PROFILES = Object.freeze({
     shallow: Object.freeze({
       id: 'shallow', rootHz: 110, scale: Object.freeze([1, 1.125, 1.25, 1.5, 1.667]),
-      stepMs: 920, filterHz: 680, padWave: 'sine', pulseWave: 'triangle', depthFeel: 'calm',
+      stepMs: 760, filterHz: 1250, padWave: 'triangle', pulseWave: 'triangle', depthFeel: 'calm',
     }),
     twilight: Object.freeze({
       id: 'twilight', rootHz: 98, scale: Object.freeze([1, 1.125, 1.2, 1.5, 1.6]),
-      stepMs: 780, filterHz: 560, padWave: 'triangle', pulseWave: 'sine', depthFeel: 'mysterious',
+      stepMs: 660, filterHz: 1050, padWave: 'triangle', pulseWave: 'sine', depthFeel: 'mysterious',
     }),
     midnight: Object.freeze({
       id: 'midnight', rootHz: 82.41, scale: Object.freeze([1, 1.067, 1.2, 1.414, 1.5]),
-      stepMs: 660, filterHz: 440, padWave: 'triangle', pulseWave: 'sawtooth', depthFeel: 'tense',
+      stepMs: 560, filterHz: 880, padWave: 'sawtooth', pulseWave: 'sawtooth', depthFeel: 'tense',
     }),
     abyss: Object.freeze({
       id: 'abyss', rootHz: 65.41, scale: Object.freeze([1, 1.067, 1.2, 1.333, 1.5]),
-      stepMs: 560, filterHz: 380, padWave: 'sawtooth', pulseWave: 'sawtooth', depthFeel: 'ominous',
+      stepMs: 480, filterHz: 740, padWave: 'sawtooth', pulseWave: 'sawtooth', depthFeel: 'ominous',
     }),
   });
 
@@ -210,24 +210,39 @@
       const time = ctx.currentTime;
       const step = stepIndex++;
       const seconds = stepMs() / 1000;
+
+      // Layer 1 — Warm Chord Pad (root drone + harmonic fifth companion).
       if (step % 4 === 0) {
         tone(time, {
-          frequency: dronePitch(profile), duration: seconds * 3.8, attack: seconds * 1.2,
-          peak: 0.16, type: profile.padWave, drone: true,
+          frequency: dronePitch(profile), duration: seconds * 3.8, attack: seconds * 0.9,
+          peak: 0.28, type: profile.padWave, drone: true,
         });
-      }
-      if (step % 2 === 0 || boss) {
-        const interval = profile.scale[(step + Math.floor(step / 4)) % profile.scale.length];
-        const register = step % 8 === 6 ? 3 : 2;
         tone(time, {
-          frequency: profile.rootHz * register * interval, duration: seconds * 0.8,
-          attack: 0.035, peak: 0.075, type: profile.padWave === 'sine' ? 'triangle' : 'sine',
+          frequency: dronePitch(profile) * 1.5, duration: seconds * 3.6, attack: seconds * 1.1,
+          peak: 0.14, type: 'sine', drone: false,
         });
       }
+
+      // Layer 2 — Rhythmic Deep Bassline.
       if (boss) {
         tone(time, {
           frequency: profile.rootHz * 0.5, endFrequency: profile.rootHz * 0.42,
-          duration: seconds * 0.52, attack: 0.022, peak: 0.13, type: profile.pulseWave,
+          duration: seconds * 0.48, attack: 0.015, peak: 0.30, type: profile.pulseWave,
+        });
+      } else if (step % 2 === 0) {
+        tone(time, {
+          frequency: profile.rootHz * (step % 4 === 0 ? 1 : 0.75),
+          duration: seconds * 0.65, attack: 0.02, peak: 0.24, type: 'triangle',
+        });
+      }
+
+      // Layer 3 — Bioluminescent Sonar Arpeggio.
+      if (boss || step % 2 === 0 || step % 4 === 3) {
+        const interval = profile.scale[(step + Math.floor(step / 4)) % profile.scale.length];
+        const register = step % 8 === 6 ? 3 : 2;
+        tone(time, {
+          frequency: profile.rootHz * register * interval, duration: seconds * 0.75,
+          attack: 0.025, peak: 0.18, type: 'triangle',
         });
       }
     }

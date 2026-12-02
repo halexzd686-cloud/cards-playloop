@@ -94,6 +94,8 @@
 
   const VALID_BOSS_IDS = Object.freeze(['leviathan', 'siren', 'colossus', 'overlord']);
 
+  const VALID_ENCOUNTER_IDS = Object.freeze(['small', 'medium', 'giant', 'eel', 'splitter', 'aegis', 'frostbite', 'jammer', 'bulwark', 'phantom', 'insulator', 'boss:leviathan', 'boss:siren', 'boss:colossus', 'boss:overlord']);
+
   function isValidDifficulty(id) {
     return typeof id === 'string' && Object.hasOwn(DIFFICULTIES, id);
   }
@@ -138,6 +140,7 @@
         bestWaveByDifficulty: { standard: 1, abyss: 1, nightmare: 1 },
         totalKills: 0,
         bossesDefeated: [],
+        encounteredEnemies: [],
         stagesCleared: 0,
         difficultiesCleared: [],
         maxTierReached: 1,
@@ -210,6 +213,7 @@
 
     const totalKills = Math.max(0, Number.isFinite(careerRaw.totalKills) ? Math.floor(careerRaw.totalKills) : 0);
     const bossesDefeated = dedupeFilter(careerRaw.bossesDefeated, VALID_BOSS_IDS);
+    const encounteredEnemies = dedupeFilter(careerRaw.encounteredEnemies, VALID_ENCOUNTER_IDS);
     const stagesCleared = Math.max(0, Number.isFinite(careerRaw.stagesCleared) ? Math.floor(careerRaw.stagesCleared) : 0);
     const difficultiesCleared = dedupeFilter(careerRaw.difficultiesCleared, DIFFICULTY_ORDER);
     const maxTierReached = clampInteger(careerRaw.maxTierReached, 1, 3);
@@ -228,6 +232,7 @@
         bestWaveByDifficulty,
         totalKills,
         bossesDefeated,
+        encounteredEnemies,
         stagesCleared,
         difficultiesCleared,
         maxTierReached,
@@ -336,6 +341,31 @@
     };
   }
 
+  function markEnemyEncountered(metaState, enemyKey, now = Date.now()) {
+    const clean = sanitizeMetaState(metaState, now);
+
+    if (!VALID_ENCOUNTER_IDS.includes(enemyKey)) {
+      return { ok: false, isNew: false, state: clean };
+    }
+
+    if (clean.career.encounteredEnemies.includes(enemyKey)) {
+      return { ok: true, isNew: false, state: clean };
+    }
+
+    return {
+      ok: true,
+      isNew: true,
+      state: {
+        ...clean,
+        updatedAt: now,
+        career: {
+          ...clean.career,
+          encounteredEnemies: [...clean.career.encounteredEnemies, enemyKey],
+        },
+      },
+    };
+  }
+
   const API = {
     META_SAVE_KEY,
     META_SCHEMA_VERSION,
@@ -344,6 +374,7 @@
     TALENT_ORDER,
     TALENTS,
     VALID_BOSS_IDS,
+    VALID_ENCOUNTER_IDS,
     isValidDifficulty,
     getDifficulty,
     computeStageClearCrystals,
@@ -357,6 +388,7 @@
     upgradeTalent,
     grantCrystals,
     computeTalentBonuses,
+    markEnemyEncountered,
   };
 
   globalThis.AbyssMeta = API;

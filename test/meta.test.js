@@ -28,6 +28,7 @@ test('browser global and CommonJS export expose the same AbyssMeta API', () => {
   assert.equal(typeof Meta.upgradeTalent, 'function');
   assert.equal(typeof Meta.grantCrystals, 'function');
   assert.equal(typeof Meta.computeTalentBonuses, 'function');
+  assert.equal(typeof Meta.markEnemyEncountered, 'function');
 });
 
 test('constants match the V5.1 meta contract', () => {
@@ -37,6 +38,11 @@ test('constants match the V5.1 meta contract', () => {
   assert.deepEqual(Meta.DIFFICULTY_ORDER, ['standard', 'abyss', 'nightmare']);
   assert.deepEqual(Meta.TALENT_ORDER, ['startScrap', 'basePower', 'allDamage', 'coreArmor', 'chestReroll']);
   assert.deepEqual(Meta.VALID_BOSS_IDS, ['leviathan', 'siren', 'colossus', 'overlord']);
+  assert.deepEqual(Meta.VALID_ENCOUNTER_IDS, [
+    'small', 'medium', 'giant', 'eel', 'splitter', 'aegis', 'frostbite',
+    'jammer', 'bulwark', 'phantom', 'insulator',
+    'boss:leviathan', 'boss:siren', 'boss:colossus', 'boss:overlord',
+  ]);
 });
 
 test('DIFFICULTIES is a frozen map of three frozen difficulty objects with exact stats', () => {
@@ -138,8 +144,9 @@ test('TALENTS is a frozen map of frozen talent objects with frozen cost arrays',
   });
 });
 
-test('VALID_BOSS_IDS is a frozen ordered array', () => {
+test('VALID_BOSS_IDS and VALID_ENCOUNTER_IDS are frozen ordered arrays', () => {
   assert.equal(Object.isFrozen(Meta.VALID_BOSS_IDS), true);
+  assert.equal(Object.isFrozen(Meta.VALID_ENCOUNTER_IDS), true);
 });
 
 test('isValidDifficulty accepts only known string difficulty ids', () => {
@@ -213,6 +220,7 @@ test('createDefaultMetaState returns the full default shape', () => {
       bestWaveByDifficulty: { standard: 1, abyss: 1, nightmare: 1 },
       totalKills: 0,
       bossesDefeated: [],
+      encounteredEnemies: [],
       stagesCleared: 0,
       difficultiesCleared: [],
       maxTierReached: 1,
@@ -270,6 +278,7 @@ test('sanitizeMetaState sanitizes career fields', () => {
       bestWaveByDifficulty: { standard: 0, abyss: -3, nightmare: 42.7 },
       totalKills: -5,
       bossesDefeated: ['leviathan', 'leviathan', 'bogus', 'siren', 42],
+      encounteredEnemies: ['small', 'small', 'bogus', 'eel', 42, 'boss:leviathan'],
       stagesCleared: -1,
       difficultiesCleared: ['abyss', 'bogus', 'abyss', 'nightmare'],
       maxTierReached: 99,
@@ -282,6 +291,7 @@ test('sanitizeMetaState sanitizes career fields', () => {
     bestWaveByDifficulty: { standard: 1, abyss: 1, nightmare: 42 },
     totalKills: 0,
     bossesDefeated: ['leviathan', 'siren'],
+    encounteredEnemies: ['small', 'eel', 'boss:leviathan'],
     stagesCleared: 0,
     difficultiesCleared: ['abyss', 'nightmare'],
     maxTierReached: 3,
@@ -319,6 +329,7 @@ test('saveMetaState and loadMetaState round-trip a meta state', () => {
   initial.career.bestWaveByDifficulty.nightmare = 18;
   initial.career.totalKills = 700;
   initial.career.bossesDefeated = ['leviathan', 'siren'];
+  initial.career.encounteredEnemies = ['small', 'eel', 'boss:leviathan'];
   initial.career.stagesCleared = 6;
   initial.career.difficultiesCleared = ['abyss'];
   initial.career.maxTierReached = 2;
@@ -506,6 +517,56 @@ test('grantCrystals ignores invalid or non-positive amounts', () => {
     assert.equal(res.state.crystals, 10);
     assert.equal(res.state.totalCrystalsEarned, 20);
   }
+});
+
+test('markEnemyEncountered records new valid enemies immutably', () => {
+  const initial = Meta.createDefaultMetaState(1000);
+  const snapshot = JSON.stringify(initial);
+
+  const result = Meta.markEnemyEncountered(initial, 'eel', 5000);
+  assert.equal(result.ok, true);
+  assert.equal(result.isNew, true);
+  assert.equal(result.state.updatedAt, 5000);
+  assert.deepEqual(result.state.career.encounteredEnemies, ['eel']);
+
+  assert.equal(initial.career.encounteredEnemies.length, 0);
+  assert.equal(JSON.stringify(initial), snapshot);
+
+  const second = Meta.markEnemyEncountered(result.state, 'boss:leviathan', 6000);
+  assert.equal(second.ok, true);
+  assert.equal(second.isNew, true);
+  assert.deepEqual(second.state.career.encounteredEnemies, ['eel', 'boss:leviathan']);
+  assert.equal(second.state.updatedAt, 6000);
+});
+
+test('markEnemyEncountered dedupes existing enemies and rejects unknown keys', () => {
+  const state = Meta.createDefaultMetaState(1000);
+  state.career.encounteredEnemies = ['small', 'medium'];
+  state.updatedAt = 1000;
+
+  const existing = Meta.markEnemyEncountered(state, 'small', 5000);
+  assert.equal(existing.ok, true);
+  assert.equal(existing.isNew, false);
+  assert.equal(existing.state.updatedAt, 1000);
+  assert.deepEqual(existing.state.career.encounteredEnemies, ['small', 'medium']);
+
+  for (const key of ['bogus', 'boss:bogus', null, undefined, 42, {}]) {
+    const res = Meta.markEnemyEncountered(state, key, 5000);
+    assert.equal(res.ok, false);
+    assert.equal(res.isNew, false);
+    assert.deepEqual(res.state.career.encounteredEnemies, ['small', 'medium']);
+  }
+});
+
+test('markEnemyEncountered sanitizes raw encounteredEnemies before appending', () => {
+  const result = Meta.markEnemyEncountered({
+    career: { encounteredEnemies: ['small', 'small', 'bogus', 'eel', 42] },
+  }, 'boss:siren', 5000);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.isNew, true);
+  assert.deepEqual(result.state.career.encounteredEnemies, ['small', 'eel', 'boss:siren']);
+  assert.equal(result.state.updatedAt, 5000);
 });
 
 test('computeTalentBonuses sanitizes partial levels', () => {
