@@ -122,9 +122,9 @@ function createMapScrollStage(canvas, { onPose } = {}) {
   goldLight.position.set(3, 2.5, 3);
   scene.add(goldLight);
 
-  const SHEET_W = 4.35;
-  const SHEET_H = 4.05;
-  const ROLLER_R = 0.135;
+  const SHEET_W = 4.05;
+  const SHEET_H = 5.45;
+  const ROLLER_R = 0.13;
 
   const uniforms = {
     uProgress: { value: 0.02 },
@@ -222,14 +222,14 @@ function createMapScrollStage(canvas, { onPose } = {}) {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Dynamically fit full scroll + roller end-caps + tilt margin inside frustum (zero corner clipping!)
-    const halfW = SHEET_W * 0.5 + 0.58;
-    const halfH = SHEET_H * 0.5 + 0.42;
+    // Dynamically fit full tall scroll + roller end-caps + tilt margin inside frustum (zero corner clipping!)
+    const halfW = SHEET_W * 0.5 + 0.48;
+    const halfH = SHEET_H * 0.5 + 0.36;
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const tanHalf = Math.tan(vFov / 2);
     const distH = halfH / tanHalf;
-    const distW = halfW / (tanHalf * Math.max(0.55, camera.aspect));
-    camera.position.z = Math.max(distH, distW) * 1.1;
+    const distW = halfW / (tanHalf * Math.max(0.5, camera.aspect));
+    camera.position.z = Math.max(distH, distW) * 1.05;
     camera.updateProjectionMatrix();
 
     // Compute exact projected pixel dimensions of the scroll sheet so DOM overlay locks inside it
