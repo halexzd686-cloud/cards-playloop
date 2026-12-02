@@ -9,12 +9,20 @@
   const DISTANCE_TO_SLOT = 96;
   const BASE_SLOTS = 3;
   const RING_SLOT_COUNTS = Object.freeze([3, 4, 6]);
+  const RING_BONUSES = Object.freeze([
+    Object.freeze({ ring: 0, name: '内环 · 核卫', rangeMult: 1, damageMult: 1, auraRadius: 135 }),
+    Object.freeze({ ring: 1, name: '中环 · 枢纽', rangeMult: 1.05, damageMult: 1, auraRadius: 175 }),
+    Object.freeze({ ring: 2, name: '外环 · 截击', rangeMult: 1.15, damageMult: 1.06, auraRadius: 150 }),
+  ]);
   const MAX_BASE_TIER = 3;
   const MAX_SLOTS = 13;
   const TECH_MAX_LEVEL = 5;
   const DEFAULT_TECH = Object.freeze({ firepower: 0, salvage: 0, hull: 0 });
   const MAX_LEVEL = 6;
   const BRANCH_LEVEL = 6;
+  const OVERCLOCK_DURATION_MS = 15000;
+  const OVERCLOCK_RATE_MULT = 1.75;
+  const OVERCLOCK_CRIT_BONUS = 0.25;
   const STARTING_SCRAP = 60;
   const REFUND_RATE = 0.7;
   const SPEED_OPTIONS = [1, 2, 4];
@@ -22,6 +30,7 @@
   const BASE_UNLOCKED_MODULES = Object.freeze(['turret', 'sonar', 'armor']);
   const CHEST_POOL_MODULES = Object.freeze(['torpedo', 'laser', 'emp', 'drone', 'gravity', 'acid', 'amplifier', 'harvester']);
   const ATTACKING_MODULE_TYPES = Object.freeze(['turret', 'torpedo', 'laser', 'emp', 'drone', 'gravity', 'acid']);
+  const ENERGY_MODULE_TYPES = Object.freeze(['laser', 'emp']);
   const TARGET_PRIORITIES = Object.freeze(['nearest', 'strongest', 'shielded', 'jammer']);
   const TARGET_PRIORITY_LABELS = Object.freeze({ nearest: '最近', strongest: '高血', shielded: '破盾', jammer: '反干扰' });
 
@@ -489,11 +498,19 @@
     giant: { name: '深渊巨兽', baseHp: 180, speed: 14, damage: 32, scrap: 90 },
     eel: { name: '电鳗潜行者', baseHp: 11, speed: 44, damage: 9, scrap: 12, trait: 'fast' },
     splitter: { name: '分裂母体', baseHp: 68, speed: 19, damage: 16, scrap: 30, trait: 'split', splitCount: 2 },
+    phantom: {
+      name: '幽灵潜行体', baseHp: 38, speed: 31, damage: 13, scrap: 24,
+      trait: 'stealth', stealth: true,
+    },
     aegis: { name: '深海盾卫', baseHp: 85, baseShield: 55, speed: 17, damage: 18, scrap: 38, trait: 'shield' },
     frostbite: { name: '冰霜潜伏者', baseHp: 64, speed: 26, damage: 15, scrap: 34, trait: 'immune_freeze', immuneFreeze: true },
     jammer: {
       name: '脉冲干扰鳐', baseHp: 78, speed: 22, damage: 14, scrap: 42, trait: 'jammer',
       jamTargets: 1, jamDurationMs: 2600, jamIntervalMs: 5500,
+    },
+    insulator: {
+      name: '绝缘水母', baseHp: 96, speed: 20, damage: 17, scrap: 36,
+      trait: 'immune_energy', immuneEnergy: true,
     },
     bulwark: {
       name: '重甲深渊壳', baseHp: 135, speed: 14, damage: 24, scrap: 54, trait: 'armor_resist',
@@ -803,6 +820,17 @@
     return MAX_BASE_TIER;
   }
 
+  function getRingForSlot(slot) {
+    if (typeof slot !== 'number') return 0;
+    if (slot >= getSlotCapacityForTier(2)) return 2;
+    if (slot >= BASE_SLOTS) return 1;
+    return 0;
+  }
+
+  function getRingBonusForSlot(slot) {
+    return RING_BONUSES[getRingForSlot(slot)];
+  }
+
   function getOutpostUpgradeCost(state, kind) {
     if (kind === 'base') {
       const tier = state.baseTier ?? 1;
@@ -983,6 +1011,27 @@
     return BOSS_PROFILES.overlord;
   }
 
+  function getWaveScrapDecay(wave) {
+    const w = Math.max(1, Math.floor(Number.isFinite(wave) ? wave : 1));
+    if (w <= 10) return 1;
+    if (w <= 20) return 0.72;
+    if (w <= 30) return 0.50;
+    return 0.35;
+  }
+
+  function getOverclockCost(wave) {
+    const w = Math.max(1, Math.floor(Number.isFinite(wave) ? wave : 1));
+    return Math.round(160 + w * 8);
+  }
+
+  function computeEarlyCallBonus(wave, remainingMs, totalWaitMs = 1600) {
+    const w = Math.max(1, Math.floor(Number.isFinite(wave) ? wave : 1));
+    const safeTotal = Number.isFinite(totalWaitMs) && totalWaitMs > 0 ? totalWaitMs : 1600;
+    const ratio = Math.max(0, Math.min(1, (Number.isFinite(remainingMs) ? remainingMs : 0) / safeTotal));
+    if (ratio <= 0) return 0;
+    return Math.max(1, Math.round((12 + w * 3) * getWaveScrapDecay(w) * ratio));
+  }
+
   function generateWave(waveNumber) {
     const wave = Math.max(1, Math.floor(waveNumber));
     const tier = Math.floor((wave - 1) / 10);
@@ -990,7 +1039,7 @@
     const isMiniBoss = !isBoss && wave % 5 === 0;
     const hpScale = 1 + (wave - 1) * 0.18 + tier * 0.45;
     const dmgScale = 1 + (wave - 1) * 0.08;
-    const scrapScale = 1 + (wave - 1) * 0.14 + tier * 0.25;
+    const scrapScale = (1 + (wave - 1) * 0.05) * getWaveScrapDecay(wave);
 
     const makeGroup = (kind, count, extraHpMult = 1, extraScrapMult = 1) => {
       const base = ENEMIES[kind];
@@ -1020,6 +1069,10 @@
       const splitterCount = Math.min(5, 1 + Math.floor((wave - 6) / 3));
       spawn.push(makeGroup('splitter', splitterCount));
     }
+    if (wave >= 7) {
+      const phantomCount = Math.min(6, 2 + Math.floor((wave - 7) / 3));
+      spawn.push({ ...makeGroup('phantom', phantomCount), stealth: true });
+    }
     if (wave >= 8) {
       const aegisCount = Math.min(5, 1 + Math.floor((wave - 8) / 3));
       const shield = Math.round(ENEMIES.aegis.baseShield * hpScale);
@@ -1034,6 +1087,10 @@
       const jammerCount = Math.min(4, 1 + Math.floor((wave - 12) / 4));
       const { jamTargets, jamDurationMs, jamIntervalMs } = ENEMIES.jammer;
       spawn.push({ ...makeGroup('jammer', jammerCount), jamTargets, jamDurationMs, jamIntervalMs });
+    }
+    if (wave >= 14) {
+      const insulatorCount = Math.min(5, 1 + Math.floor((wave - 14) / 3));
+      spawn.push({ ...makeGroup('insulator', insulatorCount), immuneEnergy: true });
     }
     if (wave >= 21) {
       const bulwarkCount = Math.min(5, 1 + Math.floor((wave - 21) / 3));
@@ -1061,8 +1118,9 @@
       });
     }
 
-    const clearBonus = Math.round((18 + wave * 6) * (isBoss ? 2.5 : 1));
-    return { wave, isBoss, isMiniBoss, clearBonus, spawn };
+    const clearBonus = Math.round((16 + wave * 4) * getWaveScrapDecay(wave) * (isBoss ? 2.2 : 1));
+    const sectorAngle = (((wave - 1) * 0.61803398875) % 1) * Math.PI * 2;
+    return { wave, isBoss, isMiniBoss, clearBonus, sectorAngle, spawn };
   }
 
   const API = {
@@ -1074,12 +1132,16 @@
     DISTANCE_TO_SLOT,
     BASE_SLOTS,
     RING_SLOT_COUNTS,
+    RING_BONUSES,
     MAX_BASE_TIER,
     MAX_SLOTS,
     TECH_MAX_LEVEL,
     DEFAULT_TECH,
     MAX_LEVEL,
     BRANCH_LEVEL,
+    OVERCLOCK_DURATION_MS,
+    OVERCLOCK_RATE_MULT,
+    OVERCLOCK_CRIT_BONUS,
     STARTING_SCRAP,
     REFUND_RATE,
     SPEED_OPTIONS,
@@ -1087,6 +1149,7 @@
     BASE_UNLOCKED_MODULES,
     CHEST_POOL_MODULES,
     ATTACKING_MODULE_TYPES,
+    ENERGY_MODULE_TYPES,
     TARGET_PRIORITIES,
     TARGET_PRIORITY_LABELS,
     OUTPOST_UPGRADES,
@@ -1110,12 +1173,17 @@
     applyUpgrade,
     getSlotCapacityForTier,
     getMinTierForSlots,
+    getRingForSlot,
+    getRingBonusForSlot,
     getOutpostUpgradeCost,
     canPurchaseOutpostUpgrade,
     applyOutpostUpgrade,
     computeLoadoutStats,
     canPlaceModule,
     getBossProfileForWave,
+    getWaveScrapDecay,
+    getOverclockCost,
+    computeEarlyCallBonus,
     generateWave,
   };
 
