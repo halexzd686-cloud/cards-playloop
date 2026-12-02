@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Storage = require('../src/storage.js');
+const Expedition = require('../src/expedition.js');
 
 const DEFAULT_TOWER_STATS = { priority: 'nearest', totalDamage: 0, kills: 0 };
 
@@ -31,10 +32,10 @@ test('saveState and loadState round-trip outpost expansion and tech', () => {
 
   const saved = Storage.saveState(initial, mem, 5000);
   assert.equal(saved.ok, true);
-  assert.equal(Storage.SCHEMA_VERSION, 6);
+  assert.equal(Storage.SCHEMA_VERSION, 7);
   assert.deepEqual(saved.state, {
     ...initial,
-    version: 6,
+    version: 7,
     savedAt: 5000,
     loadout: [
       { ...initial.loadout[0], branch: null, ...DEFAULT_TOWER_STATS },
@@ -47,7 +48,7 @@ test('saveState and loadState round-trip outpost expansion and tech', () => {
   assert.deepEqual(loaded, { found: true, state: saved.state });
 });
 
-test('Storage V6 round-trips unlocked modules and a pending chest', () => {
+test('Storage V7 round-trips unlocked modules and a pending chest', () => {
   const mem = memoryStorage();
   const initial = Storage.createDefaultState(1000);
   initial.unlockedModules.push('laser', 'harvester');
@@ -64,7 +65,7 @@ test('Storage V6 round-trips unlocked modules and a pending chest', () => {
   assert.deepEqual(Storage.loadState(mem, 9000), { found: true, state: saved.state });
 });
 
-test('Storage V6 round-trips each run difficulty', () => {
+test('Storage V7 round-trips each run difficulty', () => {
   assert.equal(Storage.createDefaultState(1000).difficulty, 'standard');
   for (const difficulty of ['standard', 'abyss', 'nightmare']) {
     const mem = memoryStorage();
@@ -73,6 +74,67 @@ test('Storage V6 round-trips each run difficulty', () => {
     assert.equal(saved.state.difficulty, difficulty);
     assert.deepEqual(Storage.loadState(mem, 9000), { found: true, state: saved.state });
   }
+});
+
+test('Storage V7 round-trips an expedition with an active encounter and keeps it playable', () => {
+  const mem = memoryStorage();
+  const initial = Expedition.createExpeditionState(() => 0.1);
+  const first = Expedition.enterNode(initial, 'a1-r0-c0');
+  const { state } = Expedition.completeActiveNode(first.state);
+  const [nextId] = Expedition.getSelectableNodeIds(state);
+  const { state: expedition } = Expedition.enterNode({
+    ...state,
+    relics: ['sample-relic'],
+    seenEvents: ['sample-event'],
+  }, nextId);
+
+  const saved = Storage.saveState({ expedition: { ...expedition, extra: 'discard' } }, mem, 5000);
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.state.expedition, expedition);
+  assert.notEqual(saved.state.expedition.completedNodes, expedition.completedNodes);
+
+  const loaded = Storage.loadState(mem, 9000);
+  assert.deepEqual(loaded, { found: true, state: saved.state });
+  assert.deepEqual(JSON.parse(Storage.exportSaveJson(loaded.state)).expedition, expedition);
+  const resumed = Expedition.completeActiveNode(loaded.state.expedition);
+  assert.equal(resumed.ok, true);
+  assert.deepEqual(resumed.state.completedNodes, [first.node.id, nextId]);
+});
+
+test('loadState migrates a V6 save to V7 while preserving existing progress', () => {
+  const mem = memoryStorage();
+  const legacy = {
+    ...Storage.createDefaultState(1000),
+    version: 6,
+    difficulty: 'nightmare',
+    scrap: 340,
+    wave: 20,
+    bestWave: 22,
+    unlockedModules: ['turret', 'sonar', 'armor', 'laser'],
+    pendingChest: { stage: 2, choices: ['torpedo'], rerollsLeft: 3 },
+  };
+  delete legacy.expedition;
+  mem.setItem(Storage.SAVE_KEY, JSON.stringify(legacy));
+
+  assert.deepEqual(Storage.loadState(mem, 2000), {
+    found: true,
+    state: { ...legacy, version: 7, expedition: null },
+  });
+});
+
+test('sanitizeState clears invalid expedition snapshots and defaults malformed progress fields', () => {
+  const map = { nodes: [] };
+  for (const expedition of [null, 1, [], {}, { act: 0, map }, { act: 5, map },
+    { act: 2.5, map }, { act: '2', map }, { act: 2 }, { act: 2, map: { nodes: {} } }]) {
+    assert.equal(Storage.sanitizeState({ expedition }).expedition, null);
+  }
+  const expedition = {
+    act: 4, map, currentNodeId: 1, activeNodeId: {}, completedNodes: null, relics: 'relic', seenEvents: {}, victory: 'true',
+  };
+  assert.deepEqual(Storage.sanitizeState({ expedition }).expedition, {
+    act: 4, map, currentNodeId: null, activeNodeId: null, completedNodes: [], relics: [], seenEvents: [], victory: false,
+  });
+  assert.equal(Storage.sanitizeState({ expedition: { ...expedition, victory: true } }).expedition.victory, true);
 });
 
 test('sanitizeState defaults invalid difficulties to standard', () => {
@@ -88,13 +150,13 @@ test('loadState migrates a V5 save with a pending chest and no difficulty', () =
 
   const { found, state } = Storage.loadState(mem, 2000);
   assert.equal(found, true);
-  assert.equal(state.version, 6);
+  assert.equal(state.version, 7);
   assert.equal(state.difficulty, 'standard');
   assert.equal(state.wave, 20);
   assert.deepEqual(state.pendingChest, { ...pendingChest, rerollsLeft: 0 });
 });
 
-test('Storage V6 round-trips a pending chest with sanitized rerolls', () => {
+test('Storage V7 round-trips a pending chest with sanitized rerolls', () => {
   for (const [rawRerolls, expectedRerolls] of [
     [3, 3], [-1, 0], [99, 5], [2.9, 2], ['3', 0], [Infinity, 0], [undefined, 0],
   ]) {
@@ -149,7 +211,7 @@ test('loadState migrates a V4 save with the three base modules unlocked and no c
 
   const { found, state } = Storage.loadState(mem, 2000);
   assert.equal(found, true);
-  assert.equal(state.version, 6);
+  assert.equal(state.version, 7);
   assert.equal(state.wave, 12);
   assert.equal(state.scrap, 430);
   assert.deepEqual(state.tech, { firepower: 2, salvage: 1, hull: 3 });
@@ -200,7 +262,7 @@ test('loadState migrates legacy level 6 and level 8 modules from the V1 key', ()
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 6);
+  assert.equal(state.version, 7);
   assert.equal(state.savedAt, 5000);
   assert.equal(state.wave, 12);
   assert.equal(state.bestWave, 14);
@@ -229,7 +291,7 @@ test('loadState migrates V2 outpost limits and preserves branch choices', () => 
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 6);
+  assert.equal(state.version, 7);
   assert.equal(state.baseTier, 3);
   assert.equal(state.maxSlots, 8);
   assert.equal(state.maxPower, 14);
@@ -249,7 +311,7 @@ test('loadState infers tier 2 for a V3 save with five unlocked slots', () => {
 
   const { found, state } = Storage.loadState(mem, 9000);
   assert.equal(found, true);
-  assert.equal(state.version, 6);
+  assert.equal(state.version, 7);
   assert.equal(state.baseTier, 2);
   assert.equal(state.maxSlots, 5);
   assert.equal(state.maxPower, 12);

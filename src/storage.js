@@ -6,7 +6,7 @@
     : globalThis.AbyssEngine;
 
   const SAVE_KEY = 'abyss07_idle_save_v1';
-  const SCHEMA_VERSION = 6;
+  const SCHEMA_VERSION = 7;
   const VALID_DIFFICULTIES = Object.freeze(['standard', 'abyss', 'nightmare']);
 
   function createDefaultState(now = Date.now()) {
@@ -27,6 +27,7 @@
       loadout: Array(engine.BASE_SLOTS).fill(null),
       unlockedModules: [...engine.BASE_UNLOCKED_MODULES],
       pendingChest: null,
+      expedition: null,
     };
   }
 
@@ -99,6 +100,23 @@
       }
     }
 
+    let expedition = null;
+    const snapshot = raw.expedition;
+    if (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) &&
+        Number.isInteger(snapshot.act) && snapshot.act >= 1 && snapshot.act <= 4 &&
+        Array.isArray(snapshot.map?.nodes)) {
+      expedition = {
+        act: snapshot.act,
+        map: snapshot.map,
+        currentNodeId: typeof snapshot.currentNodeId === 'string' ? snapshot.currentNodeId : null,
+        completedNodes: Array.isArray(snapshot.completedNodes) ? [...snapshot.completedNodes] : [],
+        activeNodeId: typeof snapshot.activeNodeId === 'string' ? snapshot.activeNodeId : null,
+        relics: Array.isArray(snapshot.relics) ? [...snapshot.relics] : [],
+        seenEvents: Array.isArray(snapshot.seenEvents) ? [...snapshot.seenEvents] : [],
+        victory: snapshot.victory === true,
+      };
+    }
+
     const stats = engine.computeLoadoutStats(loadout, maxPower, engine.CORE_HP, tech);
     const wave = Number.isInteger(raw.wave) && raw.wave >= 1 ? raw.wave : 1;
     const bestWave = Number.isInteger(raw.bestWave) && raw.bestWave >= wave ? raw.bestWave : wave;
@@ -125,6 +143,7 @@
       loadout,
       unlockedModules: [...unlockedModules],
       pendingChest,
+      expedition,
     };
   }
 
