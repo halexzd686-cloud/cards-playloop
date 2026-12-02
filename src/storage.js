@@ -6,12 +6,14 @@
     : globalThis.AbyssEngine;
 
   const SAVE_KEY = 'abyss07_idle_save_v1';
-  const SCHEMA_VERSION = 5;
+  const SCHEMA_VERSION = 6;
+  const VALID_DIFFICULTIES = Object.freeze(['standard', 'abyss', 'nightmare']);
 
   function createDefaultState(now = Date.now()) {
     return {
       version: SCHEMA_VERSION,
       savedAt: now,
+      difficulty: 'standard',
       scrap: engine.STARTING_SCRAP,
       wave: 1,
       bestWave: 1,
@@ -37,6 +39,7 @@
     const base = createDefaultState(now);
     if (!raw || typeof raw !== 'object') return base;
 
+    const difficulty = VALID_DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : base.difficulty;
     const maxSlots = clampInteger(raw.maxSlots, engine.BASE_SLOTS, engine.MAX_SLOTS);
     const minTier = engine.getMinTierForSlots(maxSlots);
     const baseTier = Number.isInteger(raw.baseTier) && raw.baseTier >= 1 && raw.baseTier <= engine.MAX_BASE_TIER
@@ -91,7 +94,9 @@
       const choices = [...new Set(chest.choices.filter((type) =>
         engine.CHEST_POOL_MODULES.includes(type) && !unlockedModules.has(type)
       ))];
-      if (choices.length >= 1 && choices.length <= 2) pendingChest = { stage: chest.stage, choices };
+      if (choices.length >= 1 && choices.length <= 2) {
+        pendingChest = { stage: chest.stage, choices, rerollsLeft: clampInteger(chest.rerollsLeft, 0, 5) };
+      }
     }
 
     const stats = engine.computeLoadoutStats(loadout, maxPower, engine.CORE_HP, tech);
@@ -106,6 +111,7 @@
     return {
       version: SCHEMA_VERSION,
       savedAt,
+      difficulty,
       scrap,
       wave,
       bestWave,
