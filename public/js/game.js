@@ -288,6 +288,7 @@
   let nextWaveTotalWaitMs = 4500;
   let mapOpen = false;
   let mapCanDismiss = false;
+  let mapScroll3D = null;
   let nodeWavesRemaining = 0;
   let activeNodeMutator = null;
   let relicOnPicked = null;
@@ -970,25 +971,16 @@
     const completed = new Set(exp.completedNodes || []);
     const nodeById = new Map(exp.map.nodes.map((n) => [n.id, n]));
 
-    // Draw antique nautical chart SVG: compass rose, bathymetry contours, depth ruler & ink curves
+    // Draw glowing deep-sea holographic sonar curves & depth ruler
     const svg = $('map-svg');
     const W = 660;
     const H = 680;
-    let lines = `
-      <g opacity="0.22" stroke="#5b3a1e" fill="none">
-        <circle cx="575" cy="96" r="46" stroke-width="1.3" stroke-dasharray="3 3"/>
-        <circle cx="575" cy="96" r="34" stroke-width="1"/>
-        <polygon points="575,42 582,88 628,96 582,104 575,150 568,104 522,96 568,88" fill="rgba(105,65,28,0.22)" stroke-width="1.2"/>
-        <text x="575" y="36" text-anchor="middle" fill="#4b2e14" font-family="serif" font-size="13" font-weight="700">N</text>
-        <ellipse cx="140" cy="480" rx="115" ry="62" stroke-width="1" stroke-dasharray="6 5"/>
-        <ellipse cx="140" cy="480" rx="74" ry="38" stroke-width="0.9" stroke-dasharray="4 4"/>
-        <ellipse cx="525" cy="540" rx="100" ry="54" stroke-width="1" stroke-dasharray="6 5"/>
-      </g>`;
+    let lines = '';
     for (let r = 0; r < 6; r++) {
       const ry = (0.09 + r * 0.164) * H;
       const tag = r === 5 ? 'BOSS' : `L${r + 1}`;
-      lines += `<line x1="48" y1="${ry.toFixed(1)}" x2="${W - 24}" y2="${ry.toFixed(1)}" stroke="rgba(96,62,28,0.16)" stroke-width="1" stroke-dasharray="3 6"/>`;
-      lines += `<text x="14" y="${(ry + 4).toFixed(1)}" fill="rgba(92,56,24,0.72)" font-family="monospace" font-size="11" font-weight="800">${tag}</text>`;
+      lines += `<line x1="48" y1="${ry.toFixed(1)}" x2="${W - 24}" y2="${ry.toFixed(1)}" stroke="rgba(63,224,196,0.12)" stroke-width="1" stroke-dasharray="3 6"/>`;
+      lines += `<text x="14" y="${(ry + 4).toFixed(1)}" fill="rgba(120,224,212,0.72)" font-family="monospace" font-size="11" font-weight="800">${tag}</text>`;
     }
     const mapY = (node) => 0.09 + node.row * 0.164;
     for (const node of exp.map.nodes) {
@@ -1002,8 +994,8 @@
         const midY = (y1 + y2) / 2;
         const isHot = (node.id === exp.currentNodeId && selectable.has(dst.id));
         const isDone = completed.has(node.id) && completed.has(dst.id);
-        const stroke = isHot ? '#b52b1d' : isDone ? '#1f645e' : 'rgba(92, 58, 28, 0.36)';
-        const width = isHot ? 3.4 : isDone ? 2.8 : 1.9;
+        const stroke = isHot ? '#ffd166' : isDone ? '#3fe0c4' : 'rgba(92, 198, 210, 0.30)';
+        const width = isHot ? 3.4 : isDone ? 2.8 : 1.8;
         const dash = isHot ? '8 5' : isDone ? 'none' : '5 5';
         lines += `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
       }
@@ -1052,6 +1044,20 @@
     }
   }
 
+  function startMapScroll3D() {
+    if (motion.matches || !window.AbyssMapScroll3D) return;
+    const canvas = $('map-scroll-3d');
+    const wrap = $('scroll-wrap');
+    if (!canvas || !wrap) return;
+    if (!mapScroll3D) {
+      mapScroll3D = window.AbyssMapScroll3D.createMapScrollStage(canvas);
+    }
+    if (mapScroll3D) {
+      mapScroll3D.resize(wrap.clientWidth || 760, wrap.clientHeight || 660);
+      mapScroll3D.startUnroll();
+    }
+  }
+
   function openMapModal(canDismiss = false) {
     if (!Expedition) return false;
     ensureExpedition();
@@ -1067,6 +1073,7 @@
     syncFlowUI();
     renderMapModal();
     $('map-modal').hidden = false;
+    startMapScroll3D();
     $('map-heading').focus({ preventScroll: true });
     return true;
   }
@@ -1074,6 +1081,7 @@
   function closeMapModal() {
     if (!mapOpen || !mapCanDismiss) return;
     mapOpen = false;
+    mapScroll3D?.stop();
     $('map-modal').hidden = true;
     audio?.playUiClick();
     if (flow.getState().phase === PHASES.MODAL) {
@@ -1096,6 +1104,7 @@
     state.expedition = res.state;
     const node = res.node;
     mapOpen = false;
+    mapScroll3D?.stop();
     $('map-modal').hidden = true;
     audio?.unlock();
     audio?.playUiClick();
@@ -4471,6 +4480,14 @@
     else openMapModal(true);
   });
   $('map-close')?.addEventListener('click', closeMapModal);
+  $('scroll-wrap')?.addEventListener('pointermove', (event) => {
+    if (!mapOpen || !mapScroll3D) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+    mapScroll3D.setPointer(nx, ny);
+  });
   $('event-continue-btn')?.addEventListener('click', () => {
     $('event-modal').hidden = true;
     audio?.playUiClick();
@@ -4664,6 +4681,7 @@
     if (flow.getState().phase !== PHASES.TITLE) persistNow();
     persistMetaNow();
     bgm?.dispose();
+    mapScroll3D?.dispose();
     threeStage?.dispose();
   });
   document.addEventListener('visibilitychange', () => {

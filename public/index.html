@@ -324,21 +324,17 @@
       </div>
     </section>
 
-    <!-- V6.1 Unrolling Deep-Sea Nautical Chart Scroll Modal -->
+    <!-- V6.1 Three.js 3D Unrolling Deep-Sea Holographic Nautical Chart Scroll -->
     <section id="map-modal" class="full-overlay map-overlay" aria-labelledby="map-heading" hidden>
-      <div class="scroll-wrap">
-        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
-          <span class="roller-cap"></span>
-          <span class="roller-bar"></span>
-          <span class="roller-cap"></span>
-        </div>
+      <div id="scroll-wrap" class="scroll-wrap">
+        <canvas id="map-scroll-3d" class="map-scroll-3d" aria-hidden="true"></canvas>
         <div class="scroll-sheet">
           <div class="scroll-header">
             <div class="scroll-cartouche">
               <p class="scroll-kicker" id="map-act-kicker">第 1 海域 · 浅海前哨 200m</p>
-              <h1 id="map-heading" tabindex="-1">深海远征航海图</h1>
+              <h1 id="map-heading" tabindex="-1">深海全息航海图</h1>
             </div>
-            <button type="button" class="scroll-close-btn" id="map-close" aria-label="卷起海图返回战局" hidden>✕</button>
+            <button type="button" class="scroll-close-btn" id="map-close" aria-label="收起航海图返回战局" hidden>✕</button>
           </div>
           <div class="map-legend">
             <span>⚔️ 遭遇</span><span>☠️ 精英(遗物)</span><span>❓ 异常</span><span>🛠️ 维修</span><span>🎁 军火</span><span>👑 主宰</span>
@@ -350,12 +346,7 @@
               <div id="map-nodes" class="map-nodes"></div>
             </div>
           </div>
-          <p id="map-hint" class="map-hint">点击闪烁的朱红印记，标定下一段下潜航线</p>
-        </div>
-        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
-          <span class="roller-cap"></span>
-          <span class="roller-bar"></span>
-          <span class="roller-cap"></span>
+          <p id="map-hint" class="map-hint">点击金色脉冲节点，标定下一段下潜航线</p>
         </div>
       </div>
     </section>
@@ -474,5 +465,6 @@
   <script src="../src/bgm.js"></script>
   <script src="js/game.js"></script>
   <script type="module" src="js/three-stage.js"></script>
+  <script type="module" src="js/map-scroll-3d.js"></script>
 </body>
 </html>
