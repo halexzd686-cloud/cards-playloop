@@ -8,6 +8,8 @@
   const Zones = globalThis.AbyssZones;
   const Chest = globalThis.AbyssChest;
   const Intel = globalThis.AbyssIntel;
+  const Meta = globalThis.AbyssMeta;
+  const Achievements = globalThis.AbyssAchievements;
   const AudioMod = globalThis.AbyssAudio;
 
   const {
@@ -259,6 +261,12 @@
   let outpostListBuilt = false;
   let codexOpen = false;
   let codexTab = 'towers';
+  let metaState = Meta ? Meta.createDefaultMetaState() : null;
+  let metaOpen = false;
+  let metaTab = 'talents';
+  let achToastQueue = [];
+  let achToastTimer = null;
+  let lastBreachCrystalKey = '';
   let priorityRowBuilt = false;
   let zoneBannerTimer = null;
   let initialized = false;
@@ -370,6 +378,8 @@
     $('outpost-btn').disabled = !fs.canInteract;
     $('outpost-btn').setAttribute('aria-pressed', String(outpostOpen));
     $('codex-btn').disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING;
+    const metaBtn = $('meta-btn');
+    if (metaBtn) metaBtn.disabled = fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING;
     $('reset-save').disabled = !fs.canInteract;
     if (!fs.canInteract && outpostOpen) {
       outpostOpen = false;
@@ -378,6 +388,10 @@
     if ((fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING) && codexOpen) {
       codexOpen = false;
       $('codex-modal').hidden = true;
+    }
+    if ((fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING) && metaOpen) {
+      metaOpen = false;
+      $('meta-modal').hidden = true;
     }
   }
 
@@ -511,6 +525,7 @@
       audio?.playEvolve('beacon');
       const ringName = state.baseTier === 2 ? '中层甲板（+4 槽位区）' : '外层要塞（+6 槽位区）';
       logThreat(`🏗 基地扩建完成！解锁${ringName}，现在可开辟新槽位`);
+      recordMetaProgress({ baseTier: state.baseTier });
     } else if (state.maxSlots !== prevSlots) {
       buildSlotsAndTray();
       renderSlots();
@@ -530,9 +545,325 @@
     persistNow();
   }
 
+  function getMetaBonuses() {
+    if (!Meta || !metaState) {
+      return { startScrapBonus: 0, basePowerBonus: 0, damageMult: 1, coreHpMult: 1, coreRegenMult: 1, chestRerolls: 0 };
+    }
+    return Meta.computeTalentBonuses(metaState.talents);
+  }
+
+  function getCurrentDifficulty() {
+    if (!Meta) {
+      return { id: 'standard', name: '标准', badge: '1.0× 结晶', enemyHpMult: 1, enemySpeedMult: 1, scrapMult: 1, crystalMult: 1, color: '#3fe0c4' };
+    }
+    return Meta.getDifficulty(state?.difficulty);
+  }
+
+  function persistMetaNow() {
+    if (!Meta || !metaState) return;
+    const res = Meta.saveMetaState(metaState, globalThis.localStorage, Date.now());
+    metaState = res.state;
+  }
+
+  function showNextAchievementToast() {
+    const toast = $('ach-toast');
+    if (!toast) return;
+    if (achToastQueue.length === 0) {
+      toast.hidden = true;
+      achToastTimer = null;
+      return;
+    }
+    const ach = achToastQueue.shift();
+    $('ach-toast-icon').textContent = ach.icon;
+    $('ach-toast-title').textContent = `成就达成 · ${ach.name}`;
+    $('ach-toast-desc').textContent = ach.desc;
+    $('ach-toast-reward').textContent = `+${ach.reward} 💎`;
+    toast.hidden = false;
+    clearTimeout(achToastTimer);
+    achToastTimer = setTimeout(() => {
+      toast.hidden = true;
+      setTimeout(showNextAchievementToast, 220);
+    }, 3600);
+  }
+
+  function queueAchievementToast(ach) {
+    achToastQueue.push(ach);
+    if (!achToastTimer) showNextAchievementToast();
+  }
+
+  function syncTitleMetaReadouts() {
+    if (!Meta || !metaState) return;
+    const tc = $('title-crystals');
+    if (tc) tc.textContent = numFmt.format(metaState.crystals);
+    const unlockedCount = Achievements ? Achievements.getUnlockedCount(metaState.achievements) : 0;
+    const totalCount = Achievements ? Achievements.ACHIEVEMENT_ORDER.length : 12;
+    const achBtn = $('title-ach-btn');
+    if (achBtn) achBtn.textContent = `🏅 成就 (${unlockedCount}/${totalCount})`;
+    const tabAch = $('meta-tab-achievements');
+    if (tabAch) tabAch.textContent = `🏅 成就勋章 (${unlockedCount}/${totalCount})`;
+  }
+
+  function recordMetaProgress(context = {}) {
+    if (!Meta || !metaState) return [];
+    const diffId = getCurrentDifficulty().id;
+    const career = {
+      ...metaState.career,
+      bestWaveByDifficulty: { ...metaState.career.bestWaveByDifficulty },
+      bossesDefeated: [...metaState.career.bossesDefeated],
+      difficultiesCleared: [...metaState.career.difficultiesCleared],
+    };
+
+    const waveVal = Math.max(state?.bestWave || 1, state?.wave || 1, context.wave || 1);
+    if (waveVal > career.bestWave) career.bestWave = waveVal;
+    if (waveVal > (career.bestWaveByDifficulty[diffId] || 1)) {
+      career.bestWaveByDifficulty[diffId] = waveVal;
+    }
+    if (Number.isInteger(context.killDelta) && context.killDelta > 0) {
+      career.totalKills += context.killDelta;
+    }
+    if (context.defeatedBossId && !career.bossesDefeated.includes(context.defeatedBossId)) {
+      career.bossesDefeated.push(context.defeatedBossId);
+    }
+    if (Number.isInteger(context.clearedStage) && context.clearedStage > 0) {
+      career.stagesCleared += 1;
+    }
+    if (context.clearedDifficulty && !career.difficultiesCleared.includes(context.clearedDifficulty)) {
+      career.difficultiesCleared.push(context.clearedDifficulty);
+    }
+    const tierVal = Math.max(state?.baseTier || 1, context.baseTier || 1);
+    if (tierVal > career.maxTierReached) career.maxTierReached = Math.min(3, tierVal);
+    if (context.hasEvolvedLv6) career.hasEvolvedLv6 = true;
+
+    metaState = { ...metaState, career };
+
+    let newlyUnlocked = [];
+    if (Achievements) {
+      const evalRes = Achievements.evaluateAchievements(metaState, {
+        ...context,
+        runKills: state?.totalKills || 0,
+        wave: waveVal,
+        baseTier: tierVal,
+      }, Date.now());
+      metaState = evalRes.nextMetaState;
+      newlyUnlocked = evalRes.newlyUnlocked;
+      for (const ach of newlyUnlocked) {
+        logThreat(`🏅 成就达成「${ach.name}」· 奖励 💎 +${ach.reward}`);
+        queueAchievementToast(ach);
+        audio?.playEvolve('beacon');
+      }
+    }
+
+    persistMetaNow();
+    syncTitleMetaReadouts();
+    if (metaOpen) renderMetaModal(metaTab);
+    return newlyUnlocked;
+  }
+
+  function renderDifficultyPill() {
+    const pill = $('difficulty-pill');
+    if (!pill) return;
+    const diff = getCurrentDifficulty();
+    if (diff.id === 'standard') {
+      pill.hidden = true;
+      return;
+    }
+    pill.hidden = false;
+    pill.textContent = `${diff.name} ${diff.crystalMult}×`;
+    pill.style.setProperty('--diff-color', diff.color);
+  }
+
+  function renderDifficultyPicker() {
+    const picker = $('difficulty-picker');
+    if (!picker || !Meta) return;
+    const locked = hasExistingSave && (state.wave > 1 || state.totalKills > 0 || state.loadout.some(Boolean));
+    const hint = $('difficulty-lock-hint');
+    if (hint) hint.hidden = !locked;
+
+    picker.replaceChildren();
+    for (const diffId of Meta.DIFFICULTY_ORDER) {
+      const diff = Meta.DIFFICULTIES[diffId];
+      const active = (state.difficulty || 'standard') === diffId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'diff-card';
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(active));
+      btn.style.setProperty('--diff-color', diff.color);
+      btn.disabled = locked && !active;
+      btn.innerHTML = `
+        <div class="diff-card-top">
+          <strong>${diff.name}</strong>
+          <span class="diff-badge">${diff.badge}</span>
+        </div>
+        <span class="diff-desc">${diff.desc}</span>`;
+      btn.addEventListener('click', () => {
+        if (locked) return;
+        state.difficulty = diffId;
+        audio?.unlock();
+        audio?.playUiClick();
+        renderDifficultyPicker();
+        renderDifficultyPill();
+      });
+      picker.append(btn);
+    }
+  }
+
+  function formatTalentCurrentBonus(talentId, level) {
+    if (level <= 0) return '当前未激活';
+    if (talentId === 'startScrap') return `当前：+${level * 45} 初始残骸`;
+    if (talentId === 'basePower') return `当前：+${level} 初始电力上限`;
+    if (talentId === 'allDamage') return `当前：+${level * 6}% 全塔伤害`;
+    if (talentId === 'coreArmor') return `当前：+${level * 12}% 核心生命与自修`;
+    if (talentId === 'chestReroll') return `当前：+${level} 次宝箱免费重抽`;
+    return '';
+  }
+
+  function buyMetaTalent(talentId) {
+    if (!Meta || !metaState) return;
+    const res = Meta.upgradeTalent(metaState, talentId, Date.now());
+    if (!res.ok) return;
+    metaState = res.state;
+    persistMetaNow();
+    audio?.unlock();
+    audio?.playUpgrade(res.level + 1);
+
+    // Apply live upgrades: fresh runs immediately get startScrap / basePower, active runs immediately get damage / coreArmor
+    const isFreshBeforeStart = !hasExistingSave && !currentWaveDef && state.wave === 1 && state.totalKills === 0 && !state.loadout.some(Boolean);
+    const bonuses = getMetaBonuses();
+    if (isFreshBeforeStart) {
+      state.scrap = Engine.STARTING_SCRAP + bonuses.startScrapBonus;
+      state.maxPower = Math.min(Engine.MAX_POWER, Engine.BASE_POWER + bonuses.basePowerBonus);
+    } else if (talentId === 'basePower') {
+      state.maxPower = Math.min(Engine.MAX_POWER, state.maxPower + 1);
+    }
+    syncStats(true);
+    if (isFreshBeforeStart) state.hp = stats.maxHp;
+    renderTitleScreen();
+    renderMetaModal(metaTab);
+    renderHud();
+    if (!isFreshBeforeStart) persistNow();
+  }
+
+  function renderMetaModal(tab = metaTab) {
+    if (!Meta || !metaState) return;
+    metaTab = tab;
+    $('meta-tab-talents').setAttribute('aria-selected', String(tab === 'talents'));
+    $('meta-tab-achievements').setAttribute('aria-selected', String(tab === 'achievements'));
+    $('meta-crystals').textContent = `💎 ${numFmt.format(metaState.crystals)}`;
+    $('meta-career-summary').textContent = `最高第 ${metaState.career.bestWave} 波 · 生涯 ${numFmt.format(metaState.career.totalKills)} 击杀`;
+    syncTitleMetaReadouts();
+
+    const body = $('meta-body');
+    body.replaceChildren();
+
+    if (tab === 'talents') {
+      for (const id of Meta.TALENT_ORDER) {
+        const def = Meta.TALENTS[id];
+        const lvl = metaState.talents[id] || 0;
+        const maxed = lvl >= def.maxLevel;
+        const check = Meta.canUpgradeTalent(metaState, id);
+        const pipsHtml = Array.from({ length: def.maxLevel }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
+
+        const card = document.createElement('div');
+        card.className = `talent-card${maxed ? ' maxed' : ''}`;
+        card.innerHTML = `
+          <div class="talent-left">
+            <span class="talent-icon" aria-hidden="true">${def.icon}</span>
+            <div class="talent-info">
+              <div class="talent-title-row">
+                <strong>${def.name}</strong>
+                <span class="talent-lvl">Lv.${lvl} / ${def.maxLevel}</span>
+                <span class="talent-pips" aria-hidden="true">${pipsHtml}</span>
+              </div>
+              <p class="talent-desc">${def.desc} · <span class="talent-bonus">${formatTalentCurrentBonus(id, lvl)}</span></p>
+            </div>
+          </div>`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = maxed ? 'mini-btn talent-buy-btn' : 'primary talent-buy-btn';
+        btn.disabled = !check.ok;
+        btn.textContent = maxed ? '已满级' : `💎 ${check.cost ?? Meta.getTalentCost(id, lvl)}`;
+        btn.addEventListener('click', () => buyMetaTalent(id));
+        card.append(btn);
+        body.append(card);
+      }
+      return;
+    }
+
+    if (!Achievements) return;
+    const grid = document.createElement('div');
+    grid.className = 'ach-grid';
+    for (const id of Achievements.ACHIEVEMENT_ORDER) {
+      const ach = Achievements.ACHIEVEMENTS[id];
+      const ts = metaState.achievements[id];
+      const unlocked = Number.isFinite(ts) && ts > 0;
+      const card = document.createElement('div');
+      card.className = `ach-card${unlocked ? ' unlocked' : ''}`;
+      card.innerHTML = `
+        <span class="ach-icon" aria-hidden="true">${ach.icon}</span>
+        <div class="ach-copy">
+          <div class="ach-copy-top">
+            <strong>${ach.name}</strong>
+            <span class="ach-reward">+${ach.reward} 💎</span>
+          </div>
+          <p>${ach.desc}</p>
+          <span class="ach-status">${unlocked ? '✓ 已达成（奖励已发放）' : '未解锁'}</span>
+        </div>`;
+      grid.append(card);
+    }
+    body.append(grid);
+  }
+
+  function openMetaModal(tab = 'talents') {
+    const ph = flow.getState().phase;
+    if (ph === PHASES.PAUSED || ph === PHASES.RESUMING || (ph === PHASES.MODAL && !metaOpen)) return;
+    audio?.unlock();
+    audio?.playUiClick();
+    if (metaOpen) {
+      renderMetaModal(tab);
+      return;
+    }
+    metaOpen = true;
+    clearDrag();
+    selectedSlot = null;
+    outpostOpen = false;
+    $('outpost-drawer').hidden = true;
+    renderSlots();
+    renderInspector();
+    flow.openModal();
+    syncFlowUI();
+    $('meta-modal').hidden = false;
+    renderMetaModal(tab);
+    $('meta-heading').focus({ preventScroll: true });
+  }
+
+  function closeMetaModal() {
+    if (!metaOpen) return;
+    metaOpen = false;
+    $('meta-modal').hidden = true;
+    audio?.playUiClick();
+    if (flow.getState().phase === PHASES.MODAL) {
+      flow.closeModal();
+      if (flow.getState().phase === PHASES.PLAYING) {
+        flow.pause();
+        flow.resume();
+        lastFrameNow = performance.now();
+      }
+      syncFlowUI();
+      renderTitleScreen();
+      renderHud();
+    }
+  }
+
   function renderTitleScreen() {
+    renderDifficultyPicker();
+    renderDifficultyPill();
+    syncTitleMetaReadouts();
+    const diff = getCurrentDifficulty();
+
     if (hasExistingSave && (state.wave > 1 || state.totalKills > 0 || state.loadout.some(Boolean))) {
-      $('title-desc').textContent = `检测到深海前哨存档：当前坚守第 ${state.wave} 波，已部署 ${state.loadout.filter(Boolean).length} 座装置。`;
+      $('title-desc').textContent = `检测到【${diff.name}】难度前哨存档：当前坚守第 ${state.wave} 波，已部署 ${state.loadout.filter(Boolean).length} 座装置。`;
       $('ts-label-1').textContent = '当前波次';
       $('ts-val-1').textContent = `第 ${state.wave} 波`;
       $('ts-label-2').textContent = '最高波次';
@@ -542,11 +873,11 @@
       $('start-game-btn').textContent = pendingOffline ? '查看离线战报并继续' : '继续守卫';
       $('title-reset-btn').hidden = false;
     } else {
-      $('title-desc').textContent = '部署炮塔、声呐与装甲板抵御无尽深海异兽。装置升至 Lv.6 可解锁不可逆双分支终极形态。';
-      $('ts-label-1').textContent = '战术装置';
-      $('ts-val-1').textContent = '3 类';
-      $('ts-label-2').textContent = '终极分支';
-      $('ts-val-2').textContent = 'Lv.6 进化';
+      $('title-desc').textContent = '部署深海防御塔、进化 Lv.6 唯一分支、收集深渊结晶永久强化前哨，挑战更高难度！';
+      $('ts-label-1').textContent = '初始电力';
+      $('ts-val-1').textContent = `⚡ ${state.maxPower}`;
+      $('ts-label-2').textContent = '全塔共振';
+      $('ts-val-2').textContent = `+${Math.round((getMetaBonuses().damageMult - 1) * 100)}%`;
       $('ts-label-3').textContent = '初始残骸';
       $('ts-val-3').textContent = `⚙ ${numFmt.format(state.scrap)}`;
       $('start-game-btn').textContent = '启动游戏';
@@ -760,10 +1091,42 @@
     const confirmBtn = $('chest-confirm-btn');
     confirmBtn.disabled = true;
     confirmBtn.textContent = '请选择一座新塔';
+    const rerollBtn = $('chest-reroll-btn');
+    if (rerollBtn) {
+      const rerollsLeft = chestData.rerollsLeft || 0;
+      const lockedPool = Chest.getLockedPool(CHEST_POOL_MODULES, state.unlockedModules);
+      const canReroll = rerollsLeft > 0 && lockedPool.length > chestData.choices.length;
+      rerollBtn.hidden = !canReroll;
+      rerollBtn.disabled = !canReroll;
+      rerollBtn.textContent = `🎲 重抽补给 (${rerollsLeft})`;
+    }
     $('chest-modal').hidden = false;
     $('chest-heading').focus({ preventScroll: true });
     audio?.playEvolve('beacon');
     return true;
+  }
+
+  function rerollChestChoices() {
+    const chest = state.pendingChest;
+    if (!chest || (chest.rerollsLeft || 0) <= 0) return;
+    const lockedPool = Chest.getLockedPool(CHEST_POOL_MODULES, state.unlockedModules);
+    if (lockedPool.length <= chest.choices.length) return;
+    const excluded = new Set(chest.choices);
+    const freshPool = lockedPool.filter((id) => !excluded.has(id));
+    let nextChoices = Chest.drawChestChoices(freshPool, [], 2);
+    if (nextChoices.length < Math.min(2, lockedPool.length)) {
+      const fill = Chest.drawChestChoices(lockedPool, nextChoices, Math.min(2, lockedPool.length) - nextChoices.length);
+      nextChoices = [...nextChoices, ...fill];
+    }
+    state.pendingChest = {
+      stage: chest.stage,
+      choices: nextChoices,
+      rerollsLeft: Math.max(0, (chest.rerollsLeft || 0) - 1),
+    };
+    audio?.unlock();
+    audio?.playUiClick();
+    persistNow();
+    openChestModal(state.pendingChest);
   }
 
   function selectChestChoice(modId) {
@@ -874,7 +1237,14 @@
   function syncStats(keepHpRatio = false) {
     const prevMax = stats?.maxHp || CORE_HP;
     const prevRatio = prevMax > 0 ? state.hp / prevMax : 1;
-    stats = computeLoadoutStats(state.loadout, state.maxPower, CORE_HP, state.tech);
+    const baseStats = computeLoadoutStats(state.loadout, state.maxPower, CORE_HP, state.tech);
+    const bonuses = getMetaBonuses();
+    stats = {
+      ...baseStats,
+      maxHp: Math.max(1, Math.round(baseStats.maxHp * bonuses.coreHpMult)),
+      regen: Number((baseStats.regen * bonuses.coreRegenMult).toFixed(2)),
+      totalDps: Number((baseStats.totalDps * bonuses.damageMult).toFixed(1)),
+    };
     if (keepHpRatio) {
       state.hp = Math.min(stats.maxHp, Math.max(1, Math.round(stats.maxHp * prevRatio)));
     } else {
@@ -1380,6 +1750,7 @@
     audio?.unlock();
     audio?.playEvolve(branchId);
     logThreat(`⚡ 终极进化：【${mStats.branchName}】（不可回退）`);
+    recordMetaProgress({ hasEvolvedLv6: true });
     persistNow();
   }
 
@@ -1514,7 +1885,9 @@
   function spawnWave(waveNumber) {
     currentWaveDef = generateWave(waveNumber);
     const zone = Zones.getZoneForWave(waveNumber);
+    const diff = getCurrentDifficulty();
     applyZoneVisuals(waveNumber, false);
+    renderDifficultyPill();
     const totalCount = currentWaveDef.spawn.reduce((sum, g) => sum + g.count, 0);
     let idx = 0;
     const baseAngle = directions[(waveNumber - 1) % state.maxSlots] ?? 0;
@@ -1526,10 +1899,10 @@
         const baseRadius = group.kind === 'giant'
           ? DISTANCE_TO_SLOT + CORE_RADIUS + 95
           : DISTANCE_TO_SLOT + 130 + idx * 14;
-        const hp = Math.max(1, Math.round(group.hp * zone.enemyHpMult));
-        const speed = Math.round(group.speed * zone.enemySpeedMult * 10) / 10;
-        const scrap = Math.max(1, Math.round(group.scrap * zone.scrapMult));
-        const maxShield = group.shield ? Math.round(group.shield * zone.enemyHpMult) : 0;
+        const hp = Math.max(1, Math.round(group.hp * zone.enemyHpMult * diff.enemyHpMult));
+        const speed = Math.round(group.speed * zone.enemySpeedMult * diff.enemySpeedMult * 10) / 10;
+        const scrap = Math.max(1, Math.round(group.scrap * zone.scrapMult * diff.scrapMult));
+        const maxShield = group.shield ? Math.round(group.shield * zone.enemyHpMult * diff.enemyHpMult) : 0;
         enemies.push({
           kind: group.kind,
           angle,
@@ -1637,7 +2010,7 @@
     const effectiveResist = Math.max(0, (enemy.armorResist || 0) - shred);
     const resistMult = 1 - effectiveResist;
     const shredBonus = shred > (enemy.armorResist || 0) ? (1 + (shred - (enemy.armorResist || 0))) : 1;
-    let remaining = dmg * resistMult * shredBonus;
+    let remaining = dmg * getMetaBonuses().damageMult * resistMult * shredBonus;
     let absorbed = 0;
     if (enemy.shield > 0) {
       const shieldDmg = remaining * Math.max(1, shieldMult);
@@ -1721,6 +2094,15 @@
       state.scrap += gain;
       audio?.playKill(enemy.kind === 'giant' ? 'giant' : enemy.kind === 'small' || enemy.kind === 'eel' ? 'small' : 'medium');
       showScrapGain(Math.cos(enemy.angle) * enemy.radius, Math.sin(enemy.angle) * enemy.radius, gain);
+      if (metaState) {
+        metaState.career.totalKills += 1;
+        const isBossKill = Boolean(enemy.isBossUnit && enemy.bossId);
+        const crossedKillMilestone = metaState.career.totalKills === 100 || metaState.career.totalKills === 1000 ||
+          state.totalKills === 100 || state.totalKills === 1000;
+        if (isBossKill || crossedKillMilestone) {
+          recordMetaProgress({ defeatedBossId: isBossKill ? enemy.bossId : null });
+        }
+      }
 
       // Splitter spawns 2 fast small jellies on death
       if (enemy.kind === 'splitter') {
@@ -1754,9 +2136,26 @@
     renderInspector();
     flow.openModal();
     syncFlowUI();
+
+    let earnedCrystals = 0;
+    const breachKey = `${state.bestWave}:${Math.floor(state.totalKills / 10)}`;
+    if (Meta && metaState && breachKey !== lastBreachCrystalKey) {
+      const reward = Meta.computeBreachCrystals(state.wave, state.totalKills, state.difficulty);
+      if (reward > 0) {
+        const res = Meta.grantCrystals(metaState, reward, Date.now());
+        metaState = res.state;
+        earnedCrystals = res.gained;
+        lastBreachCrystalKey = breachKey;
+        logThreat(`💎 核心击穿结算：回收 +${earnedCrystals} 深渊结晶`);
+      }
+    }
+    recordMetaProgress({ wave: state.wave });
+
     $('breach-wave').textContent = numFmt.format(state.wave);
     $('breach-best').textContent = numFmt.format(state.bestWave);
     $('breach-kills').textContent = numFmt.format(state.totalKills);
+    const bc = $('breach-crystals');
+    if (bc) bc.textContent = `+${numFmt.format(earnedCrystals)} 💎`;
     $('breach-modal').hidden = false;
     $('breach-title').focus({ preventScroll: true });
     persistNow();
@@ -2166,22 +2565,41 @@
       if (nextWaveAt === null) {
         const prevWave = state.wave;
         const zone = Zones.getZoneForWave(prevWave);
-        const bonus = Math.round(currentWaveDef.clearBonus * zone.scrapMult * (1 + stats.scrapBonus)) + (stats.waveBonusScrap || 0);
+        const diff = getCurrentDifficulty();
+        const bonus = Math.round(currentWaveDef.clearBonus * zone.scrapMult * diff.scrapMult * (1 + stats.scrapBonus)) + (stats.waveBonusScrap || 0);
         state.scrap += bonus;
         logThreat(`第 ${prevWave} 波清剿完成 · 奖励 ⚙ ${bonus}`);
         state.wave += 1;
         if (state.wave > state.bestWave) state.bestWave = state.wave;
 
         if (Chest.isStageClearWave(prevWave)) {
+          const clearedStage = Chest.getStageNumber(prevWave);
+          if (Meta && metaState) {
+            const stageCrystals = Meta.computeStageClearCrystals(clearedStage, state.difficulty);
+            const grantRes = Meta.grantCrystals(metaState, stageCrystals, Date.now());
+            metaState = grantRes.state;
+            logThreat(`💎 第 ${clearedStage} 关通关结算：获得 +${grantRes.gained} 深渊结晶！`);
+          }
+          recordMetaProgress({
+            wave: state.wave,
+            clearedStage,
+            clearedDifficulty: clearedStage >= 4 ? state.difficulty : null,
+          });
           const choices = Chest.drawChestChoices(CHEST_POOL_MODULES, state.unlockedModules, 2);
           if (choices.length > 0) {
-            state.pendingChest = { stage: Chest.getStageNumber(prevWave), choices };
+            state.pendingChest = {
+              stage: clearedStage,
+              choices,
+              rerollsLeft: getMetaBonuses().chestRerolls,
+            };
             currentWaveDef = null;
             nextWaveAt = null;
             persistNow();
             openChestModal(state.pendingChest);
             return;
           }
+        } else if (state.wave >= 30) {
+          recordMetaProgress({ wave: state.wave });
         }
 
         if (Zones.isZoneTransition(prevWave, state.wave)) {
@@ -2664,7 +3082,7 @@
 
   $('title-reset-btn').addEventListener('click', () => {
     if (!initialized) return;
-    if (!confirm('确认清空旧存档并从第 1 波全新开始？')) return;
+    if (!confirm('确认清空本局存档并从第 1 波全新开始？（深渊结晶、永久天赋与成就勋章将完整保留）')) return;
     resettingSave = true;
     Storage.clearState();
     location.reload();
@@ -2715,6 +3133,7 @@
   $('skill-orbital').addEventListener('click', useOrbitalStrike);
   $('skill-overdrive').addEventListener('click', useOverdrive);
   $('chest-confirm-btn').addEventListener('click', confirmChestPick);
+  $('chest-reroll-btn')?.addEventListener('click', rerollChestChoices);
   $('intel-start-btn').addEventListener('click', () => {
     $('intel-modal').hidden = true;
     audio?.unlock();
@@ -2787,7 +3206,21 @@
   $('codex-tab-towers').addEventListener('click', () => { audio?.playUiClick(); renderCodex('towers'); });
   $('codex-tab-enemies').addEventListener('click', () => { audio?.playUiClick(); renderCodex('enemies'); });
 
+  $('meta-btn')?.addEventListener('click', () => {
+    if (metaOpen) closeMetaModal();
+    else openMetaModal(metaTab);
+  });
+  $('title-talents-btn')?.addEventListener('click', () => openMetaModal('talents'));
+  $('title-ach-btn')?.addEventListener('click', () => openMetaModal('achievements'));
+  $('meta-close')?.addEventListener('click', closeMetaModal);
+  $('meta-tab-talents')?.addEventListener('click', () => { audio?.playUiClick(); renderMetaModal('talents'); });
+  $('meta-tab-achievements')?.addEventListener('click', () => { audio?.playUiClick(); renderMetaModal('achievements'); });
+
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && metaOpen) {
+      closeMetaModal();
+      return;
+    }
     if (event.key === 'Escape' && codexOpen) {
       closeCodex();
       return;
@@ -2843,7 +3276,7 @@
 
   $('reset-save').addEventListener('click', () => {
     if (!flow.getState().canInteract) return;
-    if (!confirm('确认重置当前存档并从第 1 波重新开始？')) return;
+    if (!confirm('确认重置本局进度并从第 1 波重新开始？（深渊结晶、永久天赋与成就勋章将完整保留）')) return;
     resettingSave = true;
     Storage.clearState();
     location.reload();
@@ -2851,10 +3284,14 @@
 
   window.addEventListener('pagehide', () => {
     if (flow.getState().phase !== PHASES.TITLE) persistNow();
+    persistMetaNow();
     threeStage?.dispose();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && flow.getState().phase !== PHASES.TITLE) persistNow();
+    if (document.visibilityState === 'hidden' && flow.getState().phase !== PHASES.TITLE) {
+      persistNow();
+      persistMetaNow();
+    }
   });
 
   function refreshStage() {
@@ -2873,10 +3310,21 @@
 
   window.addEventListener('load', () => {
     const nowMs = Date.now();
+    if (Meta) {
+      metaState = Meta.loadMetaState(globalThis.localStorage, nowMs).state;
+    }
     const loaded = Storage.loadState(globalThis.localStorage, nowMs);
     hasExistingSave = loaded.found;
     state = loaded.state;
+    if (!loaded.found) {
+      const bonuses = getMetaBonuses();
+      state.scrap = Engine.STARTING_SCRAP + bonuses.startScrapBonus;
+      state.maxPower = Math.min(Engine.MAX_POWER, Engine.BASE_POWER + bonuses.basePowerBonus);
+    }
     syncStats(false);
+    if (!loaded.found) {
+      state.hp = stats.maxHp;
+    }
     shieldHp = stats.shieldMax;
     syncBaseTierVisual(false);
     buildSlotsAndTray();
