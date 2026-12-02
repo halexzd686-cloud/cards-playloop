@@ -347,6 +347,26 @@ test('base tier determines ring capacity and unlocked slots determine the minimu
   assert.deepEqual([3, 4, 7, 8, 13].map(Engine.getMinTierForSlots), [1, 2, 2, 3, 3]);
 });
 
+test('slot indices select the frozen tactical bonuses for their rings', () => {
+  assert.deepEqual(Engine.RING_BONUSES, [
+    { ring: 0, name: '内环 · 核卫', rangeMult: 1, damageMult: 1, auraRadius: 135 },
+    { ring: 1, name: '中环 · 枢纽', rangeMult: 1.05, damageMult: 1, auraRadius: 175 },
+    { ring: 2, name: '外环 · 截击', rangeMult: 1.15, damageMult: 1.06, auraRadius: 150 },
+  ]);
+  assert.equal(Object.isFrozen(Engine.RING_BONUSES), true);
+  assert.ok(Engine.RING_BONUSES.every(Object.isFrozen));
+  for (const [ring, slots] of [
+    [0, [-Infinity, -1, 0, 1, 2, NaN, undefined, null, '7']],
+    [1, [3, 4, 5, 6]],
+    [2, [7, 8, 9, 10, 11, 12, 13, Infinity]],
+  ]) {
+    for (const slot of slots) {
+      assert.equal(Engine.getRingForSlot(slot), ring);
+      assert.equal(Engine.getRingBonusForSlot(slot), Engine.RING_BONUSES[ring]);
+    }
+  }
+});
+
 test('base expansions unlock ring capacity and slots are purchased individually', () => {
   const baseCosts = [450, 1400];
   const slotCosts = [180, 260, 360, 480, 620, 780, 960, 1180, 1420, 1700];
@@ -600,6 +620,70 @@ test('generateWave scales HP and scrap and marks every 5th/10th wave as elite/bo
   assert.ok(w10.spawn.some((g) => g.kind === 'giant'));
 });
 
+test('getWaveScrapDecay floors wave numbers and applies the four economy tiers', () => {
+  for (const [decay, waves] of [
+    [1, [-3, 0, 1, 10, 10.9, NaN, Infinity, undefined, '40']],
+    [0.72, [11, 20, 20.9]],
+    [0.50, [21, 30, 30.9]],
+    [0.35, [31, 50]],
+  ]) {
+    for (const wave of waves) assert.equal(Engine.getWaveScrapDecay(wave), decay);
+  }
+});
+
+test('generateWave applies economy decay to enemy scrap and wave clear bonuses', () => {
+  for (const [wave, smallScrap, clearBonus] of [
+    [1, 8, 20], [10, 12, 123], [11, 9, 43], [20, 11, 152],
+    [21, 8, 50], [30, 10, 150], [31, 7, 49],
+  ]) {
+    const waveDef = Engine.generateWave(wave);
+    assert.equal(waveDef.spawn.find((group) => group.kind === 'small').scrap, smallScrap);
+    assert.equal(waveDef.clearBonus, clearBonus);
+  }
+  assert.equal(Engine.generateWave(5).spawn.find((group) => group.kind === 'giant').scrap, 130);
+  assert.equal(Engine.generateWave(10).spawn.find((group) => group.kind === 'giant').scrap, 326);
+});
+
+test('generateWave provides a deterministic incoming sector angle within one turn', () => {
+  const fullTurn = Math.PI * 2;
+  assert.equal(Engine.generateWave(1).sectorAngle, 0);
+  assert.equal(Engine.generateWave(2).sectorAngle, 0.61803398875 * fullTurn);
+  assert.ok(Math.abs(Engine.generateWave(3).sectorAngle - 0.2360679775 * fullTurn) < 1e-12);
+  for (const wave of [3, 10, 31, 50]) {
+    const { sectorAngle } = Engine.generateWave(wave);
+    assert.ok(sectorAngle >= 0 && sectorAngle < fullTurn);
+    assert.equal(Engine.generateWave(wave + 0.9).sectorAngle, sectorAngle);
+  }
+});
+
+test('Overclock uses the configured duration, rate and crit bonus and scales its cost by wave', () => {
+  assert.equal(Engine.OVERCLOCK_DURATION_MS, 15000);
+  assert.equal(Engine.OVERCLOCK_RATE_MULT, 1.75);
+  assert.equal(Engine.OVERCLOCK_CRIT_BONUS, 0.25);
+  for (const wave of [-2, 0, 1, NaN, Infinity, undefined, '10']) {
+    assert.equal(Engine.getOverclockCost(wave), 168);
+  }
+  assert.equal(Engine.getOverclockCost(10.9), 240);
+  assert.equal(Engine.getOverclockCost(40), 480);
+});
+
+test('computeEarlyCallBonus scales by wave decay and the remaining fraction of the wait', () => {
+  assert.equal(Engine.computeEarlyCallBonus(1, 1600), 15);
+  for (const [wave, bonus] of [[1, 8], [15, 21], [21, 19], [31, 18]]) {
+    assert.equal(Engine.computeEarlyCallBonus(wave, 800), bonus);
+  }
+  assert.equal(Engine.computeEarlyCallBonus(15.9, 250, 1000), 10);
+  assert.equal(Engine.computeEarlyCallBonus(15, 2000), 41);
+  assert.equal(Engine.computeEarlyCallBonus(15, 1), 1);
+  assert.equal(Engine.computeEarlyCallBonus(NaN, 1600), 15);
+  for (const totalWaitMs of [0, -1, NaN, Infinity]) {
+    assert.equal(Engine.computeEarlyCallBonus(15, 800, totalWaitMs), 21);
+  }
+  for (const remainingMs of [-1, 0, NaN, Infinity, undefined]) {
+    assert.equal(Engine.computeEarlyCallBonus(15, remainingMs), 0);
+  }
+});
+
 test('generateWave introduces eels, splitters and aegis units at their unlock waves', () => {
   const groupAt = (wave, kind) => Engine.generateWave(wave).spawn.find((group) => group.kind === kind);
   for (const [kind, firstWave, firstCount, nextWave, maxCount] of [
@@ -619,6 +703,10 @@ test('generateWave introduces eels, splitters and aegis units at their unlock wa
 });
 
 test('stage enemies define their exact stats and mechanical traits', () => {
+  assert.deepEqual(Engine.ENEMIES.phantom, {
+    name: '幽灵潜行体', baseHp: 38, speed: 31, damage: 13, scrap: 24,
+    trait: 'stealth', stealth: true,
+  });
   assert.deepEqual(Engine.ENEMIES.frostbite, {
     name: '冰霜潜伏者', baseHp: 64, speed: 26, damage: 15, scrap: 34, trait: 'immune_freeze', immuneFreeze: true,
   });
@@ -626,6 +714,12 @@ test('stage enemies define their exact stats and mechanical traits', () => {
     name: '脉冲干扰鳐', baseHp: 78, speed: 22, damage: 14, scrap: 42, trait: 'jammer',
     jamTargets: 1, jamDurationMs: 2600, jamIntervalMs: 5500,
   });
+  assert.deepEqual(Engine.ENEMIES.insulator, {
+    name: '绝缘水母', baseHp: 96, speed: 20, damage: 17, scrap: 36,
+    trait: 'immune_energy', immuneEnergy: true,
+  });
+  assert.deepEqual(Engine.ENERGY_MODULE_TYPES, ['laser', 'emp']);
+  assert.equal(Object.isFrozen(Engine.ENERGY_MODULE_TYPES), true);
   assert.deepEqual(Engine.ENEMIES.bulwark, {
     name: '重甲深渊壳', baseHp: 135, speed: 14, damage: 24, scrap: 54, trait: 'armor_resist',
     armorResist: 0.45, immuneFreeze: true,
@@ -635,8 +729,10 @@ test('stage enemies define their exact stats and mechanical traits', () => {
 test('generateWave unlocks stage enemies with mechanical traits and capped counts', () => {
   const groupAt = (wave, kind) => Engine.generateWave(wave).spawn.find((group) => group.kind === kind);
   for (const [kind, firstWave, firstCount, step, maxCount] of [
+    ['phantom', 7, 2, 3, 6],
     ['frostbite', 11, 2, 3, 6],
     ['jammer', 12, 1, 4, 4],
+    ['insulator', 14, 1, 3, 5],
     ['bulwark', 21, 1, 3, 5],
   ]) {
     assert.equal(groupAt(firstWave - 1, kind), undefined);
@@ -645,11 +741,13 @@ test('generateWave unlocks stage enemies with mechanical traits and capped count
     assert.equal(groupAt(firstWave + step, kind).count, firstCount + 1);
     assert.equal(groupAt(50, kind).count, maxCount);
   }
+  assert.equal(groupAt(7, 'phantom').stealth, true);
   assert.equal(groupAt(11, 'frostbite').immuneFreeze, true);
   const jammer = groupAt(12, 'jammer');
   assert.equal(jammer.jamTargets, 1);
   assert.equal(jammer.jamDurationMs, 2600);
   assert.equal(jammer.jamIntervalMs, 5500);
+  assert.equal(groupAt(14, 'insulator').immuneEnergy, true);
   const bulwark = groupAt(21, 'bulwark');
   assert.equal(bulwark.armorResist, 0.45);
   assert.equal(bulwark.immuneFreeze, true);
