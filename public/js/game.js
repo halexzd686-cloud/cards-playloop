@@ -1048,12 +1048,23 @@
     if (motion.matches || !window.AbyssMapScroll3D) return;
     const canvas = $('map-scroll-3d');
     const wrap = $('scroll-wrap');
+    const sheet = wrap?.querySelector('.scroll-sheet');
     if (!canvas || !wrap) return;
     if (!mapScroll3D) {
-      mapScroll3D = window.AbyssMapScroll3D.createMapScrollStage(canvas);
+      mapScroll3D = window.AbyssMapScroll3D.createMapScrollStage(canvas, {
+        onPose: ({ rotXDeg, rotYDeg, sheetPxW, sheetPxH }) => {
+          if (!sheet) return;
+          sheet.style.setProperty('--scroll-rx', `${rotXDeg.toFixed(2)}deg`);
+          sheet.style.setProperty('--scroll-ry', `${rotYDeg.toFixed(2)}deg`);
+          if (sheetPxW && sheetPxH) {
+            sheet.style.setProperty('--scroll-w', `${Math.round(sheetPxW * 0.94)}px`);
+            sheet.style.setProperty('--scroll-h', `${Math.round(sheetPxH * 0.92)}px`);
+          }
+        },
+      });
     }
     if (mapScroll3D) {
-      mapScroll3D.resize(wrap.clientWidth || 760, wrap.clientHeight || 660);
+      mapScroll3D.resize(wrap.clientWidth || 840, wrap.clientHeight || 720);
       mapScroll3D.startUnroll();
     }
   }
@@ -4703,6 +4714,10 @@
     recomputeGeometry();
     fitCanvases();
     refreshStage();
+    if (mapOpen && mapScroll3D) {
+      const wrap = $('scroll-wrap');
+      if (wrap) mapScroll3D.resize(wrap.clientWidth, wrap.clientHeight);
+    }
   }).observe(arena);
 
   window.addEventListener('load', () => {

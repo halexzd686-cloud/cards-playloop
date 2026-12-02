@@ -94,7 +94,7 @@ const sheetFragmentShader = /* glsl */ `
   }
 `;
 
-function createMapScrollStage(canvas) {
+function createMapScrollStage(canvas, { onPose } = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
@@ -105,7 +105,7 @@ function createMapScrollStage(canvas) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
-  camera.position.set(0, 0, 7.6);
+  camera.position.set(0, 0, 9.2);
 
   const root = new THREE.Group();
   scene.add(root);
@@ -222,7 +222,27 @@ function createMapScrollStage(canvas) {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    // Dynamically fit full scroll + roller end-caps + tilt margin inside frustum (zero corner clipping!)
+    const halfW = SHEET_W * 0.5 + 0.58;
+    const halfH = SHEET_H * 0.5 + 0.42;
+    const vFov = THREE.MathUtils.degToRad(camera.fov);
+    const tanHalf = Math.tan(vFov / 2);
+    const distH = halfH / tanHalf;
+    const distW = halfW / (tanHalf * Math.max(0.55, camera.aspect));
+    camera.position.z = Math.max(distH, distW) * 1.1;
     camera.updateProjectionMatrix();
+
+    // Compute exact projected pixel dimensions of the scroll sheet so DOM overlay locks inside it
+    const visibleH = 2 * tanHalf * camera.position.z;
+    const visibleW = visibleH * camera.aspect;
+    const sheetPxW = (SHEET_W / visibleW) * w;
+    const sheetPxH = (SHEET_H / visibleH) * h;
+    onPose?.({
+      rotXDeg: -(root.rotation.x * 180) / Math.PI,
+      rotYDeg: (root.rotation.y * 180) / Math.PI,
+      sheetPxW,
+      sheetPxH,
+    });
   }
 
   function setPointer(nx, ny) {
@@ -253,11 +273,16 @@ function createMapScrollStage(canvas) {
     compass.rotation.z = -elapsed * 0.25;
     compass.visible = p > 0.25;
 
-    // Gentle holographic bridge-table parallax tilt
-    const targetRotY = pointerX * 0.055;
-    const targetRotX = -pointerY * 0.045;
-    root.rotation.y += (targetRotY - root.rotation.y) * 0.08;
-    root.rotation.x += (targetRotX - root.rotation.x) * 0.08;
+    // Gentle holographic bridge-table parallax tilt (synced to DOM overlay!)
+    const targetRotY = pointerX * 0.05;
+    const targetRotX = -pointerY * 0.04;
+    root.rotation.y += (targetRotY - root.rotation.y) * 0.09;
+    root.rotation.x += (targetRotX - root.rotation.x) * 0.09;
+
+    onPose?.({
+      rotXDeg: -(root.rotation.x * 180) / Math.PI,
+      rotYDeg: (root.rotation.y * 180) / Math.PI,
+    });
 
     const attr = moteGeo.attributes.position;
     for (let i = 0; i < moteCount; i++) {
