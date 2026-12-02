@@ -16,11 +16,13 @@
   const {
     CORE_HP, CORE_RADIUS, DISTANCE_TO_SLOT, MAX_LEVEL, MAX_SLOTS, MAX_BASE_TIER,
     SPEED_OPTIONS, SONAR_PULSE, MODULES, ENEMIES, BOSS_PROFILES, OUTPOST_UPGRADES,
-    BASE_UNLOCKED_MODULES, CHEST_POOL_MODULES, ATTACKING_MODULE_TYPES,
+    BASE_UNLOCKED_MODULES, CHEST_POOL_MODULES, ATTACKING_MODULE_TYPES, ENERGY_MODULE_TYPES,
     TARGET_PRIORITIES, TARGET_PRIORITY_LABELS,
+    OVERCLOCK_DURATION_MS, OVERCLOCK_RATE_MULT, OVERCLOCK_CRIT_BONUS,
     moduleUpgradeCost, moduleRefundScrap, moduleStats, computeLoadoutStats,
     canPlaceModule, generateWave, getModuleBranches, getBranchAvailability,
     hasAllBranchesTaken, needsBranchChoice, applyUpgrade, getSlotCapacityForTier,
+    getRingBonusForSlot, getOverclockCost, computeEarlyCallBonus,
     getOutpostUpgradeCost, canPurchaseOutpostUpgrade, applyOutpostUpgrade, sortTargets,
   } = Engine;
 
@@ -66,9 +68,11 @@
     eel: { file: 'eel.svg', width: 42, height: 48 },
     medium: { file: 'crab.png', width: 56, height: 50 },
     splitter: { file: 'splitter.svg', width: 52, height: 52 },
+    phantom: { file: 'phantom.svg', width: 46, height: 46 },
     aegis: { file: 'aegis.svg', width: 56, height: 56 },
     frostbite: { file: 'frostbite.svg', width: 46, height: 46 },
     jammer: { file: 'jammer.svg', width: 50, height: 50 },
+    insulator: { file: 'insulator.svg', width: 48, height: 48 },
     bulwark: { file: 'bulwark.svg', width: 58, height: 58 },
     giant: { file: 'giant.png', width: 96, height: 96 },
   };
@@ -271,8 +275,15 @@
   const shotEffects = [];
   const shockwaves = [];
   const muzzleFlashes = [];
+  const vortices = [];
+  const acidPools = [];
+  const bubbles = [];
   const enemyHits = new WeakMap();
   const flashTimers = new WeakMap();
+
+  const discoveryQueue = [];
+  let discoveryOpen = false;
+  let nextWaveTotalWaitMs = 1600;
 
   let pendingOffline = null;
   let selectedSlot = null;
@@ -415,6 +426,10 @@
     if ((fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING) && metaOpen) {
       metaOpen = false;
       $('meta-modal').hidden = true;
+    }
+    if ((fs.phase === PHASES.PAUSED || fs.phase === PHASES.RESUMING) && discoveryOpen) {
+      discoveryOpen = false;
+      $('discovery-modal').hidden = true;
     }
     syncBgmMood();
   }
@@ -1346,6 +1361,17 @@
 
     game.classList.toggle('overdrive-active', fs.canSimulate && skills.isOverdriveActive(simTimeMs));
 
+    const earlyBtn = $('early-call-btn');
+    if (earlyBtn) {
+      const canEarly = fs.canInteract && enemies.length === 0 && nextWaveAt !== null && simTimeMs < nextWaveAt;
+      earlyBtn.hidden = !canEarly;
+      if (canEarly) {
+        const remMs = Math.max(0, nextWaveAt - simTimeMs);
+        const bonus = computeEarlyCallBonus(state.wave, remMs, nextWaveTotalWaitMs);
+        earlyBtn.textContent = bonus > 0 ? `⚡ 提前迎敌 +⚙${bonus}` : '⚡ 提前迎敌';
+      }
+    }
+
     // Boss HUD live readout
     const activeBoss = enemies.find((e) => e.isBossUnit && e.hp > 0);
     const bossHud = $('boss-hud');
@@ -1405,8 +1431,10 @@
       }
 
       const isJammed = Boolean(installed && simTimeMs < (installed.jammedUntil || -Infinity));
+      const isOverclocked = Boolean(installed && simTimeMs < (installed.overclockUntil || -Infinity));
       element.classList.toggle('selected', selectedSlot === slot && Boolean(installed));
       element.classList.toggle('branched', isBranched);
+      element.classList.toggle('overclocked', isOverclocked);
       element.classList.toggle('branch-ready', isBranchReady && !allBranchesUsed);
       element.classList.toggle('jammed', isJammed);
       if (installed) {
@@ -1438,6 +1466,126 @@
         });
       }
     });
+  }
+
+  const ENEMY_CODEX_INFO = {
+    small: { tag: '常规集群', desc: '成群游弋的发光水母，单只脆弱但数量庞大。', counter: '任意范围或高射速炮塔（脉冲/等离子/酸液）均可轻松清剿。', waveHint: '第 1 波起出现' },
+    medium: { tag: '中型甲壳', desc: '体表覆盖钙质甲壳的深海巨蟹，血量扎实。', counter: '升级脉冲炮塔或部署聚焦激光/重炮稳定点杀。', waveHint: '第 3 波起出现' },
+    eel: { tag: '高速突袭', desc: '极速穿梭的深海电鳗，极易突破外围防线。', counter: '部署声呐减速阵或极寒棱镜，配合高射速塔截杀。', waveHint: '第 4 波起出现' },
+    splitter: { tag: '死亡分裂 ×2', desc: '被击毁时会瞬间分裂出 2 只高速小水母继续冲锋。', counter: '使用重炮/鱼雷/酸液等溅射范围伤害一并清扫。', waveHint: '第 6 波起出现' },
+    phantom: { tag: '声呐隐身', desc: '体表折射深海微光进入隐身态，常规炮塔无法锁定！', counter: '部署「声呐阵」扩大反隐扫描圈，或按 [1] 释放声呐脉冲强制显形。', waveHint: '第 7 波起出现' },
+    aegis: { tag: '前置护盾', desc: '携带高额能量护盾，吸收前方大部分常规打击。', counter: '使用「EMP 电磁塔」或「破盾」索敌优先级快速击碎护盾。', waveHint: '第 8 波起出现' },
+    frostbite: { tag: '免疫冰冻', desc: '适应极寒高压的深海潜伏者，完全免疫声呐冰冻效果。', counter: '无法控死，需依靠高爆发单体火力（激光/重炮/鱼雷）硬杀。', waveHint: '第 11 波起出现' },
+    jammer: { tag: 'EMP 干扰', desc: '靠近前哨后周期性释放脉冲，瘫痪我方 1 座防御塔！', counter: '将主力输出切换为「反干扰」索敌优先级，优先集火点名击杀。', waveHint: '第 12 波起出现' },
+    insulator: { tag: '能量免疫', desc: '体表覆盖高阻绝缘胶膜，完全免疫激光与 EMP 电弧伤害！', counter: '必须依靠实弹炮塔、深海鱼雷、酸液或无人机等物理/化学火力击破。', waveHint: '第 14 波起出现' },
+    bulwark: { tag: '重甲 45% · 免冻', desc: '高压深海锻造的巨型甲壳，减免 45% 常规伤害且免冻。', counter: '部署「酸液喷射塔」腐蚀削甲，配合重炮或聚焦激光融化重甲。', waveHint: '第 21 波起出现' },
+    giant: { tag: '精英巨兽', desc: '体型庞大的深渊精英，拥有高额生命与毁灭性撞击力。', counter: '切换「高血」索敌优先级集中全图火力，必要时启动超频注能。', waveHint: '第 5 波起出现' },
+  };
+
+  function isEnemyVisible(enemy) {
+    if (!enemy || !enemy.stealth) return true;
+    if (skills.isSonarActive(simTimeMs)) return true;
+    const ex = Math.cos(enemy.angle) * enemy.radius;
+    const ey = Math.sin(enemy.angle) * enemy.radius;
+    for (let i = 0; i < state.maxSlots; i++) {
+      const mod = state.loadout[i];
+      if (!mod || mod.type !== 'sonar') continue;
+      if (simTimeMs < (mod.jammedUntil || -Infinity)) continue;
+      const pos = positions[i];
+      if (!pos) continue;
+      const ringBonus = getRingBonusForSlot(i);
+      const detectRadius = ringBonus.auraRadius + (mod.level >= 6 ? 150 : 110);
+      if (Math.hypot(ex - pos.x, ey - pos.y) <= detectRadius) return true;
+    }
+    return false;
+  }
+
+  function openNextDiscoveryModal() {
+    if (discoveryOpen || discoveryQueue.length === 0) return false;
+    const item = discoveryQueue.shift();
+    if (!item) return false;
+    discoveryOpen = true;
+    clearDrag();
+    selectedSlot = null;
+    outpostOpen = false;
+    $('outpost-drawer').hidden = true;
+    renderSlots();
+    renderInspector();
+    flow.openModal();
+    syncFlowUI();
+
+    $('disc-img').src = `art/sprite/${item.sprite}`;
+    $('disc-name').textContent = item.name;
+    $('disc-tag').textContent = item.tag;
+    $('disc-desc').textContent = item.desc;
+    $('disc-hp').textContent = numFmt.format(item.hp);
+    $('disc-speed').textContent = String(item.speed);
+    $('disc-dmg').textContent = numFmt.format(item.damage);
+    $('disc-counter').textContent = item.counter;
+    $('discovery-modal').hidden = false;
+    $('disc-name').focus({ preventScroll: true });
+    audio?.playWaveStart(Boolean(item.isBoss));
+    return true;
+  }
+
+  function closeDiscoveryModal() {
+    if (!discoveryOpen) return;
+    discoveryOpen = false;
+    $('discovery-modal').hidden = true;
+    audio?.playUiClick();
+    if (flow.getState().phase === PHASES.MODAL) {
+      flow.closeModal({ startPlaying: true });
+      syncFlowUI();
+    }
+    if (discoveryQueue.length > 0) {
+      openNextDiscoveryModal();
+    }
+  }
+
+  function queueNewEncounters(spawnGroups) {
+    if (!Meta || !metaState || !Array.isArray(spawnGroups)) return;
+    let changed = false;
+    for (const g of spawnGroups) {
+      const key = g.isBossUnit && g.bossId ? `boss:${g.bossId}` : g.kind;
+      const res = Meta.markEnemyEncountered(metaState, key, Date.now());
+      if (res.ok && res.isNew) {
+        metaState = res.state;
+        changed = true;
+        if (g.isBossUnit && g.bossId && BOSS_PROFILES[g.bossId]) {
+          const boss = BOSS_PROFILES[g.bossId];
+          const intelWarn = Intel?.getStageIntel(boss.stage)?.boss?.warning || '释放阶段性深海技能，请集中全防线火力！';
+          discoveryQueue.push({
+            isBoss: true,
+            sprite: boss.sprite,
+            name: `关底 BOSS · ${boss.title}`,
+            tag: `第 ${boss.stage} 关主宰`,
+            desc: intelWarn,
+            hp: g.hp,
+            speed: g.speed,
+            damage: g.damage,
+            counter: '优先击破 Boss 护盾，善用 Lv.6 超频注能与轨道轰炸应对 60%/30% 血量阶段技能！',
+          });
+        } else if (ENEMIES[g.kind]) {
+          const def = ENEMIES[g.kind];
+          const info = ENEMY_CODEX_INFO[g.kind] || { tag: '深海生物', desc: def.name, counter: '集中火力快速击杀。' };
+          discoveryQueue.push({
+            isBoss: false,
+            sprite: enemySprites[g.kind]?.file || 'jelly.png',
+            name: def.name,
+            tag: info.tag,
+            desc: info.desc,
+            hp: def.baseHp,
+            speed: def.speed,
+            damage: def.damage,
+            counter: info.counter,
+          });
+        }
+      }
+    }
+    if (changed) {
+      persistMetaNow();
+      openNextDiscoveryModal();
+    }
   }
 
   function renderCodex(tab = codexTab) {
@@ -1480,57 +1628,80 @@
       return;
     }
 
-    // Enemies + 4 Stage Bosses
-    const enemyOrder = ['small', 'medium', 'eel', 'splitter', 'aegis', 'frostbite', 'jammer', 'bulwark', 'giant'];
-    const traitLabels = {
-      fast: '高速突袭',
-      split: '死亡分裂 ×2',
-      shield: '前置护盾',
-      immune_freeze: '免疫冰冻',
-      jammer: '干扰 1 塔瘫痪',
-      armor_resist: '45% 减伤 · 免冻',
-    };
+    // Enemies + 4 Stage Bosses (Kingdom Rush silhouette unlock!)
+    const encounteredSet = new Set(metaState?.career?.encounteredEnemies || []);
+    const enemyOrder = ['small', 'medium', 'eel', 'splitter', 'phantom', 'aegis', 'frostbite', 'jammer', 'insulator', 'bulwark', 'giant'];
     for (const kind of enemyOrder) {
       const def = ENEMIES[kind];
       if (!def) continue;
       const sp = enemySprites[kind];
+      const info = ENEMY_CODEX_INFO[kind] || { tag: '深海生物', desc: '', counter: '', waveHint: '' };
+      const known = encounteredSet.has(kind);
       const card = document.createElement('div');
-      card.className = 'codex-entry';
-      const traitTag = def.trait ? `<span class="codex-tag warn">${traitLabels[def.trait] || def.trait}</span>` : '';
-      card.innerHTML = `
-        <div class="codex-entry-head">
-          <img class="codex-sprite" src="art/sprite/${sp?.file || 'jelly.png'}" alt="">
-          <div class="codex-entry-meta">
-            <div class="codex-entry-title">
-              <strong>${def.name}</strong>
-              <span class="codex-tag">HP ${def.baseHp} · 速度 ${def.speed}</span>
-              ${traitTag}
+      card.className = `codex-entry${known ? '' : ' undiscovered'}`;
+      if (!known) {
+        card.innerHTML = `
+          <div class="codex-entry-head">
+            <img class="codex-sprite" src="art/sprite/${sp?.file || 'jelly.png'}" alt="">
+            <div class="codex-entry-meta">
+              <div class="codex-entry-title">
+                <strong>??? · 未知深海生物</strong>
+                <span class="codex-tag">${info.waveHint || '尚未遭遇'}</span>
+              </div>
+              <p class="codex-desc">在实战中首次遭遇该目标后自动解锁完整生态档案与克制情报。</p>
             </div>
-            <p class="codex-desc">撞击伤害 ${def.damage} · 基础残骸 ⚙${def.scrap}${def.baseShield ? ` · 基础护盾 ${def.baseShield}` : ''}</p>
-          </div>
-        </div>`;
+          </div>`;
+      } else {
+        card.innerHTML = `
+          <div class="codex-entry-head">
+            <img class="codex-sprite" src="art/sprite/${sp?.file || 'jelly.png'}" alt="">
+            <div class="codex-entry-meta">
+              <div class="codex-entry-title">
+                <strong>${def.name}</strong>
+                <span class="codex-tag">HP ${def.baseHp} · 速度 ${def.speed}</span>
+                <span class="codex-tag warn">${info.tag}</span>
+              </div>
+              <p class="codex-desc">${info.desc} 应对：${info.counter}</p>
+            </div>
+          </div>`;
+      }
       body.append(card);
     }
 
     for (const boss of Object.values(BOSS_PROFILES)) {
+      const known = encounteredSet.has(`boss:${boss.id}`);
       const card = document.createElement('div');
-      card.className = 'codex-entry';
-      const tags = [];
-      if (boss.immuneFreeze) tags.push('<span class="codex-tag warn">免疫冰冻</span>');
-      if (boss.armorResist > 0) tags.push(`<span class="codex-tag warn">${Math.round(boss.armorResist * 100)}% 减伤</span>`);
-      if (boss.jamCount > 0) tags.push(`<span class="codex-tag warn">干扰 ${boss.jamCount} 塔</span>`);
-      card.innerHTML = `
-        <div class="codex-entry-head">
-          <img class="codex-sprite" src="art/sprite/${boss.sprite}" alt="">
-          <div class="codex-entry-meta">
-            <div class="codex-entry-title">
-              <strong>第 ${boss.stage} 关 BOSS · ${boss.title}</strong>
-              <span class="codex-tag gold">护盾 ${Math.round(boss.shieldRatio * 100)}%</span>
-              ${tags.join('')}
+      card.className = `codex-entry${known ? '' : ' undiscovered'}`;
+      if (!known) {
+        card.innerHTML = `
+          <div class="codex-entry-head">
+            <img class="codex-sprite" src="art/sprite/${boss.sprite}" alt="">
+            <div class="codex-entry-meta">
+              <div class="codex-entry-title">
+                <strong>第 ${boss.stage} 关 BOSS · ???</strong>
+                <span class="codex-tag gold">第 ${boss.stage * 10} 波遭遇</span>
+              </div>
+              <p class="codex-desc">抵达第 ${boss.stage * 10} 波遭遇该海域主宰后解锁档案。</p>
             </div>
-            <p class="codex-desc">${Intel?.getStageIntel(boss.stage)?.boss?.warning || ''}</p>
-          </div>
-        </div>`;
+          </div>`;
+      } else {
+        const tags = [];
+        if (boss.immuneFreeze) tags.push('<span class="codex-tag warn">免疫冰冻</span>');
+        if (boss.armorResist > 0) tags.push(`<span class="codex-tag warn">${Math.round(boss.armorResist * 100)}% 减伤</span>`);
+        if (boss.jamCount > 0) tags.push(`<span class="codex-tag warn">干扰 ${boss.jamCount} 塔</span>`);
+        card.innerHTML = `
+          <div class="codex-entry-head">
+            <img class="codex-sprite" src="art/sprite/${boss.sprite}" alt="">
+            <div class="codex-entry-meta">
+              <div class="codex-entry-title">
+                <strong>第 ${boss.stage} 关 BOSS · ${boss.title}</strong>
+                <span class="codex-tag gold">护盾 ${Math.round(boss.shieldRatio * 100)}%</span>
+                ${tags.join('')}
+              </div>
+              <p class="codex-desc">${Intel?.getStageIntel(boss.stage)?.boss?.warning || ''}</p>
+            </div>
+          </div>`;
+      }
       body.append(card);
     }
   }
@@ -1608,8 +1779,11 @@
     const combatStatsEl = $('ins-combat-stats');
     const priorityRow = $('ins-priority-row');
     if (isAttacker) {
+      const ringBonus = getRingBonusForSlot(selectedSlot);
+      const ocLeft = Math.max(0, (installed.overclockUntil || -Infinity) - simTimeMs);
+      const ringNote = ringBonus.rangeMult > 1 ? ` · ${ringBonus.name} (+${Math.round((ringBonus.rangeMult - 1) * 100)}%射程)` : ` · ${ringBonus.name}`;
       combatStatsEl.hidden = false;
-      combatStatsEl.textContent = `本局输出 ${numFmt.format(Math.round(installed.totalDamage || 0))} · 击杀 ${numFmt.format(installed.kills || 0)}`;
+      combatStatsEl.textContent = `输出 ${numFmt.format(Math.round(installed.totalDamage || 0))} · 击杀 ${numFmt.format(installed.kills || 0)}${ringNote}${ocLeft > 0 ? ` · 🔥超频 ${(ocLeft / 1000).toFixed(1)}s` : ''}`;
       priorityRow.hidden = false;
       const btnsEl = $('ins-priority-btns');
       if (!priorityRowBuilt) {
@@ -1656,6 +1830,23 @@
       $('ins-perk').textContent = '已达分支进化节点！每种 Lv.6 分支全场仅限 1 座：';
     } else {
       $('ins-perk').textContent = `Lv.${MAX_LEVEL} 解锁双分支终极进化（每种分支全场唯一）`;
+    }
+
+    const ocBtn = $('ins-overclock');
+    if (ocBtn) {
+      const showOc = isMax && isAttacker;
+      ocBtn.hidden = !showOc;
+      if (showOc) {
+        const ocLeft = Math.max(0, (installed.overclockUntil || -Infinity) - simTimeMs);
+        const ocCost = getOverclockCost(state.wave);
+        if (ocLeft > 0) {
+          ocBtn.disabled = true;
+          ocBtn.textContent = `🔥 超频中 ${(ocLeft / 1000).toFixed(1)}s`;
+        } else {
+          ocBtn.disabled = state.scrap < ocCost;
+          ocBtn.textContent = `🔥 超频 ⚙${numFmt.format(ocCost)}`;
+        }
+      }
     }
 
     const branchBox = $('ins-branches');
@@ -1775,6 +1966,32 @@
     audio?.playEvolve(branchId);
     logThreat(`⚡ 终极进化：【${mStats.branchName}】（不可回退）`);
     recordMetaProgress({ hasEvolvedLv6: true });
+    persistNow();
+  }
+
+  function overclockSelected() {
+    if (!flow.getState().canInteract || selectedSlot === null) return;
+    const installed = state.loadout[selectedSlot];
+    if (!installed || installed.level < MAX_LEVEL || !ATTACKING_MODULE_TYPES.includes(installed.type)) return;
+    if (simTimeMs < (installed.overclockUntil || -Infinity)) return;
+    const cost = getOverclockCost(state.wave);
+    if (state.scrap < cost) return;
+    state.scrap -= cost;
+    installed.overclockUntil = simTimeMs + OVERCLOCK_DURATION_MS;
+    const pos = positions[selectedSlot];
+    if (pos && !motion.matches) {
+      shockwaves.push({
+        x: pos.x, y: pos.y, maxRadius: 72, color: '#ffd166',
+        createdAt: simTimeMs, expiresAt: simTimeMs + 380,
+      });
+    }
+    audio?.unlock();
+    audio?.playEvolve('beacon');
+    const mStats = moduleStats(installed.type, installed.level, installed.branch);
+    logThreat(`🔥【${mStats.branchName || MODULES[installed.type].name}】启动 15 秒超频过载（射速 +75% · 暴击 +25%）！`);
+    renderSlots();
+    renderInspector();
+    renderHud();
     persistNow();
   }
 
@@ -1914,12 +2131,14 @@
     renderDifficultyPill();
     const totalCount = currentWaveDef.spawn.reduce((sum, g) => sum + g.count, 0);
     let idx = 0;
-    const baseAngle = directions[(waveNumber - 1) % state.maxSlots] ?? 0;
+    const baseAngle = Number.isFinite(currentWaveDef.sectorAngle)
+      ? currentWaveDef.sectorAngle
+      : (directions[(waveNumber - 1) % state.maxSlots] ?? 0);
 
     for (const group of currentWaveDef.spawn) {
       for (let i = 0; i < group.count; i++) {
         const spread = totalCount > 1 ? (idx / (totalCount - 1) - 0.5) : 0;
-        const angle = baseAngle + spread * fullTurn * 0.72 + (Math.random() - 0.5) * 0.18;
+        const angle = baseAngle + spread * fullTurn * 0.42 + (Math.random() - 0.5) * 0.16;
         const baseRadius = group.kind === 'giant'
           ? DISTANCE_TO_SLOT + CORE_RADIUS + 95
           : DISTANCE_TO_SLOT + 130 + idx * 14;
@@ -1943,6 +2162,8 @@
           bossTitle: group.bossTitle || null,
           bossSprite: group.bossSprite || null,
           bossAbilities: group.bossAbilities || [],
+          stealth: Boolean(group.stealth),
+          immuneEnergy: Boolean(group.immuneEnergy),
           immuneFreeze: Boolean(group.immuneFreeze),
           armorResist: group.armorResist || 0,
           jamTargets: group.jamTargets || 0,
@@ -1969,6 +2190,7 @@
     }
     syncBgmMood();
     renderHud();
+    queueNewEncounters(currentWaveDef.spawn);
   }
 
   function showEnemyHit(enemy, damage, at, styleClass = '') {
@@ -2031,6 +2253,18 @@
 
   function applyDamageToEnemy(enemy, dmg, styleClass = '', shieldMult = 1, sourceMod = null) {
     if (!enemy || enemy.hp <= 0 || dmg <= 0) return;
+    if (enemy.immuneEnergy && sourceMod && ENERGY_MODULE_TYPES.includes(sourceMod.type)) {
+      if (!motion.matches) {
+        const ix = Math.cos(enemy.angle) * enemy.radius;
+        const iy = Math.sin(enemy.angle) * enemy.radius;
+        const tag = addEffect('damage-number', 360);
+        tag.style.left = `${width / 2 + ix}px`;
+        tag.style.top = `${height / 2 + iy - 14}px`;
+        tag.style.color = '#d58cff';
+        tag.textContent = '能量免疫';
+      }
+      return;
+    }
     const shred = enemy.armorShred && simTimeMs < (enemy.acidUntil || -Infinity) ? enemy.armorShred : 0;
     const effectiveResist = Math.max(0, (enemy.armorResist || 0) - shred);
     const resistMult = 1 - effectiveResist;
@@ -2226,6 +2460,15 @@
     for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
       if (simTimeMs >= muzzleFlashes[i].expiresAt) muzzleFlashes.splice(i, 1);
     }
+    for (let i = vortices.length - 1; i >= 0; i--) {
+      if (simTimeMs >= vortices[i].expiresAt) vortices.splice(i, 1);
+    }
+    for (let i = acidPools.length - 1; i >= 0; i--) {
+      if (simTimeMs >= acidPools[i].expiresAt) acidPools.splice(i, 1);
+    }
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      if (simTimeMs >= bubbles[i].expiresAt) bubbles.splice(i, 1);
+    }
 
     // Passive core regeneration & Harvester economy income
     if (state.hp < stats.maxHp && state.hp > 0) {
@@ -2295,12 +2538,14 @@
         continue;
       }
       const mStats = moduleStats(mod.type, mod.level, mod.branch);
-      const effectiveRange = (mStats.range || 195) + stats.rangeBonus;
+      const ringBonus = getRingBonusForSlot(mod.slot);
+      const isOverclocked = simTimeMs < (mod.overclockUntil || -Infinity);
+      const effectiveRange = ((mStats.range || 195) + stats.rangeBonus) * ringBonus.rangeMult;
       const { x, y } = positions[mod.slot];
 
       const inRange = [];
       for (const enemy of enemies) {
-        if (enemy.hp <= 0) continue;
+        if (enemy.hp <= 0 || !isEnemyVisible(enemy)) continue;
         const dist = Math.hypot(enemy.radius * Math.cos(enemy.angle) - x, enemy.radius * Math.sin(enemy.angle) - y);
         if (dist <= effectiveRange) inRange.push(enemy);
       }
@@ -2318,13 +2563,15 @@
         }
       }
 
-      mod.fireCooldownMs = Math.max(0, (mod.fireCooldownMs || 0) - ms * rateMult);
+      const modRateMult = rateMult * (isOverclocked ? OVERCLOCK_RATE_MULT : 1);
+      mod.fireCooldownMs = Math.max(0, (mod.fireCooldownMs || 0) - ms * modRateMult);
       if (!target || mod.fireCooldownMs > 0) continue;
       mod.fireCooldownMs = mStats.fireIntervalMs;
 
       audio?.playShoot(mod.branch === 'heavy' || mod.type === 'torpedo' ? 'heavy' : mod.branch === 'plasma' || mod.type === 'emp' ? 'plasma' : null);
 
-      const isCrit = stats.critChance > 0 && Math.random() < stats.critChance;
+      const effCritChance = stats.critChance + (isOverclocked ? OVERCLOCK_CRIT_BONUS : 0);
+      const isCrit = effCritChance > 0 && Math.random() < effCritChance;
       const critMult = isCrit ? stats.critMultiplier : 1;
       const rampMult = mod.type === 'laser' && mStats.rampMaxBonus > 0
         ? 1 + mStats.rampMaxBonus * ((mod.lockTimeMs || 0) / 3000)
@@ -2332,7 +2579,7 @@
       const penMult = (mStats.armorPenBonus > 0 && (target.kind === 'medium' || target.kind === 'giant' || target.kind === 'aegis'))
         ? (1 + mStats.armorPenBonus)
         : 1;
-      const shotDamage = mStats.damagePerShot * techDmgMult * vulnMult * penMult * critMult * rampMult;
+      const shotDamage = mStats.damagePerShot * techDmgMult * ringBonus.damageMult * vulnMult * penMult * critMult * rampMult;
       const shieldMult = mStats.shieldDamageMult || 1;
       const tx = Math.cos(target.angle) * target.radius;
       const ty = Math.sin(target.angle) * target.radius;
@@ -2361,6 +2608,7 @@
           const ttx = Math.cos(tUnit.angle) * tUnit.radius;
           const tty = Math.sin(tUnit.angle) * tUnit.radius;
           projectiles.push({
+            kind: mod.type === 'torpedo' ? 'torpedo' : 'shell',
             sx: x, sy: y, x, y, tx: ttx, ty: tty, target: tUnit,
             speed: mStats.projectileSpeed || 380,
             damage: shotDamage,
@@ -2377,23 +2625,29 @@
       // Multi-beam Laser (Prism / Meltdown)
       if (mod.type === 'laser') {
         const beamCount = Math.min(ordered.length, mStats.beamTargets || 1);
+        const rampBoost = (mod.lockTimeMs || 0) / 3000;
         for (let b = 0; b < beamCount; b++) {
           const tUnit = ordered[b];
           const ttx = Math.cos(tUnit.angle) * tUnit.radius;
           const tty = Math.sin(tUnit.angle) * tUnit.radius;
           shotEffects.push({
+            kind: 'laser',
             x1: x, y1: y, x2: ttx, y2: tty,
             color: mStats.color || '#ff5ca8',
-            width: mod.branch === 'meltdown' ? 3.4 : 2.4,
-            createdAt: simTimeMs, expiresAt: simTimeMs + 190,
+            width: (mod.branch === 'meltdown' ? 4.2 : 3.0) + rampBoost * 3.4,
+            createdAt: simTimeMs, expiresAt: simTimeMs + 220,
           });
           applyDamageToEnemy(tUnit, shotDamage, isCrit ? 'crit' : '', 1, mod);
         }
         continue;
       }
 
-      // Gravity Singularity Tower (pull / repulsor AOE)
+      // Gravity Singularity Tower (pull / repulsor AOE + spinning black-hole vortex)
       if (mod.type === 'gravity') {
+        vortices.push({
+          x: tx, y: ty, radius: mStats.aoeRadius || 72, color: mStats.color || '#a36bff',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 720,
+        });
         shockwaves.push({
           x: tx, y: ty, maxRadius: mStats.aoeRadius || 72, color: mStats.color || '#a36bff',
           createdAt: simTimeMs, expiresAt: simTimeMs + 340,
@@ -2421,12 +2675,17 @@
         continue;
       }
 
-      // Acid Corrosive Tower (splash DOT + armor shred)
+      // Acid Corrosive Tower (splash DOT + armor shred + bubbling acid pool)
       if (mod.type === 'acid') {
         shotEffects.push({
+          kind: 'acid',
           x1: x, y1: y, x2: tx, y2: ty,
-          color: mStats.color || '#95f042', width: 2.5,
-          createdAt: simTimeMs, expiresAt: simTimeMs + 160,
+          color: mStats.color || '#95f042', width: 3.0,
+          createdAt: simTimeMs, expiresAt: simTimeMs + 180,
+        });
+        acidPools.push({
+          x: tx, y: ty, radius: Math.max(24, (mStats.aoeRadius || 36) * 0.72), color: mStats.color || '#95f042',
+          createdAt: simTimeMs, expiresAt: simTimeMs + 2100,
         });
         shockwaves.push({
           x: tx, y: ty, maxRadius: mStats.aoeRadius || 36, color: mStats.color || '#95f042',
@@ -2449,12 +2708,13 @@
 
       // EMP / Drone / Direct Turret (bolt + optional AOE stun + optional chain + optional core heal)
       shotEffects.push({
+        kind: mod.type === 'emp' ? 'emp' : mod.type === 'drone' ? 'drone' : 'bolt',
         x1: x, y1: y, x2: tx, y2: ty,
         color: mStats.color || '#2ee6c9',
-        width: mod.branch === 'plasma' || mod.type === 'emp' ? 2.6 : 2,
+        width: mod.branch === 'plasma' || mod.type === 'emp' ? 2.8 : 2.2,
         jagged: mod.type === 'emp',
         createdAt: simTimeMs,
-        expiresAt: simTimeMs + (mod.branch === 'plasma' ? 120 : 160),
+        expiresAt: simTimeMs + (mod.type === 'emp' ? 210 : mod.branch === 'plasma' ? 130 : 165),
       });
       if (mod.type === 'drone' && mStats.coreHealPerShot > 0 && state.hp > 0) {
         state.hp = Math.min(stats.maxHp, state.hp + mStats.coreHealPerShot);
@@ -2556,6 +2816,16 @@
       } else {
         proj.x += (dx / dist) * step;
         proj.y += (dy / dist) * step;
+        if (!motion.matches && Math.random() < (proj.kind === 'torpedo' ? 0.65 : 0.45)) {
+          bubbles.push({
+            x: proj.x + (Math.random() - 0.5) * 4,
+            y: proj.y + (Math.random() - 0.5) * 4,
+            r: proj.kind === 'torpedo' ? 2.6 + Math.random() * 2 : 1.8 + Math.random() * 1.6,
+            color: proj.kind === 'torpedo' ? '#d4f7ff' : proj.color,
+            createdAt: simTimeMs,
+            expiresAt: simTimeMs + (proj.kind === 'torpedo' ? 420 : 240),
+          });
+        }
       }
     }
 
@@ -2675,7 +2945,8 @@
         if (Zones.isZoneTransition(prevWave, state.wave)) {
           applyZoneVisuals(state.wave, true);
         }
-        nextWaveAt = simTimeMs + 1600;
+        nextWaveTotalWaitMs = 4500;
+        nextWaveAt = simTimeMs + nextWaveTotalWaitMs;
         persistNow();
       } else if (simTimeMs >= nextWaveAt) {
         spawnWave(state.wave);
@@ -2823,8 +3094,22 @@
   function drawEnemy(enemy) {
     const { kind, angle, radius } = enemy;
     const isFrozen = simTimeMs < (enemy.frozenUntil || -Infinity);
+    const visible = isEnemyVisible(enemy);
     combat.save();
     combat.translate(Math.cos(angle) * radius, Math.sin(angle) * radius);
+    if (enemy.stealth && !visible) {
+      combat.globalAlpha = 0.24;
+    } else if (enemy.stealth && visible) {
+      // Glowing cyan sonar lock-on reticle on revealed stealth enemy
+      combat.save();
+      combat.strokeStyle = '#62e8ff';
+      combat.lineWidth = 1.4;
+      combat.setLineDash([4, 3]);
+      combat.beginPath();
+      combat.arc(0, 0, 22, 0, fullTurn);
+      combat.stroke();
+      combat.restore();
+    }
 
     if (enemy.hp < enemy.maxHp || enemy.shield > 0) {
       const barW = kind === 'giant' ? 46 : (kind === 'medium' || kind === 'aegis' || kind === 'splitter') ? 30 : 20;
@@ -3071,34 +3356,265 @@
       combat.restore();
     }
 
-    // Draw laser bolts & plasma chain lightning
+    // Incoming Wave Radar Sector Warning Arc
+    if (flow.getState().canSimulate && (nextWaveAt !== null || enemies.length > 0)) {
+      const warnAngle = nextWaveAt !== null
+        ? generateWave(state.wave).sectorAngle
+        : currentWaveDef?.sectorAngle;
+      if (Number.isFinite(warnAngle) && (nextWaveAt !== null)) {
+        const pulse = 0.45 + 0.35 * Math.sin(simTimeMs / 180);
+        const arcR = Math.min(width, height) * 0.44;
+        combat.save();
+        combat.strokeStyle = `rgba(255, 92, 76, ${pulse.toFixed(2)})`;
+        combat.lineWidth = 5;
+        combat.beginPath();
+        combat.arc(0, 0, arcR, warnAngle - 0.52, warnAngle + 0.52);
+        combat.stroke();
+        combat.strokeStyle = `rgba(255, 209, 102, ${(pulse * 0.85).toFixed(2)})`;
+        combat.lineWidth = 1.8;
+        combat.setLineDash([8, 6]);
+        combat.beginPath();
+        combat.arc(0, 0, arcR - 10, warnAngle - 0.45, warnAngle + 0.45);
+        combat.stroke();
+        // Warning chevron at sector center
+        const cx = Math.cos(warnAngle) * (arcR - 22);
+        const cy = Math.sin(warnAngle) * (arcR - 22);
+        combat.fillStyle = '#ff6b4a';
+        combat.font = '700 11px monospace';
+        combat.textAlign = 'center';
+        combat.fillText('⚠ 来袭扇区', cx, cy);
+        combat.restore();
+      }
+    }
+
+    // Amplifier & Sonar Buff Energy Links to nearby towers
+    if (!motion.matches) {
+      for (let i = 0; i < state.maxSlots; i++) {
+        const src = state.loadout[i];
+        if (!src || (src.type !== 'amplifier' && src.type !== 'sonar')) continue;
+        if (simTimeMs < (src.jammedUntil || -Infinity)) continue;
+        const p1 = positions[i];
+        if (!p1) continue;
+        const ringBonus = getRingBonusForSlot(i);
+        const linkRadius = ringBonus.auraRadius + (src.level >= 6 ? 60 : 25);
+        const linkColor = src.type === 'amplifier' ? 'rgba(255, 198, 72, 0.35)' : 'rgba(90, 232, 255, 0.28)';
+        for (let j = 0; j < state.maxSlots; j++) {
+          if (i === j) continue;
+          const dst = state.loadout[j];
+          if (!dst || !ATTACKING_MODULE_TYPES.includes(dst.type)) continue;
+          const p2 = positions[j];
+          if (!p2 || Math.hypot(p2.x - p1.x, p2.y - p1.y) > linkRadius) continue;
+          combat.save();
+          combat.strokeStyle = linkColor;
+          combat.lineWidth = 1.6;
+          combat.setLineDash([5, 5]);
+          combat.lineDashOffset = -(simTimeMs / 35);
+          combat.beginPath();
+          combat.moveTo(p1.x, p1.y);
+          combat.lineTo(p2.x, p2.y);
+          combat.stroke();
+          combat.restore();
+        }
+      }
+    }
+
+    // Bubbling Corrosive Acid Pools
+    for (const pool of acidPools) {
+      const life = Math.max(0, (pool.expiresAt - simTimeMs) / (pool.expiresAt - pool.createdAt));
+      combat.save();
+      combat.globalAlpha = Math.min(1, life * 1.4) * 0.42;
+      const grad = combat.createRadialGradient(pool.x, pool.y, 4, pool.x, pool.y, pool.radius);
+      grad.addColorStop(0, '#c8ff52');
+      grad.addColorStop(0.65, pool.color);
+      grad.addColorStop(1, 'rgba(60, 140, 20, 0)');
+      combat.fillStyle = grad;
+      combat.beginPath();
+      combat.arc(pool.x, pool.y, pool.radius, 0, fullTurn);
+      combat.fill();
+      // Rising green acid bubbles
+      combat.globalAlpha = life * 0.8;
+      combat.strokeStyle = '#e5ff99';
+      combat.lineWidth = 1.2;
+      for (let b = 0; b < 3; b++) {
+        const ba = (simTimeMs / 420 + b * 2.1) % fullTurn;
+        const br = pool.radius * (0.2 + ((simTimeMs / 600 + b * 0.33) % 0.65));
+        combat.beginPath();
+        combat.arc(pool.x + Math.cos(ba) * br, pool.y + Math.sin(ba) * br, 2.5, 0, fullTurn);
+        combat.stroke();
+      }
+      combat.restore();
+    }
+
+    // Spinning Gravity Black-Hole Vortices
+    for (const v of vortices) {
+      const life = Math.max(0, (v.expiresAt - simTimeMs) / (v.expiresAt - v.createdAt));
+      const spin = simTimeMs / 120;
+      combat.save();
+      combat.translate(v.x, v.y);
+      combat.globalAlpha = life * 0.85;
+      // Dark singularity core
+      combat.fillStyle = '#0c051a';
+      combat.beginPath();
+      combat.arc(0, 0, Math.max(6, v.radius * 0.22 * life), 0, fullTurn);
+      combat.fill();
+      // Spiraling accretion arcs
+      combat.strokeStyle = v.color;
+      combat.lineWidth = 2.4;
+      for (let arm = 0; arm < 3; arm++) {
+        const a0 = spin + (arm * fullTurn) / 3;
+        combat.beginPath();
+        combat.arc(0, 0, v.radius * (0.32 + 0.52 * life), a0, a0 + 1.15);
+        combat.stroke();
+      }
+      combat.restore();
+    }
+
+    // Orbiting Physical Mini-Drones around Drone Carrier slots
+    if (!motion.matches) {
+      for (let i = 0; i < state.maxSlots; i++) {
+        const mod = state.loadout[i];
+        if (!mod || mod.type !== 'drone' || simTimeMs < (mod.jammedUntil || -Infinity)) continue;
+        const pos = positions[i];
+        if (!pos) continue;
+        const count = mod.level >= 6 ? 3 : 2;
+        const droneColor = mod.branch === 'medic' ? '#4ef29b' : '#5ef2ff';
+        for (let d = 0; d < count; d++) {
+          const orbitAngle = simTimeMs / 340 + (d * fullTurn) / count + i;
+          let dx = pos.x + Math.cos(orbitAngle) * 28;
+          let dy = pos.y + Math.sin(orbitAngle) * 28;
+          if (mod.target && enemies.includes(mod.target) && d === 0) {
+            const tx = Math.cos(mod.target.angle) * mod.target.radius;
+            const ty = Math.sin(mod.target.angle) * mod.target.radius;
+            dx = pos.x + (tx - pos.x) * 0.42 + Math.cos(orbitAngle) * 14;
+            dy = pos.y + (ty - pos.y) * 0.42 + Math.sin(orbitAngle) * 14;
+          }
+          combat.save();
+          combat.translate(dx, dy);
+          combat.rotate(orbitAngle + Math.PI / 2);
+          combat.fillStyle = droneColor;
+          combat.shadowColor = droneColor;
+          combat.shadowBlur = 8;
+          combat.beginPath();
+          combat.moveTo(6, 0);
+          combat.lineTo(-4, -4);
+          combat.lineTo(-2, 0);
+          combat.lineTo(-4, 4);
+          combat.closePath();
+          combat.fill();
+          combat.restore();
+        }
+      }
+    }
+
+    // Draw bespoke tower attacks (Laser / Multi-Joint EMP Lightning / Acid / Bolts)
     for (const fx of shotEffects) {
       const life = Math.max(0, (fx.expiresAt - simTimeMs) / (fx.expiresAt - fx.createdAt));
       combat.save();
       combat.globalAlpha = life;
-      combat.strokeStyle = fx.color;
-      combat.lineWidth = fx.width;
-      combat.beginPath();
-      combat.moveTo(fx.x1, fx.y1);
-      if (fx.jagged) {
-        const mx = (fx.x1 + fx.x2) / 2 + (Math.random() - 0.5) * 14;
-        const my = (fx.y1 + fx.y2) / 2 + (Math.random() - 0.5) * 14;
-        combat.lineTo(mx, my);
+      if (fx.kind === 'laser') {
+        // Outer glow + bright white-hot inner core + weld sparks at target
+        combat.strokeStyle = fx.color;
+        combat.shadowColor = fx.color;
+        combat.shadowBlur = 14;
+        combat.lineWidth = fx.width * 1.9;
+        combat.beginPath();
+        combat.moveTo(fx.x1, fx.y1);
+        combat.lineTo(fx.x2, fx.y2);
+        combat.stroke();
+        combat.shadowBlur = 0;
+        combat.strokeStyle = '#ffffff';
+        combat.lineWidth = Math.max(1.4, fx.width * 0.55);
+        combat.beginPath();
+        combat.moveTo(fx.x1, fx.y1);
+        combat.lineTo(fx.x2, fx.y2);
+        combat.stroke();
+        combat.fillStyle = '#fff6d6';
+        combat.beginPath();
+        combat.arc(fx.x2, fx.y2, 4 + fx.width * 0.5, 0, fullTurn);
+        combat.fill();
+      } else if (fx.kind === 'emp' || fx.jagged) {
+        // Multi-segment forked high-voltage lightning
+        combat.strokeStyle = fx.color;
+        combat.shadowColor = fx.color;
+        combat.shadowBlur = 10;
+        combat.lineWidth = fx.width;
+        const segs = 4;
+        combat.beginPath();
+        combat.moveTo(fx.x1, fx.y1);
+        let midX = fx.x1;
+        let midY = fx.y1;
+        for (let s = 1; s < segs; s++) {
+          const t = s / segs;
+          const jx = fx.x1 + (fx.x2 - fx.x1) * t + (Math.random() - 0.5) * 18;
+          const jy = fx.y1 + (fx.y2 - fx.y1) * t + (Math.random() - 0.5) * 18;
+          combat.lineTo(jx, jy);
+          if (s === 2) { midX = jx; midY = jy; }
+        }
+        combat.lineTo(fx.x2, fx.y2);
+        combat.stroke();
+        // Secondary electric fork
+        combat.lineWidth = 1.2;
+        combat.strokeStyle = '#ffffff';
+        combat.beginPath();
+        combat.moveTo(midX, midY);
+        combat.lineTo(midX + (Math.random() - 0.5) * 26, midY + (Math.random() - 0.5) * 26);
+        combat.stroke();
+      } else {
+        combat.strokeStyle = fx.color;
+        combat.shadowColor = fx.color;
+        combat.shadowBlur = 6;
+        combat.lineWidth = fx.width;
+        combat.beginPath();
+        combat.moveTo(fx.x1, fx.y1);
+        combat.lineTo(fx.x2, fx.y2);
+        combat.stroke();
       }
-      combat.lineTo(fx.x2, fx.y2);
+      combat.restore();
+    }
+
+    // Draw underwater bubble & shell trails
+    for (const b of bubbles) {
+      const life = Math.max(0, (b.expiresAt - simTimeMs) / (b.expiresAt - b.createdAt));
+      combat.save();
+      combat.globalAlpha = life * 0.72;
+      combat.strokeStyle = b.color;
+      combat.lineWidth = 1.2;
+      combat.beginPath();
+      combat.arc(b.x, b.y, b.r * (0.6 + 0.5 * (1 - life)), 0, fullTurn);
       combat.stroke();
       combat.restore();
     }
 
-    // Draw heavy cannon shells
+    // Draw Torpedoes & Heavy Cannon Shells
     for (const proj of projectiles) {
+      const angle = Math.atan2(proj.ty - proj.y, proj.tx - proj.x);
       combat.save();
-      combat.fillStyle = proj.color;
+      combat.translate(proj.x, proj.y);
+      combat.rotate(angle);
       combat.shadowColor = proj.color;
       combat.shadowBlur = 12;
-      combat.beginPath();
-      combat.arc(proj.x, proj.y, 5.5, 0, fullTurn);
-      combat.fill();
+      if (proj.kind === 'torpedo') {
+        combat.fillStyle = '#e8fbff';
+        combat.strokeStyle = proj.color;
+        combat.lineWidth = 1.6;
+        combat.beginPath();
+        combat.moveTo(9, 0);
+        combat.lineTo(-5, -4);
+        combat.lineTo(-8, 0);
+        combat.lineTo(-5, 4);
+        combat.closePath();
+        combat.fill();
+        combat.stroke();
+      } else {
+        combat.fillStyle = proj.color;
+        combat.beginPath();
+        combat.arc(0, 0, 6, 0, fullTurn);
+        combat.fill();
+        combat.fillStyle = '#fff4d2';
+        combat.beginPath();
+        combat.arc(1.5, 0, 2.8, 0, fullTurn);
+        combat.fill();
+      }
       combat.restore();
     }
 
@@ -3152,7 +3668,7 @@
       }
 
       renderHud();
-      if (state.loadout.some((m) => m && m.jammedUntil)) renderSlots();
+      if (state.loadout.some((m) => m && (m.jammedUntil || m.overclockUntil))) renderSlots();
       if (selectedSlot !== null && flow.getState().canInteract) renderInspector();
       paintCombat();
       paintStage(now);
@@ -3237,6 +3753,35 @@
     audio?.unlock();
     audio?.playUiClick();
   });
+
+  $('bgm-vol')?.addEventListener('input', (event) => {
+    if (!bgm) return;
+    const val = Number(event.target.value) / 100;
+    bgm.setVolume(val);
+    if (val > 0 && !bgm.isEnabled()) {
+      bgm.setEnabled(true);
+      renderBgmButton();
+      bgm.start();
+      syncBgmMood();
+    }
+  });
+
+  $('early-call-btn')?.addEventListener('click', () => {
+    if (!flow.getState().canInteract || enemies.length > 0 || nextWaveAt === null) return;
+    const remMs = Math.max(0, nextWaveAt - simTimeMs);
+    const bonus = computeEarlyCallBonus(state.wave, remMs, nextWaveTotalWaitMs);
+    if (bonus > 0) {
+      state.scrap += bonus;
+      logThreat(`⚡ 提前迎敌！获得战术先手奖励 ⚙ +${bonus}`);
+    }
+    audio?.unlock();
+    audio?.playUiClick();
+    spawnWave(state.wave);
+    persistNow();
+  });
+
+  $('ins-overclock')?.addEventListener('click', overclockSelected);
+  $('disc-confirm-btn')?.addEventListener('click', closeDiscoveryModal);
 
   $('pause-btn').addEventListener('click', () => {
     if (!flow.pause()) return;
@@ -3483,6 +4028,8 @@
     applyZoneVisuals(state.wave, false);
     renderMuteButton();
     renderBgmButton();
+    const bgmVolEl = $('bgm-vol');
+    if (bgmVolEl && bgm) bgmVolEl.value = String(Math.round(bgm.getVolume() * 100));
     renderTitleScreen();
     syncFlowUI();
     renderHud();

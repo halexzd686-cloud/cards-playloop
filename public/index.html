@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
-  <title>ABYSS-07 · 深渊前哨 V5.2</title>
+  <title>ABYSS-07 · 深渊前哨 V6.0</title>
   <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
@@ -36,6 +36,7 @@
         <div class="plate banner" id="wave-banner">
           <span id="wave" aria-live="polite">第 1 波</span>
           <span id="wave-left" class="timer" aria-label="剩余目标">待启动</span>
+          <button type="button" class="early-call-btn" id="early-call-btn" hidden title="提前召唤下一波并获得额外残骸">⚡ 提前迎敌</button>
         </div>
         <div class="speed-controls" role="group" aria-label="战斗控制">
           <button type="button" class="mini-btn" id="outpost-btn" title="前哨扩建与基地科技">扩建</button>
@@ -43,7 +44,10 @@
           <button type="button" class="mini-btn" id="codex-btn" title="深海防御塔与敌军图鉴">图鉴</button>
           <button type="button" class="mini-btn" id="speed-btn" title="切换战斗倍速">1×</button>
           <button type="button" class="mini-btn" id="pause-btn" title="暂停战斗">暂停</button>
-          <button type="button" class="mini-btn mute-btn" id="bgm-btn" title="开关深海动态背景音乐" aria-label="开关背景音乐" aria-pressed="true">🎵</button>
+          <div class="bgm-control">
+            <button type="button" class="mini-btn mute-btn" id="bgm-btn" title="开关深海动态背景音乐" aria-label="开关背景音乐" aria-pressed="true">🎵</button>
+            <input type="range" id="bgm-vol" class="bgm-vol" min="0" max="100" value="58" aria-label="背景音乐音量" title="调节深海 BGM 音量">
+          </div>
           <button type="button" class="mini-btn mute-btn" id="mute-btn" title="开关音效" aria-label="开关音效" aria-pressed="false">🔊</button>
         </div>
       </div>
@@ -153,6 +157,7 @@
 
         <div class="inspector-actions">
           <button type="button" class="primary" id="ins-upgrade">升级</button>
+          <button type="button" class="overclock-btn" id="ins-overclock" hidden>🔥 超频注能</button>
           <button type="button" class="danger-btn" id="ins-sell">拆除</button>
         </div>
       </div>
@@ -264,7 +269,7 @@
         </div>
         <div class="codex-tabs" role="tablist">
           <button type="button" class="mini-btn codex-tab" id="codex-tab-towers" role="tab" aria-selected="true">防御塔 (11)</button>
-          <button type="button" class="mini-btn codex-tab" id="codex-tab-enemies" role="tab" aria-selected="false">深海敌军 (13)</button>
+          <button type="button" class="mini-btn codex-tab" id="codex-tab-enemies" role="tab" aria-selected="false">深海敌军 (15)</button>
         </div>
         <div id="codex-body" class="codex-body"></div>
       </div>
@@ -288,6 +293,35 @@
       </div>
     </section>
 
+    <!-- Kingdom Rush-style First-Encounter New Enemy Discovery Modal -->
+    <section id="discovery-modal" class="full-overlay discovery-overlay" aria-labelledby="disc-name" hidden>
+      <div class="plate panel card discovery-card">
+        <p class="title-kicker disc-kicker">⚠ 雷达捕获未知生命信号 · 图鉴已解锁</p>
+        <div class="disc-hero">
+          <div class="disc-portrait-wrap">
+            <img id="disc-img" class="disc-img" src="art/sprite/phantom.svg" alt="">
+          </div>
+          <div class="disc-headline">
+            <h1 id="disc-name" tabindex="-1">幽灵潜行体</h1>
+            <span id="disc-tag" class="intel-threat-tag">声呐隐身</span>
+            <p id="disc-desc" class="disc-desc"></p>
+          </div>
+        </div>
+        <dl class="statistics disc-stats">
+          <div class="plate chip"><dt>基础生命</dt><dd id="disc-hp">0</dd></div>
+          <div class="plate chip"><dt>移动速度</dt><dd id="disc-speed">0</dd></div>
+          <div class="plate chip"><dt>核心伤害</dt><dd id="disc-dmg">0</dd></div>
+        </dl>
+        <div class="disc-counter-box">
+          <strong>战术克制建议</strong>
+          <p id="disc-counter"></p>
+        </div>
+        <div class="result-actions">
+          <button type="button" class="primary" id="disc-confirm-btn">已了解，继续作战</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Full-screen Start Game Overlay -->
     <section id="title-modal" class="full-overlay" aria-labelledby="title-heading">
       <div class="plate panel card title-card">
@@ -295,7 +329,7 @@
           <svg viewBox="0 0 32 32"><path d="M16 2 29 9v14l-13 7L3 23V9Z"/><path d="m9 20 7-10 7 10m-10-2h6"/></svg>
         </div>
         <p class="title-kicker">ABYSS-07 · 深海前哨防卫系统</p>
-        <h1 id="title-heading" tabindex="-1">深渊前哨 V5.2</h1>
+        <h1 id="title-heading" tabindex="-1">深渊前哨 V6.0</h1>
         <p class="modal-sub" id="title-desc">扩建舱位与电力、解锁 Lv.6 双分支终极炮塔、释放战术技能，迎战深海新敌种与阶段 BOSS！</p>
         <div class="difficulty-section">
           <div class="difficulty-header">
