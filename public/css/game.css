@@ -2388,7 +2388,7 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
   z-index: 1;
   width: var(--scroll-w, min(78%, 640px));
   height: var(--scroll-h, 76%);
-  padding: 18px 22px 14px;
+  padding: 12px 18px 10px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2482,19 +2482,16 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
   position: relative;
   width: 100%;
   flex: 1;
-  min-height: 260px;
+  min-height: 0;
   border-radius: 4px;
   border: none;
   background: transparent;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(63, 224, 196, 0.45) transparent;
+  overflow: hidden;
 }
 .map-canvas {
   position: relative;
   width: 100%;
-  height: 680px;
+  height: 100%;
 }
 .map-svg {
   position: absolute;
@@ -2512,14 +2509,15 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: clamp(30px, 5.2dvh, 42px);
+  height: clamp(30px, 5.2dvh, 42px);
+  min-height: 0;
   padding: 0;
   border-radius: 50%;
   border: 2px solid rgba(63, 224, 196, 0.42);
   background: radial-gradient(circle at 38% 32%, rgba(16, 52, 72, 0.95), rgba(5, 18, 30, 0.96));
   color: #f4feff;
-  font-size: 20px;
+  font-size: clamp(14px, 2.3dvh, 18px);
   text-shadow: none;
   cursor: default;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
@@ -2528,22 +2526,22 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
 .map-node-btn::before { display: none; }
 .map-node-btn .node-label {
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% + 2px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 2px 7px;
+  padding: 1px 5px;
   border-radius: 4px;
   background: rgba(4, 16, 28, 0.88);
   border: 1px solid rgba(63, 224, 196, 0.28);
   white-space: nowrap;
   color: #b8e4ee;
-  font: 700 10px/1.15 var(--mono);
+  font: 700 9.5px/1.1 var(--mono);
   pointer-events: none;
 }
 .map-node-btn.type-boss {
-  width: 60px;
-  height: 60px;
-  font-size: 26px;
+  width: clamp(38px, 6.2dvh, 50px);
+  height: clamp(38px, 6.2dvh, 50px);
+  font-size: clamp(18px, 2.9dvh, 23px);
   border-width: 2.5px;
   border-color: rgba(255, 107, 74, 0.78);
   background: radial-gradient(circle at 38% 32%, rgba(72, 22, 26, 0.95), rgba(18, 8, 16, 0.96));

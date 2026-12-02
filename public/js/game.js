@@ -971,18 +971,18 @@
     const completed = new Set(exp.completedNodes || []);
     const nodeById = new Map(exp.map.nodes.map((n) => [n.id, n]));
 
-    // Draw glowing deep-sea holographic sonar curves & depth ruler
+    // Draw glowing deep-sea holographic sonar curves & depth ruler (100% single-view fit, zero scroll!)
     const svg = $('map-svg');
     const W = 660;
     const H = 680;
+    const mapY = (node) => 0.075 + node.row * 0.163;
     let lines = '';
     for (let r = 0; r < 6; r++) {
-      const ry = (0.09 + r * 0.164) * H;
+      const ry = (0.075 + r * 0.163) * H;
       const tag = r === 5 ? 'BOSS' : `L${r + 1}`;
       lines += `<line x1="48" y1="${ry.toFixed(1)}" x2="${W - 24}" y2="${ry.toFixed(1)}" stroke="rgba(63,224,196,0.12)" stroke-width="1" stroke-dasharray="3 6"/>`;
       lines += `<text x="14" y="${(ry + 4).toFixed(1)}" fill="rgba(120,224,212,0.72)" font-family="monospace" font-size="11" font-weight="800">${tag}</text>`;
     }
-    const mapY = (node) => 0.09 + node.row * 0.164;
     for (const node of exp.map.nodes) {
       const x1 = node.x * W;
       const y1 = mapY(node) * H;
@@ -1026,13 +1026,6 @@
         btn.addEventListener('click', () => enterExpeditionNode(node.id));
       }
       nodesEl.append(btn);
-    }
-
-    const stageEl = $('map-stage');
-    if (stageEl && focusY !== null) {
-      requestAnimationFrame(() => {
-        stageEl.scrollTop = Math.max(0, focusY - stageEl.clientHeight * 0.42);
-      });
     }
 
     if (exp.victory) {
