@@ -7,7 +7,10 @@ const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const Battle = require('../src/card-battle.js');
 
-const { ENEMY_TEMPLATES, createEncounter, createBattleState, canPlayCard, playCard, endPlayerTurn } = Battle;
+const {
+  ENEMY_TEMPLATES, createEncounter, createBattleState, canPlayCard, playCard, endPlayerTurn,
+  getEffectiveCardCost, VIRTUE_NODES, activateVirtue, DICE_CATALOG, playDie, rerollDie,
+} = Battle;
 const fixedRng = () => 0.99;
 
 function seededRng(seed) {
@@ -136,6 +139,12 @@ test('battle starts on turn one with a five-card hand, unique instances and a te
   assert.equal(state.phase, 'player');
   assert.deepEqual(state.player, {
     hp: 80, maxHp: 80, shield: 0, power: 3, maxPower: 3, corruption: 0, cardsPlayedThisTurn: 0,
+    rerolls: 1,
+    virtues: {
+      pure_prism: { ready: true, usedThisTurn: 0 },
+      resonant_surge: { ready: false, usedThisTurn: 0 },
+      critical_nova: { ready: false, usedThisTurn: 0 },
+    },
   });
   assert.deepEqual(state.enemies[0].intent, enemy.intents[0]);
   assert.notEqual(state.enemies[0].intent, enemy.intents[0]);
@@ -361,7 +370,8 @@ test('corruption boosts at 50, stays boosted at 99 and stacks with vulnerability
   const next = play(state, 'test', { test: card('enemy', effects) });
   assert.equal(next.player.corruption, 49);
   assert.equal(next.player.hp, 80);
-  assert.deepEqual(next.vfxEvents.map(event => event.amount), [20, 20, 14, 41, 41, 30]);
+  assert.deepEqual(next.vfxEvents.map(event => event.amount ?? event.virtueId),
+    [20, 20, 'resonant_surge', 14, 41, 'critical_nova', 41, 30]);
 });
 
 test('backlash triggers at 100, bypasses shields and immediately removes the attack bonus', () => {
@@ -372,8 +382,9 @@ test('backlash triggers at 100, bypasses shields and immediately removes the att
   assert.equal(next.player.hp, 68);
   assert.equal(next.player.shield, 30);
   assert.equal(next.player.corruption, 30);
-  assert.deepEqual(next.vfxEvents.map(({ kind, amount }) => [kind, amount]),
-    [['hit', 27], ['backlash', 12], ['hit', 20]]);
+  assert.deepEqual(next.vfxEvents.map(({ kind, amount, virtueId }) => [kind, amount ?? virtueId]), [
+    ['virtue_armed', 'resonant_surge'], ['virtue_armed', 'critical_nova'], ['hit', 27], ['backlash', 12], ['hit', 20],
+  ]);
 });
 
 test('fatal backlash defeats the player even if the card also kills the last enemy', () => {
@@ -420,6 +431,8 @@ test('end turn ticks burn before enemy actions and resolves every intent kind in
   assert.equal(end.turn, 2);
   assert.deepEqual(end.player, {
     hp: 67, maxHp: 80, shield: 0, power: 3, maxPower: 3, corruption: 27, cardsPlayedThisTurn: 0,
+    rerolls: 1,
+    virtues: ready.player.virtues,
   });
   assert.deepEqual(end.hand.map(entry => entry.id), ['unused', 'block']);
   assert.deepEqual(ready.vfxEvents, [{ kind: 'stale' }]);
@@ -510,4 +523,412 @@ test('lethal burn wins before a final enemy can attack and terminal calls clear 
   assert.equal(rejected.reason, 'battle-ended');
   assert.deepEqual(rejected.state, { ...next, vfxEvents: [] });
   assert.deepEqual(endPlayerTurn(next, fixedRng), rejected.state);
+});
+
+test('effective cost floors and clamps prices and only uses finite resonant costs at 50 or higher', () => {
+  const state = corruption => ({ player: { corruption } });
+  const def = { cost: 3.9, resonantCost: 1.9 };
+  assert.equal(getEffectiveCardCost(undefined, def), 3);
+  assert.equal(getEffectiveCardCost(state(49), def), 3);
+  assert.equal(getEffectiveCardCost(state(50), def), 1);
+  assert.equal(getEffectiveCardCost(state(99), { ...def, resonantCost: -0.5 }), 0);
+  for (const resonantCost of [Infinity, -Infinity, NaN, '1', null, undefined]) {
+    assert.equal(getEffectiveCardCost(state(50), { ...def, resonantCost }), 3);
+  }
+  assert.equal(getEffectiveCardCost(state(0), { cost: -3 }), 0);
+  assert.equal(getEffectiveCardCost(), 0);
+});
+
+test('card validation and payment use the cost before any of the card effects resolve', () => {
+  const catalog = {
+    charge: card('self', [{ kind: 'add_corruption', value: 50 }], { cost: 0 }),
+    discharge: card('self', [{ kind: 'purify', value: 50 }], { cost: 3, resonantCost: 2.9 }),
+  };
+  const start = makeBattle(['discharge', 'charge'], { maxPower: 2 });
+  assert.equal(canPlayCard(start, 1, null, catalog), false);
+  assert.equal(playCard(start, 1, null, catalog).reason, 'insufficient-power');
+  const charged = play(start, 'charge', catalog);
+  assert.equal(canPlayCard(charged, 0, null, catalog), true);
+  const discharged = play(deepFreeze(charged), 'discharge', catalog);
+  assert.equal(discharged.player.corruption, 0);
+  assert.equal(discharged.player.power, 0);
+});
+
+test('consuming corruption hits all living enemies using pre-consumption resonance', () => {
+  const burst = card('all', [{ kind: 'consume_corruption_damage_all', perTen: 3 },
+    { kind: 'damage_all', value: 4 }], { vfx: 'abyss' });
+  const start = makeBattle(['burst'], { enemies: [
+    { id: 'guard', hp: 50, shield: 5, vulnerable: 1 },
+    { id: 'other', hp: 20 },
+    { id: 'dead', hp: 0 },
+  ] });
+  start.player.corruption = 59;
+  start.player.virtues.pure_prism.ready = false;
+  const end = play(deepFreeze(start), 'burst', { burst });
+  assert.equal(end.player.corruption, 0);
+  assert.equal(end.player.virtues.pure_prism.ready, true);
+  assert.deepEqual(end.enemies.map(({ hp }) => hp), [19, 0, 0]);
+  assert.deepEqual(end.vfxEvents, [
+    { kind: 'hit', vfx: 'abyss', targetId: 'guard', amount: 30, shieldBroken: true, killed: false },
+    { kind: 'hit', vfx: 'abyss', targetId: 'other', amount: 20, shieldBroken: false, killed: true },
+    { kind: 'virtue_armed', virtueId: 'pure_prism' },
+    { kind: 'hit', vfx: 'abyss', targetId: 'guard', amount: 6, shieldBroken: false, killed: false },
+  ]);
+});
+
+test('consuming corruption below resonance uses unboosted damage and skips zero-damage hits', () => {
+  const burst = card('all', [{ kind: 'consume_corruption_damage_all', perTen: 3 }]);
+  for (const [corruption, hitAmounts] of [[0, []], [9, []], [49, [12]]]) {
+    const start = makeBattle(['burst']);
+    start.player.corruption = corruption;
+    const end = play(start, 'burst', { burst });
+    assert.equal(end.player.corruption, 0);
+    assert.deepEqual(end.vfxEvents.filter(({ kind }) => kind === 'hit').map(({ amount }) => amount), hitAmounts);
+    assert.equal(end.vfxEvents.some(({ kind }) => kind === 'virtue_armed'), corruption > 0);
+  }
+});
+
+test('purify-to-shield awards shield per full ten actually purified and can arm Pure Prism', () => {
+  const cleanse = card('self', [{ kind: 'purify_to_shield', purify: 30, shieldPerTen: 4 }]);
+  for (const [corruption, remaining, gained] of [[37, 7, 12], [19, 0, 4], [9, 0, 0], [0, 0, 0]]) {
+    const start = makeBattle(['cleanse']);
+    Object.assign(start.player, { corruption, shield: 2 });
+    start.player.virtues.pure_prism.ready = corruption === 0;
+    const end = play(deepFreeze(start), 'cleanse', { cleanse });
+    assert.equal(end.player.corruption, remaining);
+    assert.equal(end.player.shield, 2 + gained);
+    assert.equal(end.player.virtues.pure_prism.ready, remaining === 0);
+    assert.deepEqual(end.vfxEvents, corruption > 0 && remaining === 0
+      ? [{ kind: 'virtue_armed', virtueId: 'pure_prism' }] : []);
+  }
+});
+
+test('conditional damage and shield select values at resolution on both sides of 50', () => {
+  const conditionalDamage = { kind: 'damage_if_resonant', base: 5, resonant: 12 };
+  const conditionalShield = { kind: 'shield_if_pure', base: 2, pure: 7 };
+  const shift = card('enemy', [conditionalDamage, conditionalShield, { kind: 'add_corruption', value: 1 },
+    conditionalDamage, conditionalShield]);
+  const start = makeBattle(['shift'], { enemies: [
+    { id: 'target', hp: 100, vulnerable: 1 }, { id: 'other', hp: 100 },
+  ] });
+  start.player.corruption = 49;
+  const end = play(start, 'shift', { shift });
+  assert.equal(end.player.shield, 9);
+  assert.deepEqual(end.enemies.map(({ hp }) => hp), [68, 100]);
+  assert.deepEqual(end.vfxEvents.map(({ kind, amount }) => [kind, amount]), [
+    ['hit', 8], ['virtue_armed', undefined], ['hit', 24],
+  ]);
+});
+
+test('virtue catalog exposes the three frozen nodes in order', () => {
+  assert.deepEqual(VIRTUE_NODES, [
+    { id: 'pure_prism', name: '纯净棱镜', threshold: 0, icon: '💎',
+      desc: '侵蚀归 0% 时充能：免费获得 10 点护盾并抽 1 张牌' },
+    { id: 'resonant_surge', name: '深渊放电', threshold: 50, icon: '⚡',
+      desc: '跨过 50% 侵蚀线时充能：免费对全体造成 10 点伤害并回复 1 点电力' },
+    { id: 'critical_nova', name: '禁忌超载', threshold: 80, icon: '🟣',
+      desc: '跨过 80% 临界线时充能：免费对全体造成 18 点伤害并抽 2 张牌，自身侵蚀 +10%' },
+  ]);
+  assert.ok(Object.isFrozen(VIRTUE_NODES));
+  assert.ok(VIRTUE_NODES.every(Object.isFrozen));
+});
+
+test('Pure Prism is free, uses the activation RNG to draw, and rejects unready or invalid activations', () => {
+  const start = makeBattle(['a', 'b'], { maxPower: 0 });
+  start.discardPile = start.hand;
+  start.hand = [];
+  start.vfxEvents.push({ kind: 'stale' });
+  const result = activateVirtue(deepFreeze(start), 'pure_prism', () => 0);
+  assert.equal(result.ok, true);
+  assert.equal(result.state.player.shield, 10);
+  assert.equal(result.state.player.power, 0);
+  assert.equal(result.state.player.cardsPlayedThisTurn, 0);
+  assert.deepEqual(result.state.hand.map(({ id }) => id), ['b']);
+  assert.deepEqual(result.state.player.virtues.pure_prism, { ready: false, usedThisTurn: 1 });
+  assert.equal(result.vfxEvents, result.state.vfxEvents);
+  assert.deepEqual(result.vfxEvents, [{ kind: 'virtue_triggered', virtueId: 'pure_prism' }]);
+  for (const [state, id] of [
+    [result.state, 'pure_prism'], [start, 'resonant_surge'], [start, 'unknown'], [start, 'constructor'],
+    [{ ...start, phase: 'defeat' }, 'pure_prism'],
+  ]) {
+    const rejected = activateVirtue(state, id);
+    assert.deepEqual(rejected, { ok: false, state: { ...state, vfxEvents: [] }, vfxEvents: [] });
+  }
+  assert.deepEqual(start.player.virtues.pure_prism, { ready: true, usedThisTurn: 0 });
+  assert.deepEqual(start.vfxEvents, [{ kind: 'stale' }]);
+});
+
+test('each virtue can arm and activate twice but a third crossing cannot charge it until the next turn', () => {
+  for (const [id, initialCorruption, fall, rise] of [
+    ['pure_prism', 0, 1, 1],
+    ['resonant_surge', 50, 1, 1],
+    ['critical_nova', 80, 11, 1],
+  ]) {
+    const down = { kind: 'purify', value: fall };
+    const up = { kind: 'add_corruption', value: rise };
+    const catalog = {
+      setup: card('self', [{ ...up, value: initialCorruption }], { cost: 0 }),
+      cross: card('self', id === 'pure_prism' ? [up, down] : [down, up], { cost: 0 }),
+    };
+    const start = makeBattle(['setup', 'cross', 'cross'], { enemies: [{ id: 'target', hp: 200 }] });
+    let state = play(start, 'setup', catalog);
+    for (let use = 1; use <= 2; use++) {
+      const result = activateVirtue(deepFreeze(state), id);
+      assert.equal(result.ok, true, id);
+      assert.deepEqual(result.state.player.virtues[id], { ready: false, usedThisTurn: use });
+      state = play(result.state, 'cross', catalog);
+      assert.deepEqual(state.player.virtues[id], { ready: use === 1, usedThisTurn: use });
+      assert.deepEqual(state.vfxEvents, use === 1 ? [{ kind: 'virtue_armed', virtueId: id }] : []);
+    }
+    assert.equal(activateVirtue(state, id).ok, false);
+    const nextTurn = endPlayerTurn(state, fixedRng);
+    assert.deepEqual(nextTurn.player.virtues[id], { ready: true, usedThisTurn: 0 });
+  }
+});
+
+test('Resonant Surge hits living enemies and grants power even when it wins the battle', () => {
+  const charge = card('self', [{ kind: 'add_corruption', value: 50 }], { cost: 0 });
+  const start = makeBattle(['charge'], { maxPower: 0, enemies: [
+    { id: 'left', hp: 14 }, { id: 'right', hp: 12, shield: 4, vulnerable: 1 }, { id: 'dead', hp: 0 },
+  ] });
+  const charged = play(start, 'charge', { charge });
+  assert.deepEqual(charged.vfxEvents, [{ kind: 'virtue_armed', virtueId: 'resonant_surge' }]);
+  const result = activateVirtue(deepFreeze(charged), 'resonant_surge');
+  assert.equal(result.ok, true);
+  assert.equal(result.state.player.power, 1);
+  assert.equal(result.state.player.cardsPlayedThisTurn, 1);
+  assert.equal(result.state.phase, 'victory');
+  assert.deepEqual(result.vfxEvents, [
+    { kind: 'hit', vfx: 'abyss', targetId: 'left', amount: 14, shieldBroken: false, killed: true },
+    { kind: 'hit', vfx: 'abyss', targetId: 'right', amount: 20, shieldBroken: true, killed: true },
+    { kind: 'virtue_triggered', virtueId: 'resonant_surge' },
+  ]);
+});
+
+test('Critical Nova draws two, re-arms on its own threshold crossing, and loses to fatal backlash', () => {
+  const setup = card('self', [{ kind: 'add_corruption', value: 80 }, { kind: 'purify', value: 10 },
+    { kind: 'shield', value: 25 }], { cost: 0 });
+  const rise = card('self', [{ kind: 'add_corruption', value: 10 }], { cost: 0 });
+  const start = makeBattle(['reserve', 'reserve', 'rise', 'setup'], {
+    hp: 12, maxPower: 0, drawPerTurn: 1, enemies: [{ id: 'target', hp: 48 }],
+  });
+  const charged = play(start, 'setup', { setup });
+  assert.equal(charged.player.corruption, 70);
+  assert.deepEqual(charged.vfxEvents, [
+    { kind: 'virtue_armed', virtueId: 'resonant_surge' }, { kind: 'virtue_armed', virtueId: 'critical_nova' },
+  ]);
+  const first = activateVirtue(deepFreeze(charged), 'critical_nova', fixedRng);
+  assert.equal(first.ok, true);
+  assert.deepEqual(first.state.hand.map(({ id }) => id), ['rise', 'reserve']);
+  assert.equal(first.state.player.corruption, 80);
+  assert.equal(first.state.enemies[0].hp, 24);
+  assert.deepEqual(first.state.player.virtues.critical_nova, { ready: true, usedThisTurn: 1 });
+  assert.deepEqual(first.vfxEvents.slice(1), [
+    { kind: 'virtue_armed', virtueId: 'critical_nova' }, { kind: 'virtue_triggered', virtueId: 'critical_nova' },
+  ]);
+  const nearBacklash = play(first.state, 'rise', { rise });
+  const second = activateVirtue(deepFreeze(nearBacklash), 'critical_nova', fixedRng);
+  assert.equal(second.ok, true);
+  assert.equal(second.state.player.corruption, 30);
+  assert.equal(second.state.player.shield, 25);
+  assert.equal(second.state.player.hp, 0);
+  assert.equal(second.state.enemies[0].hp, 0);
+  assert.equal(second.state.phase, 'defeat');
+  assert.deepEqual(second.state.player.virtues.critical_nova, { ready: false, usedThisTurn: 2 });
+  assert.deepEqual(second.vfxEvents, [
+    { kind: 'hit', vfx: 'abyss', targetId: 'target', amount: 24, shieldBroken: false, killed: true },
+    { kind: 'backlash', amount: 12 },
+    { kind: 'virtue_triggered', virtueId: 'critical_nova' },
+  ]);
+});
+
+test('turn start checks each threshold after enemy corruption and resets all virtue use counts', () => {
+  for (const [corruption, readyIds] of [
+    [0, ['pure_prism']], [49, []], [50, ['resonant_surge']], [79, ['resonant_surge']],
+    [80, ['resonant_surge', 'critical_nova']],
+  ]) {
+    const start = makeBattle([], { enemies: [{ hp: 100, intent: { kind: 'corrupt', attack: 0, corruption } }] });
+    for (const node of Object.values(start.player.virtues)) Object.assign(node, { ready: false, usedThisTurn: 2 });
+    const end = endPlayerTurn(deepFreeze(start), fixedRng);
+    assert.equal(end.player.corruption, corruption);
+    assert.deepEqual(end.player.virtues, Object.fromEntries(VIRTUE_NODES.map(({ id }) => [
+      id, { ready: readyIds.includes(id), usedThisTurn: 0 },
+    ])));
+    assert.deepEqual(end.vfxEvents.map(({ kind }) => kind), ['enemy_action']);
+  }
+});
+
+test('dice catalog contains both dice with ordered faces and frozen metadata and effects', () => {
+  assert.deepEqual(Object.keys(DICE_CATALOG), ['prism_die', 'abyss_die']);
+  assert.ok(Object.isFrozen(DICE_CATALOG));
+  const expected = {
+    prism_die: ['净海棱镜骰', '#54e8ff', [
+      ['purify_15', '净化 -15%', '✨', 'sonar'],
+      ['shield_6', '护盾 +6', '🛡️', 'shield'],
+      ['purify_shield', '净化-10% · 盾+4', '💠', 'shield'],
+      ['draw_1', '抽 1 牌', '🃏', 'sonar'],
+      ['heal_4', '修复 +4 HP', '💚', 'shield'],
+      ['corrupt_10_power', '侵蚀+10% · 电力+1', '⚡', 'abyss'],
+    ]],
+    abyss_die: ['深渊过载骰', '#c084fc', [
+      ['corrupt_15_dmg_8', '全体8伤 · 侵蚀+15%', '🟣', 'abyss'],
+      ['corrupt_20_power', '电力+1 · 侵蚀+20%', '⚡', 'abyss'],
+      ['vuln_all_1', '全体易伤1 · 侵蚀+10%', '🎯', 'sonar'],
+      ['dmg_10_corrupt_10', '全体6伤 · 侵蚀+10%', '💥', 'pulse'],
+      ['purify_10_dmg_5', '净化-10% · 全体5伤', '❄️', 'sonar'],
+      ['corrupt_25_draw_2', '抽2牌 · 侵蚀+25%', '👁️', 'abyss'],
+    ]],
+  };
+  for (const [id, die] of Object.entries(DICE_CATALOG)) {
+    assert.equal(die.id, id);
+    const faces = die.faces.map(face => {
+      assert.ok(Object.isFrozen(face) && Object.isFrozen(face.effects) && face.effects.every(Object.isFrozen));
+      return [face.id, face.label, face.icon, face.vfx];
+    });
+    assert.deepEqual([die.name, die.color, faces], expected[id]);
+    assert.ok(Object.isFrozen(die) && Object.isFrozen(die.faces));
+  }
+});
+
+test('both dice roll after deck shuffles and refresh with new IDs and a reroll at turn start', () => {
+  const initialRolls = [0.99, 0.99, 0.99, 0.17, 0.84];
+  const start = makeBattle(['a', 'b', 'c', 'd'], { drawPerTurn: 3, rng: () => initialRolls.shift() });
+  assert.deepEqual(initialRolls, []);
+  assert.deepEqual(start.hand.map(({ id }) => id), ['d', 'c', 'b']);
+  assert.deepEqual(start.dice, [
+    { instanceId: 'die_t1_0', dieId: 'prism_die', faceIndex: 1, face: DICE_CATALOG.prism_die.faces[1], used: false },
+    { instanceId: 'die_t1_1', dieId: 'abyss_die', faceIndex: 5, face: DICE_CATALOG.abyss_die.faces[5], used: false },
+  ]);
+  assert.equal(start.player.rerolls, 1);
+
+  const rolled = rerollDie(start, 'die_t1_1', () => 0);
+  const used = playDie(rolled.state, 'die_t1_0');
+  assert.equal(used.ok, true);
+  assert.equal(used.state.player.rerolls, 0);
+  assert.equal(used.state.dice[0].used, true);
+  const turnRolls = [0, 0, 0.51, 0.34];
+  const next = endPlayerTurn(deepFreeze(used.state), () => turnRolls.shift());
+  assert.deepEqual(turnRolls, []);
+  assert.deepEqual(next.hand.map(({ id }) => id), ['a', 'd', 'b']);
+  assert.deepEqual(next.dice, [
+    { instanceId: 'die_t2_0', dieId: 'prism_die', faceIndex: 3, face: DICE_CATALOG.prism_die.faces[3], used: false },
+    { instanceId: 'die_t2_1', dieId: 'abyss_die', faceIndex: 2, face: DICE_CATALOG.abyss_die.faces[2], used: false },
+  ]);
+  assert.equal(next.player.rerolls, 1);
+  assert.equal(playDie(next, 'die_t1_0').ok, false);
+  assert.equal(rerollDie(next, 'die_t1_1').ok, false);
+});
+
+test('all dice faces apply their effects for free without counting as cards', () => {
+  // Each face starts at 45 corruption, 78 HP, and zero power.
+  const prismOutcomes = [
+    { corruption: 30 },
+    { shield: 6 },
+    { corruption: 35, shield: 4 },
+    { drawn: 1 },
+    { hp: 80 },
+    { corruption: 55, power: 1, armed: ['resonant_surge'] },
+  ];
+  const abyssOutcomes = [
+    { corruption: 60, hits: [8, 12], armed: ['resonant_surge'] },
+    { corruption: 65, power: 1, armed: ['resonant_surge'] },
+    { corruption: 55, vulnerable: [1, 2, 0], armed: ['resonant_surge'] },
+    { corruption: 55, hits: [6, 9], armed: ['resonant_surge'] },
+    { corruption: 35, hits: [5, 8] },
+    { corruption: 70, drawn: 2, armed: ['resonant_surge'] },
+  ];
+  for (const [dieIndex, outcomes] of [prismOutcomes, abyssOutcomes].entries()) {
+    for (const [faceIndex, {
+      corruption = 45, shield = 0, drawn = 0, hp = 78, power = 0, hits = [], vulnerable = [0, 1, 0], armed = [],
+    }] of outcomes.entries()) {
+      const start = makeBattle(['a', 'b'], {
+        maxPower: 0, hp: 78, drawPerTurn: 0, rng: () => (faceIndex + 0.5) / 6,
+        enemies: [{ id: 'left', hp: 100 }, { id: 'right', hp: 100, vulnerable: 1 }, { id: 'dead', hp: 0 }],
+      });
+      start.player.corruption = 45;
+      start.vfxEvents = [{ kind: 'stale' }];
+      const die = start.dice[dieIndex];
+      const result = playDie(deepFreeze(start), die.instanceId, fixedRng);
+      assert.equal(result.ok, true, die.face.id);
+      const { player, dice, hand, enemies } = result.state;
+      assert.deepEqual([player.corruption, player.shield, player.hp, player.power, hand.length],
+        [corruption, shield, hp, power, drawn], die.face.id);
+      assert.equal(player.cardsPlayedThisTurn, 0);
+      assert.equal(player.rerolls, 1);
+      assert.deepEqual(dice[dieIndex], { ...die, used: true });
+      assert.equal(dice[1 - dieIndex].used, false);
+      assert.equal(die.used, false);
+      assert.equal(result.vfxEvents, result.state.vfxEvents);
+      assert.deepEqual(enemies.map(enemy => enemy.vulnerable), vulnerable);
+      assert.deepEqual(enemies.map(enemy => enemy.hp), [100 - (hits[0] ?? 0), 100 - (hits[1] ?? 0), 0]);
+      assert.deepEqual(result.vfxEvents, [
+        ...hits.map((amount, index) => ({
+          kind: 'hit', vfx: die.face.vfx, targetId: enemies[index].id, amount, shieldBroken: false, killed: false,
+        })),
+        ...armed.map(virtueId => ({ kind: 'virtue_armed', virtueId })),
+      ]);
+      assert.equal(result.state.player.virtues.resonant_surge.ready, armed.length > 0);
+    }
+  }
+});
+
+test('playing both dice can purify to zero and use the supplied RNG for a discard reshuffle', () => {
+  const rolls = [0.99, 0.99, 0.4, 0.99];
+  const start = makeBattle(['a', 'b', 'c'], { rng: () => rolls.shift() });
+  start.player.corruption = 10;
+  start.player.virtues.pure_prism.ready = false;
+  start.discardPile = start.hand;
+  start.hand = [];
+  const purified = playDie(deepFreeze(start), 'die_t1_0');
+  assert.equal(purified.state.player.corruption, 0);
+  assert.equal(purified.state.player.shield, 4);
+  assert.equal(purified.state.player.virtues.pure_prism.ready, true);
+  assert.deepEqual(purified.vfxEvents, [{ kind: 'virtue_armed', virtueId: 'pure_prism' }]);
+
+  const drawn = playDie(purified.state, 'die_t1_1', () => 0);
+  assert.equal(drawn.state.player.corruption, 25);
+  assert.deepEqual(drawn.state.hand.map(({ id }) => id), ['c', 'a']);
+  assert.deepEqual(drawn.state.dice.map(({ used }) => used), [true, true]);
+  for (const id of ['die_t1_0', 'die_t1_1', 'unknown']) {
+    assert.deepEqual(playDie(drawn.state, id), { ok: false, state: { ...drawn.state, vfxEvents: [] }, vfxEvents: [] });
+  }
+});
+
+test('dice check critical crossing, terminal victory and fatal backlash with normal hit events', () => {
+  for (const [corruption, hp, phase, nextCorruption, amount, extraEvents] of [
+    [40, 12, 'victory', 55, 8, [{ kind: 'virtue_armed', virtueId: 'resonant_surge' }]],
+    [70, 12, 'victory', 85, 11, [{ kind: 'virtue_armed', virtueId: 'critical_nova' }]],
+    [85, 12, 'defeat', 30, 11, [{ kind: 'backlash', amount: 12 }]],
+  ]) {
+    const start = makeBattle([], { hp, rng: () => 0, enemies: [{ id: 'target', hp: 6, shield: 2 }] });
+    Object.assign(start.player, { corruption, shield: 20 });
+    const result = playDie(deepFreeze(start), 'die_t1_1');
+    assert.equal(result.ok, true);
+    assert.equal(result.state.phase, phase);
+    assert.equal(result.state.player.corruption, nextCorruption);
+    assert.equal(result.state.player.shield, 20);
+    assert.deepEqual(result.vfxEvents, [
+      { kind: 'hit', vfx: 'abyss', targetId: 'target', amount, shieldBroken: true, killed: true },
+      ...extraEvents,
+    ]);
+    assert.equal(playDie(result.state, 'die_t1_0').ok, false);
+    assert.equal(rerollDie(result.state, 'die_t1_0').ok, false);
+  }
+});
+
+test('rerolls select a different face immutably and reject used, missing, or out-of-budget dice', () => {
+  const first = deepFreeze(makeBattle([], { rng: () => 0 }));
+  const rerolled = rerollDie(first, 'die_t1_0', () => 0);
+  assert.equal(rerolled.ok, true);
+  assert.equal(rerolled.state.player.rerolls, 0);
+  assert.equal(first.player.rerolls, 1);
+  assert.equal(first.dice[0].faceIndex, 0);
+  assert.deepEqual(rerolled.state.dice[0], { ...first.dice[0], faceIndex: 1, face: DICE_CATALOG.prism_die.faces[1] });
+  assert.deepEqual(rerolled.state.dice[1], first.dice[1]);
+  const last = deepFreeze(makeBattle());
+  assert.equal(rerollDie(last, 'die_t1_1', fixedRng).state.dice[1].faceIndex, 4);
+  const used = playDie(first, 'die_t1_0').state;
+  for (const [state, id] of [[used, 'die_t1_0'], [first, 'missing'], [rerolled.state, 'die_t1_1']]) {
+    assert.deepEqual(rerollDie(state, id, () => assert.fail('rejected reroll consumed RNG')), { ok: false, state });
+  }
 });

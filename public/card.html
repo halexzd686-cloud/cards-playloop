@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
-  <title>ABYSS-07 · 深渊潜航令 V8.1（卡牌肉鸽 MVP）</title>
+  <title>ABYSS-07 · 深渊潜航令 V8.2（阿斯特赖亚节点 & 协议骰）</title>
   <link rel="stylesheet" href="css/card.css">
 </head>
 <body>
@@ -58,6 +58,9 @@
     <section class="battle-stage" id="battle-stage">
       <canvas id="vfx-canvas" class="vfx-canvas" aria-hidden="true"></canvas>
 
+      <!-- V8.2 Astrea-Style 3-Node Virtue Bar -->
+      <div class="virtue-dock" id="virtue-dock" aria-label="净化与深渊节点技能"></div>
+
       <div class="player-side">
         <div class="core-rig" id="player-core-rig">
           <div class="core-halo"></div>
@@ -66,6 +69,8 @@
           <span class="core-tag">ABYSS-07 核心</span>
         </div>
         <div class="resonance-badge stable" id="resonance-badge">🔵 净化稳定 · 侵蚀 ≥50% 攻击 +35%</div>
+        <!-- V8.2 Deep-Sea Protocol Dice Tray -->
+        <div class="dice-tray" id="dice-tray" aria-label="深海协议骰"></div>
       </div>
 
       <div class="enemies-row" id="enemies-row" aria-label="深海敌军"></div>

@@ -388,6 +388,12 @@
         spawnFloatNum(coreEl, `深渊反噬 -${ev.amount}`, '#e879f9');
         triggerShake(true);
         audio?.playCoreHit?.();
+      } else if (ev.kind === 'virtue_armed') {
+        const node = (Battle.VIRTUE_NODES || []).find((n) => n.id === ev.virtueId);
+        const col = ev.virtueId === 'pure_prism' ? '#62e8ff' : ev.virtueId === 'critical_nova' ? '#ff4d6d' : '#e879f9';
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 24, maxR: 210, color: col, alpha: 0.95, decay: 0.016, width: 4.5 });
+        spawnFloatNum(coreEl, `${node ? node.icon : '⚡'} ${node ? node.name : '节点'}充能!`, col);
+        audio?.playUpgrade?.();
       }
     }
   }
@@ -666,11 +672,12 @@
     return { text: '行动中', cls: '' };
   }
 
-  function createCardElement(cardInst, def, { playable = true, index = -1, total = 1, resonantBoost = false } = {}) {
+  function createCardElement(cardInst, def, { playable = true, index = -1, total = 1, resonantBoost = false, effectiveCost = def.cost } = {}) {
     const arch = Cards.ARCHETYPES[def.archetype] || { name: '通用', color: '#3fe0c4', icon: '◆' };
     const btn = document.createElement('button');
     btn.type = 'button';
     const isBoosted = resonantBoost && def.type === 'attack';
+    const isDiscounted = effectiveCost < def.cost;
     btn.className = `protocol-card${playable ? '' : ' unplayable'}${isBoosted ? ' resonant-boost' : ''}`;
     btn.style.setProperty('--card-accent', arch.color);
     if (index >= 0) {
@@ -683,7 +690,7 @@
     btn.innerHTML = `
       ${isBoosted ? '<span class="card-boost-tag">⚡+35%</span>' : ''}
       <div class="card-top">
-        <span class="card-cost">${def.cost}</span>
+        <span class="card-cost${isDiscounted ? ' discounted' : ''}">${effectiveCost}</span>
         <span class="card-type-tag">${arch.icon} ${typeLabel}</span>
       </div>
       <div class="card-art-icon">${VFX_ICONS[def.vfx] || '⚡'}</div>
@@ -715,6 +722,128 @@
       ghost.style.opacity = '0';
     });
     setTimeout(() => ghost.remove(), 280);
+  }
+
+  function executeVirtue(virtueId) {
+    if (!battle || battle.phase !== 'player' || busyTurn || !Battle.activateVirtue) return;
+    audio?.unlock?.();
+    bgm?.start?.();
+    const prevPlayer = { ...battle.player };
+    const res = Battle.activateVirtue(battle, virtueId);
+    if (!res.ok) return;
+    battle = res.state;
+    selectedHandIdx = null;
+    dragState = null;
+    render({ dealAnim: false });
+    const node = (Battle.VIRTUE_NODES || []).find((n) => n.id === virtueId);
+    const corePos = getCenterInStage($('player-core-rig'));
+    if (virtueId === 'pure_prism') {
+      spawnHexShield(corePos.x, corePos.y, '#62e8ff');
+      spawnPurifyPillar(corePos.x, corePos.y);
+      showPhaseBanner('💎 纯净棱镜 · 免费护盾 +10 & 抽 1 牌！', 'purify');
+    } else if (virtueId === 'resonant_surge') {
+      showPhaseBanner('⚡ 深渊放电 · 全体 10 伤 & 电力 +1！', 'abyss');
+    } else if (virtueId === 'critical_nova') {
+      triggerEdgeFlash('purple');
+      showPhaseBanner('🟣 禁忌超载 · 全体 18 伤 & 抽 2 牌！', 'abyss');
+    }
+    emitVfx(res.vfxEvents, {
+      playedDef: { vfx: virtueId === 'pure_prism' ? 'shield' : 'abyss', effects: virtueId === 'resonant_surge' ? [{ kind: 'gain_power' }] : [] },
+      prevPlayer,
+      nextPlayer: battle.player,
+    });
+    if (battle.phase !== 'player') setTimeout(checkBattleEnd, 720);
+  }
+
+  let lastRerolledDieId = null;
+  function executeDie(dieInstanceId) {
+    if (!battle || battle.phase !== 'player' || busyTurn || !Battle.playDie) return;
+    audio?.unlock?.();
+    bgm?.start?.();
+    const prevPlayer = { ...battle.player };
+    const die = (battle.dice || []).find((d) => d.instanceId === dieInstanceId);
+    const res = Battle.playDie(battle, dieInstanceId);
+    if (!res.ok) return;
+    battle = res.state;
+    selectedHandIdx = null;
+    render({ dealAnim: false });
+    emitVfx(res.vfxEvents, {
+      playedDef: die ? die.face : null,
+      prevPlayer,
+      nextPlayer: battle.player,
+    });
+    if (battle.phase !== 'player') setTimeout(checkBattleEnd, 720);
+  }
+
+  function executeRerollDie(dieInstanceId) {
+    if (!battle || battle.phase !== 'player' || busyTurn || !Battle.rerollDie) return;
+    audio?.unlock?.();
+    const res = Battle.rerollDie(battle, dieInstanceId);
+    if (!res.ok) return;
+    battle = res.state;
+    lastRerolledDieId = dieInstanceId;
+    audio?.playUiClick?.();
+    render({ dealAnim: false });
+    setTimeout(() => { lastRerolledDieId = null; }, 350);
+  }
+
+  function renderVirtueDock() {
+    const dock = $('virtue-dock');
+    if (!dock || !battle || !Battle.VIRTUE_NODES) return;
+    dock.replaceChildren();
+    for (const node of Battle.VIRTUE_NODES) {
+      const state = battle.player.virtues?.[node.id] || { ready: false, usedThisTurn: 0 };
+      const canUse = state.ready && battle.phase === 'player' && !busyTurn;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `virtue-node-btn${canUse ? ' ready' : ''}`;
+      btn.dataset.virtue = node.id;
+      btn.disabled = !canUse;
+      btn.title = `${node.name}（${node.threshold}%节点）· ${node.desc}（本回合已用 ${state.usedThisTurn}/2）`;
+      btn.innerHTML = `
+        <span class="vn-thresh">${node.threshold}%</span>
+        <span>${node.icon} ${node.name}</span>
+        <span class="vn-ready-tag">免费释放</span>`;
+      btn.addEventListener('click', () => executeVirtue(node.id));
+      dock.append(btn);
+    }
+  }
+
+  function renderDiceTray() {
+    const tray = $('dice-tray');
+    if (!tray || !battle || !Array.isArray(battle.dice)) return;
+    tray.replaceChildren();
+    const rerolls = battle.player.rerolls || 0;
+    for (const die of battle.dice) {
+      const meta = Battle.DICE_CATALOG?.[die.dieId] || { name: '协议骰', color: '#54e8ff' };
+      const canPlay = !die.used && battle.phase === 'player' && !busyTurn;
+      const card = document.createElement('div');
+      card.className = `die-card${die.used ? ' used' : ''}${lastRerolledDieId === die.instanceId ? ' rolling' : ''}`;
+      card.style.setProperty('--die-accent', meta.color);
+      card.title = `${meta.name}：点击免费触发「${die.face.label}」`;
+      card.innerHTML = `
+        <span class="die-face-icon">${die.face.icon}</span>
+        <span class="die-info">
+          <small>${meta.name}</small>
+          <strong>${die.face.label}</strong>
+        </span>`;
+      if (canPlay) {
+        card.addEventListener('click', () => executeDie(die.instanceId));
+      }
+      if (canPlay && rerolls > 0) {
+        const rBtn = document.createElement('button');
+        rBtn.type = 'button';
+        rBtn.className = 'die-reroll-btn';
+        rBtn.title = `消耗重投次数（剩余 ${rerolls}）重新投掷此骰`;
+        rBtn.textContent = '↻';
+        rBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          executeRerollDie(die.instanceId);
+        });
+        card.append(rBtn);
+      }
+      tray.append(card);
+    }
   }
 
   function executeCard(handIndex, targetEnemyId = null) {
@@ -839,6 +968,9 @@
     $('discard-count').textContent = String(battle.discardPile.length);
     $('exhaust-count').textContent = String(battle.exhaustPile.length);
 
+    renderVirtueDock();
+    renderDiceTray();
+
     // Patch Enemies in-place (ZERO DOM destruction -> silky 60fps animations & hit-flashes!)
     const needsEnemyTarget = selectedHandIdx !== null;
     for (const enemy of battle.enemies) {
@@ -871,8 +1003,9 @@
     battle.hand.forEach((cardInst, idx) => {
       const def = Cards.getCardDef(cardInst.id, cardInst.upgraded);
       if (!def) return;
-      const playable = battle.phase === 'player' && !busyTurn && player.power >= def.cost;
-      const el = createCardElement(cardInst, def, { playable, index: idx, total, resonantBoost: isResonant });
+      const effectiveCost = Battle.getEffectiveCardCost ? Battle.getEffectiveCardCost(battle, def) : def.cost;
+      const playable = battle.phase === 'player' && !busyTurn && player.power >= effectiveCost;
+      const el = createCardElement(cardInst, def, { playable, index: idx, total, resonantBoost: isResonant, effectiveCost });
       if (dealAnim) {
         el.classList.add('deal-in');
         el.style.animationDelay = `${idx * 45}ms`;
