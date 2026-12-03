@@ -1377,8 +1377,13 @@
     if (!canvas) return null;
     try {
       mapScroll3D = window.AbyssMapScroll3D.createMapScrollStage(canvas, {
-        onPose: ({ rotXDeg, rotYDeg }) => {
-          if (viewport) viewport.style.transform = `rotateX(${rotXDeg * 0.5}deg) rotateY(${rotYDeg * 0.5}deg)`;
+        onPose: ({ rotXDeg, rotYDeg, sheetPxW, sheetPxH }) => {
+          if (!viewport) return;
+          if (sheetPxW && sheetPxH) {
+            viewport.style.width = `${Math.round(sheetPxW - 28)}px`;
+            viewport.style.height = `${Math.round(sheetPxH - 22)}px`;
+          }
+          viewport.style.transform = `translate(-50%, -50%) rotateX(${rotXDeg * 0.6}deg) rotateY(${rotYDeg * 0.6}deg)`;
         },
       });
       if (mapScroll3D) mapScroll3D.setOrientation(true);
@@ -1388,14 +1393,23 @@
     return mapScroll3D;
   }
 
+  function resizeMapScroll3D() {
+    const s3d = ensureMapScroll3D();
+    const chart = $('route-chart');
+    if (!s3d || !chart) return null;
+    const r = chart.getBoundingClientRect();
+    if (r.width > 10 && r.height > 10) s3d.resize(r.width, r.height);
+    return s3d;
+  }
+
   window.addEventListener('abyss-map-scroll-ready', () => {
     if (!$('map-modal').hidden) {
-      const s3d = ensureMapScroll3D();
-      if (s3d) {
-        s3d.resize();
-        s3d.startUnroll();
-      }
+      const s3d = resizeMapScroll3D();
+      if (s3d) s3d.startUnroll();
     }
+  });
+  window.addEventListener('resize', () => {
+    if (!$('map-modal').hidden) resizeMapScroll3D();
   });
 
   function closeMapModal() {
@@ -1425,7 +1439,7 @@
     const availSet = new Set(peekMode ? [] : Run.getAvailableNodeIds(run));
     const colsWrap = $('route-cols');
     colsWrap.replaceChildren();
-    colsWrap.style.gridTemplateColumns = `repeat(${maxCol + 1}, minmax(112px, 1fr))`;
+    colsWrap.style.gridTemplateColumns = `repeat(${maxCol + 1}, minmax(0, 1fr))`;
     const nodeElMap = new Map();
     let focusEl = null;
 
@@ -1458,12 +1472,9 @@
     void viewport.offsetWidth;
     viewport.classList.add('unrolling');
 
-    // Trigger 3D Horizontal Holographic Scroll Unroll!
-    const s3d = ensureMapScroll3D();
-    if (s3d) {
-      s3d.resize();
-      s3d.startUnroll();
-    }
+    // Trigger 3D Horizontal Holographic Scroll Unroll with exact pixel dimensions!
+    const s3d = resizeMapScroll3D();
+    if (s3d) s3d.startUnroll();
 
     // Draw SVG connecting route lines locked to inner scroll canvas + auto-center active column
     requestAnimationFrame(() => {
