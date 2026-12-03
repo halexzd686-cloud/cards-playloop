@@ -3,30 +3,53 @@ import * as THREE from '../vendor/three.module.js';
 const sheetVertexShader = /* glsl */ `
   uniform float uProgress;
   uniform float uTime;
+  uniform float uWidth;
   uniform float uHeight;
   uniform float uRadius;
+  uniform float uHorizontal;
   varying vec2 vUv;
   varying float vCurlShade;
 
   void main() {
     vUv = uv;
     vec3 pos = position;
-    float topY = uHeight * 0.5;
-    float unrollDist = max(0.02, uProgress) * uHeight;
-    float splitY = topY - unrollDist;
     float shade = 1.0;
 
-    if (pos.y < splitY) {
-      float arc = splitY - pos.y;
-      float theta = min(arc / uRadius, 6.2831853);
-      float spiralR = uRadius + (arc / 6.2831853) * 0.015;
-      pos.y = splitY - sin(theta) * spiralR;
-      pos.z += spiralR - cos(theta) * spiralR;
-      shade = 0.58 + 0.42 * cos(theta * 0.5);
+    if (uHorizontal > 0.5) {
+      // Left -> Right horizontal captain's nautical scroll unroll
+      float leftX = -uWidth * 0.5;
+      float unrollDist = max(0.02, uProgress) * uWidth;
+      float splitX = leftX + unrollDist;
+
+      if (pos.x > splitX) {
+        float arc = pos.x - splitX;
+        float theta = min(arc / uRadius, 6.2831853);
+        float spiralR = uRadius + (arc / 6.2831853) * 0.015;
+        pos.x = splitX + sin(theta) * spiralR;
+        pos.z += spiralR - cos(theta) * spiralR;
+        shade = 0.58 + 0.42 * cos(theta * 0.5);
+      } else {
+        float wave = sin(pos.x * 1.9 + uTime * 1.4) * cos(pos.y * 2.1 - uTime * 1.1);
+        pos.z += wave * 0.016 * uProgress;
+      }
     } else {
-      // Gentle abyssal holographic float ripple
-      float wave = sin(pos.x * 2.2 + uTime * 1.4) * cos(pos.y * 1.8 - uTime * 1.1);
-      pos.z += wave * 0.018 * uProgress;
+      // Top -> Bottom vertical holographic scroll unroll
+      float topY = uHeight * 0.5;
+      float unrollDist = max(0.02, uProgress) * uHeight;
+      float splitY = topY - unrollDist;
+
+      if (pos.y < splitY) {
+        float arc = splitY - pos.y;
+        float theta = min(arc / uRadius, 6.2831853);
+        float spiralR = uRadius + (arc / 6.2831853) * 0.015;
+        pos.y = splitY - sin(theta) * spiralR;
+        pos.z += spiralR - cos(theta) * spiralR;
+        shade = 0.58 + 0.42 * cos(theta * 0.5);
+      } else {
+        // Gentle abyssal holographic float ripple
+        float wave = sin(pos.x * 2.2 + uTime * 1.4) * cos(pos.y * 1.8 - uTime * 1.1);
+        pos.z += wave * 0.018 * uProgress;
+      }
     }
 
     vCurlShade = shade;
@@ -122,18 +145,23 @@ function createMapScrollStage(canvas, { onPose } = {}) {
   goldLight.position.set(3, 2.5, 3);
   scene.add(goldLight);
 
-  const SHEET_W = 4.05;
-  const SHEET_H = 5.45;
   const ROLLER_R = 0.13;
+  let isHorizontal = false;
+  let sheetW = 4.05;
+  let sheetH = 5.45;
+  let lastW = 0;
+  let lastH = 0;
 
   const uniforms = {
     uProgress: { value: 0.02 },
     uTime: { value: 0 },
-    uHeight: { value: SHEET_H },
+    uWidth: { value: sheetW },
+    uHeight: { value: sheetH },
     uRadius: { value: ROLLER_R },
+    uHorizontal: { value: 0.0 },
   };
 
-  const sheetGeo = new THREE.PlaneGeometry(SHEET_W, SHEET_H, 16, 72);
+  let sheetGeo = new THREE.PlaneGeometry(sheetW, sheetH, 16, 72);
   const sheetMat = new THREE.ShaderMaterial({
     vertexShader: sheetVertexShader,
     fragmentShader: sheetFragmentShader,
@@ -144,46 +172,52 @@ function createMapScrollStage(canvas, { onPose } = {}) {
   const sheetMesh = new THREE.Mesh(sheetGeo, sheetMat);
   root.add(sheetMesh);
 
-  function buildRoller() {
+  function buildRoller(length, vertical) {
     const g = new THREE.Group();
-    const barGeo = new THREE.CylinderGeometry(ROLLER_R * 0.86, ROLLER_R * 0.86, SHEET_W + 0.36, 24);
-    barGeo.rotateZ(Math.PI / 2);
+    const barGeo = new THREE.CylinderGeometry(ROLLER_R * 0.86, ROLLER_R * 0.86, length + 0.36, 24);
+    if (!vertical) barGeo.rotateZ(Math.PI / 2);
     const barMat = new THREE.MeshStandardMaterial({
       color: '#163547', metalness: 0.78, roughness: 0.28,
     });
     g.add(new THREE.Mesh(barGeo, barMat));
 
     const capGeo = new THREE.CylinderGeometry(ROLLER_R * 1.15, ROLLER_R * 1.15, 0.2, 20);
-    capGeo.rotateZ(Math.PI / 2);
+    if (!vertical) capGeo.rotateZ(Math.PI / 2);
     const capMat = new THREE.MeshStandardMaterial({
       color: '#d4a64a', metalness: 0.82, roughness: 0.24, emissive: '#3d2806',
     });
     for (const side of [-1, 1]) {
       const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.x = side * (SHEET_W * 0.5 + 0.22);
+      if (vertical) cap.position.y = side * (length * 0.5 + 0.22);
+      else cap.position.x = side * (length * 0.5 + 0.22);
       g.add(cap);
 
       const ringGeo = new THREE.TorusGeometry(ROLLER_R * 1.05, 0.022, 10, 24);
-      ringGeo.rotateY(Math.PI / 2);
+      if (vertical) ringGeo.rotateX(Math.PI / 2);
+      else ringGeo.rotateY(Math.PI / 2);
       const ringMat = new THREE.MeshBasicMaterial({ color: '#3fe0c4' });
       const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.position.x = side * (SHEET_W * 0.5 + 0.07);
+      if (vertical) ring.position.y = side * (length * 0.5 + 0.07);
+      else ring.position.x = side * (length * 0.5 + 0.07);
       g.add(ring);
     }
     return g;
   }
 
-  const topRoller = buildRoller();
-  topRoller.position.set(0, SHEET_H * 0.5 + 0.02, ROLLER_R * 0.35);
-  root.add(topRoller);
+  function disposeGroup(group) {
+    if (!group) return;
+    group.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) obj.material.dispose();
+    });
+    root.remove(group);
+  }
 
-  const bottomRoller = buildRoller();
-  bottomRoller.position.set(0, SHEET_H * 0.5, ROLLER_R);
-  root.add(bottomRoller);
+  let fixedRoller = null;
+  let movingRoller = null;
 
-  // Subtle holographic compass rose floating in top-right corner
+  // Subtle holographic compass rose floating in corner
   const compass = new THREE.Group();
-  compass.position.set(SHEET_W * 0.36, SHEET_H * 0.34, 0.06);
   const cRing = new THREE.Mesh(
     new THREE.RingGeometry(0.32, 0.35, 36),
     new THREE.MeshBasicMaterial({ color: '#3fe0c4', transparent: true, opacity: 0.34, side: THREE.DoubleSide }),
@@ -195,6 +229,40 @@ function createMapScrollStage(canvas, { onPose } = {}) {
   );
   compass.add(cInner);
   root.add(compass);
+
+  function rebuildScrollGeometry(horizontal) {
+    isHorizontal = Boolean(horizontal);
+    sheetW = isHorizontal ? 7.60 : 4.05;
+    sheetH = isHorizontal ? 3.55 : 5.45;
+    uniforms.uWidth.value = sheetW;
+    uniforms.uHeight.value = sheetH;
+    uniforms.uHorizontal.value = isHorizontal ? 1.0 : 0.0;
+
+    sheetGeo.dispose();
+    sheetGeo = isHorizontal
+      ? new THREE.PlaneGeometry(sheetW, sheetH, 72, 16)
+      : new THREE.PlaneGeometry(sheetW, sheetH, 16, 72);
+    sheetMesh.geometry = sheetGeo;
+
+    disposeGroup(fixedRoller);
+    disposeGroup(movingRoller);
+    const rollerLen = isHorizontal ? sheetH : sheetW;
+    fixedRoller = buildRoller(rollerLen, isHorizontal);
+    movingRoller = buildRoller(rollerLen, isHorizontal);
+    if (isHorizontal) {
+      fixedRoller.position.set(-sheetW * 0.5 - 0.02, 0, ROLLER_R * 0.35);
+      movingRoller.position.set(-sheetW * 0.5, 0, ROLLER_R);
+      compass.position.set(sheetW * 0.41, sheetH * 0.34, 0.06);
+    } else {
+      fixedRoller.position.set(0, sheetH * 0.5 + 0.02, ROLLER_R * 0.35);
+      movingRoller.position.set(0, sheetH * 0.5, ROLLER_R);
+      compass.position.set(sheetW * 0.36, sheetH * 0.34, 0.06);
+    }
+    root.add(fixedRoller);
+    root.add(movingRoller);
+  }
+
+  rebuildScrollGeometry(false);
 
   // Bioluminescent drifting deep-sea motes
   const moteCount = 38;
@@ -218,25 +286,35 @@ function createMapScrollStage(canvas, { onPose } = {}) {
   let pointerX = 0;
   let pointerY = 0;
 
+  function setOrientation(horizontal) {
+    const next = Boolean(horizontal);
+    if (next !== isHorizontal) {
+      rebuildScrollGeometry(next);
+      if (lastW && lastH) resize(lastW, lastH);
+    }
+  }
+
   function resize(w, h) {
     if (!w || !h) return;
+    lastW = w;
+    lastH = h;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Dynamically fit full tall scroll + roller end-caps + tilt margin inside frustum (zero corner clipping!)
-    const halfW = SHEET_W * 0.5 + 0.48;
-    const halfH = SHEET_H * 0.5 + 0.36;
+    // Dynamically fit full scroll + roller end-caps + tilt margin inside frustum (zero corner clipping!)
+    const halfW = sheetW * 0.5 + (isHorizontal ? 0.34 : 0.48);
+    const halfH = sheetH * 0.5 + (isHorizontal ? 0.44 : 0.36);
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const tanHalf = Math.tan(vFov / 2);
     const distH = halfH / tanHalf;
     const distW = halfW / (tanHalf * Math.max(0.5, camera.aspect));
-    camera.position.z = Math.max(distH, distW) * 1.05;
+    camera.position.z = Math.max(distH, distW) * 1.04;
     camera.updateProjectionMatrix();
 
     // Compute exact projected pixel dimensions of the scroll sheet so DOM overlay locks inside it
     const visibleH = 2 * tanHalf * camera.position.z;
     const visibleW = visibleH * camera.aspect;
-    const sheetPxW = (SHEET_W / visibleW) * w;
-    const sheetPxH = (SHEET_H / visibleH) * h;
+    const sheetPxW = (sheetW / visibleW) * w;
+    const sheetPxH = (sheetH / visibleH) * h;
     onPose?.({
       rotXDeg: -(root.rotation.x * 180) / Math.PI,
       rotYDeg: (root.rotation.y * 180) / Math.PI,
@@ -264,11 +342,17 @@ function createMapScrollStage(canvas, { onPose } = {}) {
     uniforms.uTime.value = elapsed;
     uniforms.uProgress.value = Math.max(0.02, p);
 
-    const topY = SHEET_H * 0.5;
-    const splitY = topY - Math.max(0.02, p) * SHEET_H;
-    bottomRoller.position.y = splitY;
-    bottomRoller.position.z = ROLLER_R;
-    bottomRoller.rotation.x = -(p * SHEET_H) / ROLLER_R;
+    if (isHorizontal) {
+      const leftX = -sheetW * 0.5;
+      const splitX = leftX + Math.max(0.02, p) * sheetW;
+      movingRoller.position.set(splitX, 0, ROLLER_R);
+      movingRoller.rotation.set(0, (p * sheetW) / ROLLER_R, 0);
+    } else {
+      const topY = sheetH * 0.5;
+      const splitY = topY - Math.max(0.02, p) * sheetH;
+      movingRoller.position.set(0, splitY, ROLLER_R);
+      movingRoller.rotation.set(-(p * sheetH) / ROLLER_R, 0, 0);
+    }
 
     compass.rotation.z = -elapsed * 0.25;
     compass.visible = p > 0.25;
@@ -314,6 +398,8 @@ function createMapScrollStage(canvas, { onPose } = {}) {
 
   function dispose() {
     stop();
+    disposeGroup(fixedRoller);
+    disposeGroup(movingRoller);
     sheetGeo.dispose();
     sheetMat.dispose();
     moteGeo.dispose();
@@ -321,7 +407,7 @@ function createMapScrollStage(canvas, { onPose } = {}) {
     renderer.dispose();
   }
 
-  return { resize, setPointer, startUnroll, stop, dispose };
+  return { setOrientation, resize, setPointer, startUnroll, stop, dispose };
 }
 
 window.AbyssMapScroll3D = { createMapScrollStage };

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
-  <title>ABYSS-07 · 深渊前哨 V6.3</title>
+  <title>ABYSS-07 · 深渊前哨 V7.0</title>
   <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
@@ -451,7 +451,7 @@
           <svg viewBox="0 0 32 32"><path d="M16 2 29 9v14l-13 7L3 23V9Z"/><path d="m9 20 7-10 7 10m-10-2h6"/></svg>
         </div>
         <p class="title-kicker">ABYSS-07 · 深海前哨防卫系统</p>
-        <h1 id="title-heading" tabindex="-1">深渊前哨 V6.3</h1>
+        <h1 id="title-heading" tabindex="-1">深渊前哨 V7.0</h1>
         <p class="modal-sub" id="title-desc">深海六千米，前哨灯火未熄。布阵、守核、潜入更深处。</p>
         <div class="difficulty-section">
           <div class="difficulty-header">
@@ -500,6 +500,22 @@
         <p class="countdown-label">防线即将恢复 · 准备作战</p>
       </div>
     </section>
+
+    <!-- V7.0 Portrait-to-Landscape Bridge View Nudge (non-blocking, dismissible) -->
+    <aside id="rotate-nudge" class="rotate-nudge" role="dialog" aria-label="横屏旋转建议" hidden>
+      <div class="rotate-nudge-card">
+        <svg class="rotate-phone-icon" viewBox="0 0 48 48" aria-hidden="true">
+          <rect x="14" y="6" width="20" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/>
+          <circle cx="24" cy="37" r="1.6" fill="currentColor"/>
+          <path d="M38 14a14 14 0 0 1 2 14m2-3-2 3-3-1.5" fill="none" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="rotate-nudge-copy">
+          <strong>横屏旋转手机 · 舰桥三栏视野</strong>
+          <small>横向展开战场与 3D 航海卷轴，操作更舒展</small>
+        </div>
+        <button type="button" class="mini-btn rotate-nudge-close" id="rotate-nudge-dismiss" aria-label="继续竖屏游玩">继续竖屏</button>
+      </div>
+    </aside>
   </main>
 
   <script src="../src/engine.js"></script>

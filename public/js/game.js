@@ -626,13 +626,41 @@
     return Relics.computeRelicBonuses(state.expedition.relics);
   }
 
+  function isMobileLandscape() {
+    return window.innerWidth > window.innerHeight && window.innerHeight <= 560;
+  }
+
+  function isMobileViewport() {
+    return isMobileLandscape() || window.innerWidth < 768;
+  }
+
+  function isHorizontalMapMode() {
+    return isMobileLandscape();
+  }
+
+  let rotateNudgeDismissed = false;
+  try {
+    rotateNudgeDismissed = sessionStorage.getItem('abyss07_rotate_nudge_dismissed') === '1';
+  } catch { /* ignore storage restrictions */ }
+
+  function syncRotateNudge() {
+    const nudge = $('rotate-nudge');
+    if (!nudge) return;
+    const isPortraitPhone = window.innerHeight > window.innerWidth && window.innerWidth <= 600;
+    nudge.hidden = rotateNudgeDismissed || !isPortraitPhone;
+  }
+
   function renderRelicStrip(containerEl) {
     if (!containerEl || !Relics) return;
     const ids = state?.expedition?.relics || [];
     containerEl.replaceChildren();
     if (ids.length === 0) {
-      if (containerEl.id === 'hud-relics') containerEl.hidden = true;
-      else containerEl.innerHTML = '<span class="relic-chip">尚未装备深海遗物 · 击败精英或探索异常获取</span>';
+      if (containerEl.id === 'hud-relics' || (containerEl.id === 'map-relics' && isMobileViewport())) {
+        containerEl.hidden = true;
+      } else {
+        containerEl.hidden = false;
+        containerEl.innerHTML = '<span class="relic-chip">尚未装备深海遗物 · 击败精英或探索异常获取</span>';
+      }
       return;
     }
     containerEl.hidden = false;
@@ -966,6 +994,10 @@
   function renderMapModal() {
     const exp = ensureExpedition();
     if (!exp) return;
+    const horizontal = isHorizontalMapMode();
+    const wrap = $('scroll-wrap');
+    if (wrap) wrap.classList.toggle('horizontal-scroll', horizontal);
+
     const actMeta = Expedition.ACT_META[Math.max(0, Math.min(3, exp.act - 1))] || Expedition.ACT_META[0];
     $('map-act-kicker').textContent = `第 ${exp.act} 海域 · ${actMeta.name} ${actMeta.depth}`;
     $('map-close').hidden = !mapCanDismiss;
@@ -977,50 +1009,81 @@
 
     // Draw glowing deep-sea holographic sonar curves & depth ruler (100% single-view fit, zero scroll!)
     const svg = $('map-svg');
-    const W = 660;
-    const H = 680;
-    const mapY = (node) => 0.075 + node.row * 0.163;
+    const W = horizontal ? 840 : 660;
+    const H = horizontal ? 360 : 680;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+    const getNormPos = (node) => {
+      if (horizontal) {
+        // Spread [0.17..0.83] cleanly across [0.17..0.83] of map height so 3 rows never overlap even in short WeChat webviews
+        const normLane = Math.max(0, Math.min(1, (node.x - 0.17) / 0.66));
+        return {
+          nx: 0.08 + node.row * 0.168,
+          ny: 0.19 + normLane * 0.62,
+        };
+      }
+      return {
+        nx: node.x,
+        ny: 0.075 + node.row * 0.163,
+      };
+    };
+
     let lines = '';
-    for (let r = 0; r < 6; r++) {
-      const ry = (0.075 + r * 0.163) * H;
-      const tag = r === 5 ? 'BOSS' : `L${r + 1}`;
-      lines += `<line x1="48" y1="${ry.toFixed(1)}" x2="${W - 24}" y2="${ry.toFixed(1)}" stroke="rgba(63,224,196,0.12)" stroke-width="1" stroke-dasharray="3 6"/>`;
-      lines += `<text x="14" y="${(ry + 4).toFixed(1)}" fill="rgba(120,224,212,0.72)" font-family="monospace" font-size="11" font-weight="800">${tag}</text>`;
+    if (horizontal) {
+      for (let r = 0; r < 6; r++) {
+        const rx = (0.08 + r * 0.168) * W;
+        const tag = r === 5 ? 'BOSS' : `L${r + 1}`;
+        lines += `<line x1="${rx.toFixed(1)}" y1="26" x2="${rx.toFixed(1)}" y2="${H - 14}" stroke="rgba(63,224,196,0.12)" stroke-width="1" stroke-dasharray="3 6"/>`;
+        lines += `<text x="${rx.toFixed(1)}" y="18" text-anchor="middle" fill="rgba(120,224,212,0.78)" font-family="monospace" font-size="11" font-weight="800">${tag}</text>`;
+      }
+    } else {
+      for (let r = 0; r < 6; r++) {
+        const ry = (0.075 + r * 0.163) * H;
+        const tag = r === 5 ? 'BOSS' : `L${r + 1}`;
+        lines += `<line x1="48" y1="${ry.toFixed(1)}" x2="${W - 24}" y2="${ry.toFixed(1)}" stroke="rgba(63,224,196,0.12)" stroke-width="1" stroke-dasharray="3 6"/>`;
+        lines += `<text x="14" y="${(ry + 4).toFixed(1)}" fill="rgba(120,224,212,0.72)" font-family="monospace" font-size="11" font-weight="800">${tag}</text>`;
+      }
     }
+
     for (const node of exp.map.nodes) {
-      const x1 = node.x * W;
-      const y1 = mapY(node) * H;
+      const p1 = getNormPos(node);
+      const x1 = p1.nx * W;
+      const y1 = p1.ny * H;
       for (const nextId of node.next || []) {
         const dst = nodeById.get(nextId);
         if (!dst) continue;
-        const x2 = dst.x * W;
-        const y2 = mapY(dst) * H;
-        const midY = (y1 + y2) / 2;
+        const p2 = getNormPos(dst);
+        const x2 = p2.nx * W;
+        const y2 = p2.ny * H;
         const isHot = (node.id === exp.currentNodeId && selectable.has(dst.id));
         const isDone = completed.has(node.id) && completed.has(dst.id);
         const stroke = isHot ? '#ffd166' : isDone ? '#3fe0c4' : 'rgba(92, 198, 210, 0.30)';
         const width = isHot ? 3.4 : isDone ? 2.8 : 1.8;
         const dash = isHot ? '8 5' : isDone ? 'none' : '5 5';
-        lines += `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
+        if (horizontal) {
+          const midX = (x1 + x2) / 2;
+          lines += `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${midX.toFixed(1)} ${y1.toFixed(1)}, ${midX.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
+        } else {
+          const midY = (y1 + y2) / 2;
+          lines += `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
+        }
       }
     }
     svg.innerHTML = lines;
 
-    // Render interactive node buttons with generous vertical spacing
+    // Render interactive node buttons with generous spacing
     const nodesEl = $('map-nodes');
     nodesEl.replaceChildren();
-    let focusY = null;
     for (const node of exp.map.nodes) {
       const typeDef = Expedition.NODE_TYPES[node.type] || Expedition.NODE_TYPES.combat;
       const isSel = selectable.has(node.id);
       const isVis = completed.has(node.id);
       const isAct = exp.activeNodeId === node.id;
-      const ny = mapY(node);
-      if (isSel && focusY === null) focusY = ny * H;
+      const { nx, ny } = getNormPos(node);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `map-node-btn type-${node.type}${isSel ? ' selectable' : isVis ? ' visited' : isAct ? ' visited' : ' locked'}`;
-      btn.style.left = `${(node.x * 100).toFixed(2)}%`;
+      btn.style.left = `${(nx * 100).toFixed(2)}%`;
       btn.style.top = `${(ny * 100).toFixed(2)}%`;
       btn.disabled = !isSel;
       const mutNote = node.mutator ? ` · ${node.mutator.name}(${node.mutator.desc})` : '';
@@ -1047,6 +1110,7 @@
     const wrap = $('scroll-wrap');
     const sheet = wrap?.querySelector('.scroll-sheet');
     if (!canvas || !wrap) return;
+    const horizontal = isHorizontalMapMode();
     if (!mapScroll3D) {
       mapScroll3D = window.AbyssMapScroll3D.createMapScrollStage(canvas, {
         onPose: ({ rotXDeg, rotYDeg, sheetPxW, sheetPxH }) => {
@@ -1054,13 +1118,16 @@
           sheet.style.setProperty('--scroll-rx', `${rotXDeg.toFixed(2)}deg`);
           sheet.style.setProperty('--scroll-ry', `${rotYDeg.toFixed(2)}deg`);
           if (sheetPxW && sheetPxH) {
-            sheet.style.setProperty('--scroll-w', `${Math.round(sheetPxW * 0.94)}px`);
-            sheet.style.setProperty('--scroll-h', `${Math.round(sheetPxH * 0.92)}px`);
+            const wPad = isHorizontalMapMode() ? 0.95 : 0.94;
+            const hPad = isHorizontalMapMode() ? 0.94 : 0.92;
+            sheet.style.setProperty('--scroll-w', `${Math.round(sheetPxW * wPad)}px`);
+            sheet.style.setProperty('--scroll-h', `${Math.round(sheetPxH * hPad)}px`);
           }
         },
       });
     }
     if (mapScroll3D) {
+      mapScroll3D.setOrientation?.(horizontal);
       mapScroll3D.resize(wrap.clientWidth || 840, wrap.clientHeight || 720);
       mapScroll3D.startUnroll();
     }
@@ -1071,6 +1138,7 @@
     ensureExpedition();
     mapCanDismiss = Boolean(canDismiss);
     mapOpen = true;
+    lastMapHorizontal = isHorizontalMapMode();
     clearDrag();
     selectedSlot = null;
     outpostOpen = false;
@@ -1686,14 +1754,17 @@
 
   function getBaseVisualScale() {
     const tier = state?.baseTier || 1;
-    const isDesktop = window.innerWidth >= 1000;
+    const isDesktop = window.innerWidth >= 1000 && window.innerHeight >= 561;
+    const landscapePhone = isMobileLandscape();
     const maxRadius = tier === 3 ? 252 : tier === 2 ? 172 : 96;
     const arenaW = arena?.clientWidth || window.innerWidth;
     const arenaH = arena?.clientHeight || (window.innerHeight * 0.5);
     const minDim = Math.max(200, Math.min(arenaW, arenaH));
-    // Always fit the active ring + slot diameter cleanly inside the arena with zero clipping
-    const fitScale = Math.min(1, Math.max(0.36, (minDim - 18) / (maxRadius * 2 + 94)));
+    // Always fit the active ring + slot diameter cleanly inside the arena with generous radar approach margin
+    const pad = landscapePhone ? 156 : 94;
+    const fitScale = Math.min(1, Math.max(0.34, (minDim - 18) / (maxRadius * 2 + pad)));
     if (isDesktop) return Math.min(fitScale, tier === 3 ? 0.78 : tier === 2 ? 0.90 : 1);
+    if (landscapePhone) return Math.min(fitScale, tier === 1 ? 0.76 : 1);
     return fitScale;
   }
 
@@ -4928,17 +4999,40 @@
   stageCanvas.addEventListener('webglcontextlost', () => { stageContextLost = true; refreshStage(); });
   stageCanvas.addEventListener('webglcontextrestored', () => { stageContextLost = false; refreshStage(); });
 
-  new ResizeObserver(() => {
+  $('rotate-nudge-dismiss')?.addEventListener('click', () => {
+    rotateNudgeDismissed = true;
+    try { sessionStorage.setItem('abyss07_rotate_nudge_dismissed', '1'); } catch { /* ignore */ }
+    audio?.playUiClick();
+    syncRotateNudge();
+  });
+
+  let lastMapHorizontal = isHorizontalMapMode();
+  function handleViewportChange() {
+    syncRotateNudge();
+    if (!state) return;
     recomputeGeometry();
     fitCanvases();
     refreshStage();
-    if (mapOpen && mapScroll3D) {
-      const wrap = $('scroll-wrap');
-      if (wrap) mapScroll3D.resize(wrap.clientWidth, wrap.clientHeight);
+    if (mapOpen) {
+      const nextH = isHorizontalMapMode();
+      if (nextH !== lastMapHorizontal) {
+        lastMapHorizontal = nextH;
+        renderMapModal();
+      }
+      if (mapScroll3D) {
+        const wrap = $('scroll-wrap');
+        mapScroll3D.setOrientation?.(nextH);
+        if (wrap) mapScroll3D.resize(wrap.clientWidth, wrap.clientHeight);
+      }
     }
-  }).observe(arena);
+  }
+
+  new ResizeObserver(handleViewportChange).observe(arena);
+  window.addEventListener('resize', handleViewportChange);
+  window.addEventListener('orientationchange', () => setTimeout(handleViewportChange, 120));
 
   window.addEventListener('load', () => {
+    syncRotateNudge();
     const nowMs = Date.now();
     if (Meta) {
       metaState = Meta.loadMetaState(globalThis.localStorage, nowMs).state;
