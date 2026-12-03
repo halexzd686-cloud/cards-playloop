@@ -495,6 +495,22 @@
       } else if (ev.kind === 'status_trigger') {
         triggerEdgeFlash(ev.effect === 'damage' ? 'red' : 'purple');
         spawnFloatNum(coreEl, ev.effect === 'damage' ? `🔥 过热 -${ev.amount}` : `🟣 幻音 +${ev.amount}%`, '#ff5c6c');
+      } else if (ev.kind === 'elite_trigger') {
+        const srcEl = enemyDomMap.get(ev.enemyId);
+        if (srcEl) {
+          const sPos = getCenterInStage(srcEl);
+          activeRings.push({ x: sPos.x, y: sPos.y, r: 18, maxR: 150, color: '#ffd166', alpha: 0.96, decay: 0.017, width: 5.5 });
+          spawnFloatNum(srcEl, ev.label || '☠️ 精英触发!', '#ffd166');
+          audio?.playUpgrade?.();
+        }
+      } else if (ev.kind === 'elite_revive') {
+        const tEl = enemyDomMap.get(ev.targetId);
+        if (tEl) {
+          const tPos = getCenterInStage(tEl);
+          activeZones.push({ kind: 'vortex', x: tPos.x, y: tPos.y, r: 95, color: '#e879f9', alpha: 1, t: 0, dur: 1.0 });
+          spawnFloatNum(tEl, '👯 生死契约复活!', '#e879f9');
+          showPhaseBanner('👯 噬魂双子 · 生死契约复活同伴！', 'abyss');
+        }
       } else if (ev.kind === 'virtue_armed') {
         const node = (Battle.VIRTUE_NODES || []).find((n) => n.id === ev.virtueId);
         const col = ev.virtueId === 'pure_prism' ? '#62e8ff' : ev.virtueId === 'critical_nova' ? '#ff4d6d' : '#e879f9';
@@ -828,6 +844,9 @@
     if (intent.kind === 'boss_charge') return { text: `👑 吞噬蓄力 · 盾+${intent.defend}`, cls: 'attack' };
     if (intent.kind === 'boss_tidal_maw') return { text: `🌊 深海吞噬 ${intent.value}（破盾降为${intent.stunnedValue}）`, cls: 'attack' };
     if (intent.kind === 'boss_siren_song') return { text: `🧜‍♀️ 歌谣 ${intent.attack} · 侵蚀+${intent.corruption}%`, cls: 'corrupt' };
+    if (intent.kind === 'doomsday_beam') return { text: `🚀 歼星主炮 ${intent.value}（Debuff削弱）`, cls: 'attack' };
+    if (intent.kind === 'titan_overheat_barrage') return { text: `🔥 熔毁轰炸 ${intent.attack} + 过热`, cls: 'attack' };
+    if (intent.kind === 'stunned') return { text: '💫 眩晕中', cls: 'defend' };
     return { text: '行动中', cls: '' };
   }
 
@@ -1042,16 +1061,25 @@
       if (currentNode?.type === 'boss') {
         if (run.act < Run.ACTS.length) {
           pendingActAdvance = true;
-          openRewardModal(gainedWreck, true);
+          openRewardModal(gainedWreck, 'boss');
         } else {
           $('end-emblem').textContent = '🏆';
-          $('end-title').textContent = '深渊潜航令 · 全海域征服！';
-          $('end-sub').textContent = `成功击溃利维坦与深渊塞壬！最终牌组 ${run.deck.length} 张协议，剩余残骸 ⚙️ ${run.wreckage}。`;
+          $('end-title').textContent = '深渊潜航令 · 四大海域全征服！';
+          $('end-sub').textContent = `成功击溃初代母巢核心 ABYSS-00！最终牌组 ${run.deck.length} 张协议，剩余残骸 ⚙️ ${run.wreckage}。`;
           $('end-modal').hidden = false;
         }
       } else {
         pendingActAdvance = false;
-        openRewardModal(gainedWreck, false);
+        let bonusNote = '';
+        if (currentNode?.type === 'elite' && Run.applyEliteBonusUpgrade) {
+          const upRes = Run.applyEliteBonusUpgrade(run);
+          if (upRes.ok) {
+            run = upRes.run;
+            const upName = Cards.getCardDef(upRes.upgradedCardId, true)?.name || upRes.upgradedCardId;
+            bonusNote = ` · 🎁 精英奖励：《${upName}》免费升级！`;
+          }
+        }
+        openRewardModal(gainedWreck, currentNode?.type || 'combat', bonusNote);
       }
     } else if (battle.phase === 'defeat') {
       $('end-emblem').textContent = '💥';
@@ -1066,17 +1094,32 @@
     if (pendingActAdvance) {
       pendingActAdvance = false;
       run = Run.advanceToNextAct(run);
-      showPhaseBanner('🌊 突破海域主宰 · 潜入第 2 海域 暮光深渊！', 'purify');
+      const nextAct = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
+      showPhaseBanner(`🌊 突破海域主宰 · 潜入第 ${nextAct.act} 海域 ${nextAct.name}！`, 'purify');
     }
     openMapModal({ peekMode: false });
   }
 
-  function openRewardModal(gainedWreck = 30, isBoss = false) {
+  function openRewardModal(gainedWreck = 30, mode = 'combat', bonusNote = '') {
+    const isBoss = mode === 'boss';
+    const isElite = mode === 'elite';
     $('reward-kicker').textContent = isBoss
       ? `👑 海域主宰击溃 · 获得 ⚙️ +${gainedWreck} 残骸`
-      : `⚔️ 遭遇清剿 · 获得 ⚙️ +${gainedWreck} 残骸`;
-    $('reward-sub').textContent = '点击卡牌收编入库，随后返回分支海图选择下一段航线。';
-    const choices = Cards.drawRewardChoices(3);
+      : isElite
+        ? `☠️ 精英强敌击溃 · 获得 ⚙️ +${gainedWreck} 残骸（保底稀有协议）`
+        : `⚔️ 遭遇清剿 · 获得 ⚙️ +${gainedWreck} 残骸`;
+    $('reward-sub').textContent = `点击卡牌收编入库，随后返回 3D 全息海图选择下一段航线。${bonusNote}`;
+    let choices = Cards.drawRewardChoices(3);
+    if (isElite || isBoss) {
+      const rarePool = Cards.CARD_ORDER.filter((id) => {
+        const d = Cards.getCardDef(id);
+        return d && (d.rarity === 'rare' || d.ultVfx);
+      });
+      if (rarePool.length > 0 && !choices.some((id) => rarePool.includes(id))) {
+        const rareId = rarePool[Math.floor(Math.random() * rarePool.length)];
+        choices = [rareId, ...Cards.drawRewardChoices(2, Math.random, [rareId])];
+      }
+    }
     const wrap = $('reward-cards');
     wrap.replaceChildren();
     for (const id of choices) {
@@ -1095,12 +1138,14 @@
 
   function createEnemyNode(enemy) {
     const div = document.createElement('div');
-    div.className = `enemy-unit${enemy.isBoss ? ' is-boss' : ''}`;
+    div.className = `enemy-unit${enemy.isBoss ? ' is-boss' : ''}${enemy.isElite ? ' is-elite' : ''}`;
     div.dataset.id = enemy.id;
+    div.dataset.template = enemy.templateId || '';
     const traitHtml = enemy.trait
       ? `<div class="enemy-trait-chip" title="${enemy.trait.desc}">${enemy.trait.icon} ${enemy.trait.name}</div>`
       : '';
     div.innerHTML = `
+      ${enemy.isElite ? '<span class="elite-crest">☠️ 精英</span>' : ''}
       <div class="intent-badge"></div>
       <img class="enemy-sprite" src="${enemy.sprite}" alt="${enemy.name}">
       <div class="enemy-name">${enemy.name}</div>
@@ -1225,6 +1270,8 @@
 
       const statuses = [];
       if (enemy.shield > 0) statuses.push(`<span class="status-chip shield">🛡️ ${enemy.shield}</span>`);
+      if (enemy.filmStacks > 0) statuses.push(`<span class="status-chip shield">⚡护膜 ${enemy.filmStacks}</span>`);
+      if (enemy.stunned) statuses.push('<span class="status-chip weak">💫 眩晕</span>');
       if (enemy.vulnerable > 0) statuses.push(`<span class="status-chip vuln">易伤 ${enemy.vulnerable}</span>`);
       if (enemy.weak > 0) statuses.push(`<span class="status-chip weak">虚弱 ${enemy.weak}</span>`);
       if (enemy.burn > 0) statuses.push(`<span class="status-chip burn">腐蚀 ${enemy.burn}</span>`);
@@ -1321,22 +1368,59 @@
     }
   });
 
-  // ===== V8.3 Branching Route Map, Black Market Shop, Events & Welding Bench =====
+  // ===== V8.3.5 3D Holographic Horizontal Unrolling Scroll Map + Shop, Events & Welding =====
+  let mapScroll3D = null;
+  function ensureMapScroll3D() {
+    if (mapScroll3D || !window.AbyssMapScroll3D?.createMapScrollStage) return mapScroll3D;
+    const canvas = $('map-scroll-canvas');
+    const viewport = $('route-scroll-viewport');
+    if (!canvas) return null;
+    try {
+      mapScroll3D = window.AbyssMapScroll3D.createMapScrollStage({
+        canvas,
+        onPose: ({ rotXDeg, rotYDeg }) => {
+          if (viewport) viewport.style.transform = `rotateX(${rotXDeg * 0.45}deg) rotateY(${rotYDeg * 0.45}deg)`;
+        },
+      });
+      mapScroll3D.setOrientation(true);
+    } catch (_) {
+      mapScroll3D = null;
+    }
+    return mapScroll3D;
+  }
+
+  function closeMapModal() {
+    $('map-modal').hidden = true;
+    mapScroll3D?.stop?.();
+  }
+
+  $('route-chart')?.addEventListener('pointermove', (e) => {
+    if (!mapScroll3D || $('map-modal').hidden) return;
+    const r = $('route-chart').getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+    const ny = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
+    mapScroll3D.setPointer(nx, ny);
+  });
+
   function openMapModal({ peekMode = false } = {}) {
     if (!run) return;
     updateRunHud();
     const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
-    $('map-kicker').textContent = `🗺️ 第 ${actMeta.act} 海域 · ${actMeta.name} (${actMeta.depth})`;
-    $('map-title').textContent = peekMode ? '当前海域分支航线（预览模式）' : '选择下一段潜航航线';
+    $('deck-app').dataset.zone = actMeta.zone || 'shallow';
+    $('map-kicker').textContent = `🗺️ 第 ${actMeta.act} / ${Run.ACTS.length} 海域 · ${actMeta.name} (${actMeta.depth})`;
+    $('map-title').textContent = peekMode ? '3D 全息海图航线（预览模式）' : '展开全息海图 · 选择下一段潜航航线';
     $('map-close-btn').hidden = !peekMode;
 
     const mapNodes = Array.isArray(run.map) ? run.map : (run.map?.nodes || []);
+    const maxCol = mapNodes.reduce((m, n) => Math.max(m, n.col || 0), 7);
     const availSet = new Set(peekMode ? [] : Run.getAvailableNodeIds(run));
     const colsWrap = $('route-cols');
     colsWrap.replaceChildren();
+    colsWrap.style.gridTemplateColumns = `repeat(${maxCol + 1}, minmax(112px, 1fr))`;
     const nodeElMap = new Map();
+    let focusEl = null;
 
-    for (let c = 0; c <= 5; c++) {
+    for (let c = 0; c <= maxCol; c++) {
       const colDiv = document.createElement('div');
       colDiv.className = 'route-col';
       const colNodes = mapNodes.filter((n) => n.col === c).sort((a, b) => a.row - b.row);
@@ -1351,6 +1435,7 @@
         btn.innerHTML = `<span class="rn-icon">${meta.icon}</span><span class="rn-label">${meta.name}</span>`;
         if (isAvail) {
           btn.addEventListener('click', () => handleSelectMapNode(node.id));
+          if (!focusEl) focusEl = btn;
         }
         colDiv.append(btn);
         nodeElMap.set(node.id, btn);
@@ -1359,25 +1444,36 @@
     }
 
     $('map-modal').hidden = false;
+    const viewport = $('route-scroll-viewport');
+    viewport.classList.remove('unrolling');
+    void viewport.offsetWidth;
+    viewport.classList.add('unrolling');
 
-    // Draw SVG connecting route lines after layout
+    // Trigger 3D Horizontal Holographic Scroll Unroll!
+    const s3d = ensureMapScroll3D();
+    if (s3d) {
+      s3d.resize();
+      s3d.startUnroll();
+    }
+
+    // Draw SVG connecting route lines locked to inner scroll canvas + auto-center active column
     requestAnimationFrame(() => {
-      const chartRect = $('route-chart').getBoundingClientRect();
+      const innerRect = $('route-canvas-inner').getBoundingClientRect();
       const svg = $('route-svg');
-      svg.setAttribute('viewBox', `0 0 ${chartRect.width} ${chartRect.height}`);
+      svg.setAttribute('viewBox', `0 0 ${innerRect.width} ${innerRect.height}`);
       svg.replaceChildren();
       for (const node of mapNodes) {
         const fromEl = nodeElMap.get(node.id);
         if (!fromEl) continue;
         const fr = fromEl.getBoundingClientRect();
-        const x1 = fr.left + fr.width / 2 - chartRect.left;
-        const y1 = fr.top + fr.height / 2 - chartRect.top;
+        const x1 = fr.left + fr.width / 2 - innerRect.left;
+        const y1 = fr.top + fr.height / 2 - innerRect.top;
         for (const nextId of node.nextIds) {
           const toEl = nodeElMap.get(nextId);
           if (!toEl) continue;
           const tr = toEl.getBoundingClientRect();
-          const x2 = tr.left + tr.width / 2 - chartRect.left;
-          const y2 = tr.top + tr.height / 2 - chartRect.top;
+          const x2 = tr.left + tr.width / 2 - innerRect.left;
+          const y2 = tr.top + tr.height / 2 - innerRect.top;
           const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
           line.setAttribute('x1', x1);
           line.setAttribute('y1', y1);
@@ -1385,11 +1481,14 @@
           line.setAttribute('y2', y2);
           const highlight = run.currentNodeId === node.id && availSet.has(nextId);
           const passed = node.visited && mapNodes.find((n) => n.id === nextId)?.visited;
-          line.setAttribute('stroke', highlight ? '#ffd166' : passed ? '#62e8ff' : 'rgba(120, 175, 195, 0.28)');
-          line.setAttribute('stroke-width', highlight ? '3.2' : passed ? '2.5' : '1.8');
+          line.setAttribute('stroke', highlight ? '#ffd166' : passed ? '#62e8ff' : 'rgba(120, 175, 195, 0.34)');
+          line.setAttribute('stroke-width', highlight ? '3.4' : passed ? '2.6' : '1.8');
           if (!highlight && !passed) line.setAttribute('stroke-dasharray', '6 5');
           svg.append(line);
         }
+      }
+      if (focusEl) {
+        focusEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       }
     });
   }
@@ -1399,7 +1498,7 @@
     if (!res.ok) return;
     run = res.run;
     currentNode = res.node;
-    $('map-modal').hidden = true;
+    closeMapModal();
     audio?.playUiClick?.();
 
     if (currentNode.type === 'shop') {
@@ -1613,8 +1712,14 @@
 
   function startBattleForNode(node) {
     const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
+    $('deck-app').dataset.zone = actMeta.zone || 'shallow';
     bgm?.setZone?.(actMeta.zone || 'shallow', node.type === 'boss');
-    const enemies = Battle.createEncounter(run.act, node.type);
+    const enemies = Battle.createEncounter(
+      run.act,
+      node.type,
+      Math.random,
+      node.type === 'boss' ? actMeta.bossTemplateId : undefined,
+    );
     battle = Battle.createBattleState({
       deck: run.deck,
       enemies,
@@ -1683,7 +1788,7 @@
 
   // V8.3 Modal Button Bindings
   $('map-btn').addEventListener('click', () => openMapModal({ peekMode: Boolean(battle && battle.phase === 'player') }));
-  $('map-close-btn').addEventListener('click', () => { $('map-modal').hidden = true; });
+  $('map-close-btn').addEventListener('click', closeMapModal);
   $('map-deck-btn').addEventListener('click', () => openCodex('deck'));
   $('shop-leave-btn').addEventListener('click', () => {
     $('shop-modal').hidden = true;

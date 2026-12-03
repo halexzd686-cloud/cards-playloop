@@ -157,8 +157,13 @@
         </div>
         <p class="modal-sub" id="map-sub">点击高亮发光的航点下潜推进：⚔️遭遇 · 💀精英 · ❓事件 · 🏪黑市商店 · 🔧补给焊台 · 👑海域主宰</p>
         <div class="route-chart" id="route-chart">
-          <svg class="route-svg" id="route-svg" aria-hidden="true"></svg>
-          <div class="route-cols" id="route-cols"></div>
+          <canvas class="map-scroll-canvas" id="map-scroll-canvas" aria-hidden="true"></canvas>
+          <div class="route-scroll-viewport" id="route-scroll-viewport">
+            <div class="route-canvas-inner" id="route-canvas-inner">
+              <svg class="route-svg" id="route-svg" aria-hidden="true"></svg>
+              <div class="route-cols" id="route-cols"></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -281,6 +286,7 @@
   <script src="../src/card-run.js"></script>
   <script src="../src/audio.js"></script>
   <script src="../src/bgm.js"></script>
+  <script type="module" src="js/map-scroll-3d.js"></script>
   <script src="js/card-game.js"></script>
 </body>
 </html>

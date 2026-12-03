@@ -11,7 +11,9 @@
 
   const ACTS = deepFreeze([
     { act: 1, name: '浅海前哨', depth: '200m → 1000m', zone: 'shallow', bossTemplateId: 'boss_leviathan' },
-    { act: 2, name: '暮光深渊', depth: '1000m → 3000m', zone: 'twilight', bossTemplateId: 'boss_siren' },
+    { act: 2, name: '暮光暗流', depth: '1000m → 3000m', zone: 'twilight', bossTemplateId: 'boss_siren' },
+    { act: 3, name: '午夜海沟', depth: '3000m → 6000m', zone: 'midnight', bossTemplateId: 'boss_titan' },
+    { act: 4, name: '绝对深渊', depth: '6000m+', zone: 'abyss', bossTemplateId: 'boss_abyss_zero' },
   ]);
 
   const NODE_TYPES = deepFreeze({
@@ -46,15 +48,18 @@
   }
 
   function createRunMap(act = 1, rng = Math.random) {
+    const restCol = 6;
     const createNode = (col, row, type = null) => ({
       id: `a${act}_c${col}_r${row}`, act, col, row, type, nextIds: [], visited: false,
     });
-    const columns = Array.from({ length: 5 }, (_, col) =>
-      Array.from({ length: 3 }, (_, row) => createNode(col, row, col === 0 ? 'combat' : null)));
-    const boss = createNode(5, 1, 'boss');
+    const columns = Array.from({ length: restCol + 1 }, (_, col) => {
+      const type = col === 0 ? 'combat' : col === restCol ? 'rest' : null;
+      return Array.from({ length: 3 }, (_, row) => createNode(col, row, type));
+    });
+    const boss = createNode(restCol + 1, 1, 'boss');
     columns.push([boss]);
 
-    for (let col = 0; col < 4; col++) {
+    for (let col = 0; col < restCol; col++) {
       const nextColumn = columns[col + 1];
       // Match all three rows first so the optional branches cannot leave a node unreachable.
       const matching = ROW_MATCHINGS[randomIndex(ROW_MATCHINGS.length, rng)];
@@ -67,11 +72,14 @@
         }
       }
     }
-    for (const node of columns[4]) node.nextIds.push(boss.id);
+    for (const node of columns[restCol]) node.nextIds.push(boss.id);
 
-    // Reserve one of each required type before rolling the remaining nodes.
-    const openNodes = columns.slice(1, 5).flat();
-    for (const type of ['shop', 'rest', 'event', 'elite']) {
+    // Reserve the early rest stop before adding the column that leads to mandatory rest stops.
+    const openNodes = columns.slice(1, restCol - 1).flat();
+    const [rest] = openNodes.splice(randomIndex(openNodes.length, rng), 1);
+    rest.type = 'rest';
+    openNodes.push(...columns[restCol - 1]);
+    for (const type of ['shop', 'event', 'elite', 'elite']) {
       const [node] = openNodes.splice(randomIndex(openNodes.length, rng), 1);
       node.type = type;
     }
@@ -125,12 +133,13 @@
   }
 
   function advanceToNextAct(run, rng = Math.random) {
-    if (run.act !== 1) return run;
+    if (run.act >= ACTS.length) return run;
+    const act = run.act + 1;
     return {
       ...run,
-      act: 2,
+      act,
       hp: changeHp(run, Math.round(run.maxHp * 0.35)),
-      map: createRunMap(2, rng),
+      map: createRunMap(act, rng),
       currentNodeId: null,
       completedNodeIds: [],
     };
@@ -139,10 +148,17 @@
   function getBattleWreckageReward(nodeType, rng = Math.random) {
     switch (nodeType) {
       case 'combat': return 28 + randomIndex(11, rng);
-      case 'elite': return 55 + randomIndex(16, rng);
-      case 'boss': return 90;
+      case 'elite': return 60 + randomIndex(19, rng);
+      case 'boss': return 95;
       default: return 0;
     }
+  }
+
+  function applyEliteBonusUpgrade(run, rng = Math.random) {
+    const candidates = run.deck.filter(card => !card.upgraded);
+    if (!candidates.length) return { ok: false, run, upgradedCardUid: null, upgradedCardId: null };
+    const card = candidates[randomIndex(candidates.length, rng)];
+    return { ...applyRestUpgrade(run, card.uid), upgradedCardUid: card.uid, upgradedCardId: card.id };
   }
 
   function addCard(deck, id) {
@@ -400,7 +416,7 @@
 
   const API = {
     ACTS, NODE_TYPES, createRunMap, createRunState, getAvailableNodeIds, selectMapNode,
-    advanceToNextAct, getBattleWreckageReward, getRemovalPrice, createShopInventory, buyShopCard,
+    advanceToNextAct, getBattleWreckageReward, applyEliteBonusUpgrade, getRemovalPrice, createShopInventory, buyShopCard,
     buyShopHeal, buyShopRemoveCard, RUN_EVENTS, drawRunEvent, resolveRunEventChoice,
     WELD_SIGILS, getWeldSigilFromCard, applyRestHeal, applyRestUpgrade, applyRestWeld, resolveCardWithWeld,
   };
