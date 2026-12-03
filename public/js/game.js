@@ -650,6 +650,53 @@
     nudge.hidden = rotateNudgeDismissed || !isPortraitPhone;
   }
 
+  let relicDossierPausedBattle = false;
+
+  function openRelicDossierModal(focusRelicId = null) {
+    const modalEl = $('relic-dossier-modal');
+    const listEl = $('relic-dossier-list');
+    if (!modalEl || !listEl || !Relics) return;
+    const ids = state?.expedition?.relics || [];
+    if (ids.length === 0) return;
+    const ordered = focusRelicId && ids.includes(focusRelicId)
+      ? [focusRelicId, ...ids.filter((id) => id !== focusRelicId)]
+      : ids;
+    listEl.replaceChildren();
+    for (const id of ordered) {
+      const r = Relics.getRelic(id);
+      if (!r) continue;
+      const row = document.createElement('div');
+      row.className = `relic-dossier-row ${r.rarity}`;
+      row.innerHTML = `<span class="relic-dossier-icon" aria-hidden="true">${r.icon}</span><div class="relic-dossier-copy"><strong>${r.name}</strong><p>${r.desc}</p></div>`;
+      listEl.append(row);
+    }
+    relicDossierPausedBattle = flow.getState().phase === PHASES.PLAYING;
+    if (relicDossierPausedBattle) {
+      flow.openModal();
+      syncFlowUI();
+    }
+    modalEl.hidden = false;
+    $('relic-dossier-heading')?.focus({ preventScroll: true });
+    audio?.playUiClick();
+  }
+
+  function closeRelicDossierModal() {
+    const modalEl = $('relic-dossier-modal');
+    if (!modalEl || modalEl.hidden) return;
+    modalEl.hidden = true;
+    audio?.playUiClick();
+    if (relicDossierPausedBattle && flow.getState().phase === PHASES.MODAL) {
+      relicDossierPausedBattle = false;
+      flow.closeModal();
+      syncFlowUI();
+    }
+  }
+
+  $('relic-dossier-close')?.addEventListener('click', closeRelicDossierModal);
+  $('relic-dossier-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('relic-dossier-modal')) closeRelicDossierModal();
+  });
+
   function renderRelicStrip(containerEl) {
     if (!containerEl || !Relics) return;
     const ids = state?.expedition?.relics || [];
@@ -667,10 +714,15 @@
     for (const id of ids) {
       const r = Relics.getRelic(id);
       if (!r) continue;
-      const chip = document.createElement('span');
+      const chip = document.createElement('button');
+      chip.type = 'button';
       chip.className = `relic-chip ${r.rarity}`;
-      chip.title = `${r.name}：${r.desc}`;
+      chip.title = `${r.name}：${r.desc}（点击查看详情）`;
       chip.textContent = `${r.icon} ${r.name}`;
+      chip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openRelicDossierModal(id);
+      });
       containerEl.append(chip);
     }
   }

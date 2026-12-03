@@ -2461,13 +2461,53 @@ h1 { margin: 0; font-size: var(--title); line-height: 1.3; }
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 0;
   padding: 3px 7px;
   border-radius: 6px;
   border: 1px solid rgba(180, 124, 255, 0.45);
   background: rgba(12, 22, 42, 0.82);
   color: #e9d8ff;
   font: 700 11px/1.1 var(--mono);
+  text-shadow: none;
+  cursor: pointer;
+  transition: transform 110ms, border-color 120ms, box-shadow 120ms;
 }
+.relic-chip::before { display: none; }
+.relic-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--gold);
+  box-shadow: 0 0 10px rgba(255, 209, 102, 0.35);
+}
+.relic-dossier-card {
+  width: min(100%, 480px);
+}
+.relic-dossier-card h1 {
+  font-size: 18px;
+  color: #e4b8ff;
+  margin: 0;
+}
+.relic-dossier-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: 62dvh;
+  overflow-y: auto;
+}
+.relic-dossier-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(180, 124, 255, 0.42);
+  background: rgba(8, 20, 36, 0.9);
+  text-align: left;
+}
+.relic-dossier-row.boss { border-color: rgba(255, 209, 102, 0.7); }
+.relic-dossier-row.common { border-color: rgba(63, 224, 196, 0.45); }
+.relic-dossier-icon { font-size: 24px; line-height: 1; flex: none; }
+.relic-dossier-copy strong { display: block; color: var(--gold); font-size: 13px; }
+.relic-dossier-copy p { margin: 3px 0 0; color: #d6eef5; font-size: 12px; line-height: 1.45; }
 .relic-chip.boss { border-color: rgba(255, 209, 102, 0.72); color: #ffe7a8; }
 .relic-chip.common { border-color: rgba(63, 224, 196, 0.45); color: #ccf9f0; }
 
