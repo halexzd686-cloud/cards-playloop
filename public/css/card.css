@@ -212,6 +212,8 @@ html, body {
 .player-side {
   position: relative;
   z-index: 3;
+  width: 350px;
+  flex: none;
   display: grid;
   justify-items: center;
   gap: 12px;
