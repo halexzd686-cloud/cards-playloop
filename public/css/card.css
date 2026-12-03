@@ -273,12 +273,34 @@ html, body {
   transform: scale(1.06);
   box-shadow: 0 0 28px rgba(255, 209, 102, 0.35);
 }
-.enemy-unit.hit .enemy-sprite { filter: brightness(2.6) drop-shadow(0 0 18px #ffffff); }
-.enemy-unit.hit { animation: entityHit 220ms ease-out; }
-.enemy-unit.dead { opacity: 0.18; filter: grayscale(1); pointer-events: none; transform: scale(0.86); }
+.enemy-unit.hit .enemy-sprite { filter: brightness(2.8) drop-shadow(0 0 22px #ffffff); }
+.enemy-unit.hit { animation: entityHit 240ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+.enemy-unit.lunge { animation: enemyLunge 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+.enemy-unit.dead { opacity: 0.14; filter: grayscale(1); pointer-events: none; transform: scale(0.84); transition: opacity 280ms, transform 280ms; }
 @keyframes entityHit {
-  25% { transform: translateX(-8px) scale(1.05); }
-  65% { transform: translateX(6px); }
+  0% { transform: translateX(0) scale(1); }
+  25% { transform: translateX(12px) scale(1.08); }
+  65% { transform: translateX(-5px) scale(0.98); }
+  100% { transform: translateX(0) scale(1); }
+}
+@keyframes enemyLunge {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(-46px) scale(1.1); }
+  100% { transform: translateX(0) scale(1); }
+}
+.protocol-card.deal-in {
+  animation: cardDealIn 240ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes cardDealIn {
+  from { opacity: 0; transform: translate(-120px, 40px) scale(0.72) rotate(-14deg); }
+  to { opacity: 1; transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg)); }
+}
+.card-ghost {
+  position: fixed;
+  z-index: 25;
+  pointer-events: none;
+  margin: 0 !important;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out;
 }
 
 .intent-badge {
