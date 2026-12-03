@@ -19,6 +19,9 @@ const VALID_TYPES = new Set(['attack', 'skill', 'power']);
 const VALID_RARITIES = new Set(['starter', 'common', 'uncommon', 'rare']);
 const VALID_TARGETS = new Set(['enemy', 'all', 'self']);
 const VALID_VFX = new Set(['pulse', 'laser', 'emp', 'torpedo', 'acid', 'gravity', 'sonar', 'shield', 'abyss']);
+const VALID_ULT_VFX = new Set(['supernova', 'blackhole', 'depth_barrage', 'emp_storm', 'railgun_pierce', 'purify_cataclysm']);
+const STATUS_CARD_IDS = ['status_overheat', 'status_siren_echo', 'status_jam'];
+const VALID_STATUS_PILES = new Set(['discard', 'hand']);
 const VALID_EFFECT_KINDS = new Set([
   'damage',
   'damage_all',
@@ -38,6 +41,11 @@ const VALID_EFFECT_KINDS = new Set([
   'purify_to_shield',
   'damage_if_resonant',
   'shield_if_pure',
+  'self_damage',
+  'self_vulnerable',
+  'self_weak',
+  'lose_shield',
+  'add_status_card',
 ]);
 
 const ORIGINAL_CARD_IDS = [
@@ -127,16 +135,17 @@ const ORIGINAL_CARDS = [
   },
   {
     id: 'emp_storm', name: '雷暴矩阵', archetype: 'overload', type: 'attack', rarity: 'rare',
-    cost: 2, target: 'all', vfx: 'emp', exhaust: false, desc: '对所有敌人造成 11 点伤害，施加 2 层虚弱。',
-    effects: [{ kind: 'damage_all', value: 11 }, { kind: 'apply_weak', value: 2 }],
+    cost: 2, target: 'all', vfx: 'emp', ultVfx: 'emp_storm', exhaust: false,
+    desc: '对所有敌人造成 13 点伤害，施加 2 层虚弱，自身获得 1 层虚弱。',
+    effects: [{ kind: 'damage_all', value: 13 }, { kind: 'apply_weak', value: 2 }, { kind: 'self_weak', value: 1 }],
     upgraded: {
-      name: '雷暴矩阵+', cost: 2, desc: '对所有敌人造成 15 点伤害，施加 2 层虚弱。',
-      effects: [{ kind: 'damage_all', value: 15 }, { kind: 'apply_weak', value: 2 }],
+      name: '雷暴矩阵+', cost: 2, desc: '对所有敌人造成 17 点伤害，施加 2 层虚弱，自身获得 1 层虚弱。',
+      effects: [{ kind: 'damage_all', value: 17 }, { kind: 'apply_weak', value: 2 }, { kind: 'self_weak', value: 1 }],
     },
   },
   {
     id: 'prism_laser', name: '棱镜激光', archetype: 'siege', type: 'attack', rarity: 'common',
-    cost: 1, target: 'enemy', vfx: 'laser', exhaust: false, desc: '造成 9 点伤害。',
+    cost: 1, target: 'enemy', vfx: 'laser', ultVfx: 'railgun_pierce', exhaust: false, desc: '造成 9 点伤害。',
     effects: [{ kind: 'damage', value: 9 }],
     upgraded: { name: '棱镜激光+', cost: 1, desc: '造成 13 点伤害。', effects: [{ kind: 'damage', value: 13 }] },
   },
@@ -151,9 +160,13 @@ const ORIGINAL_CARDS = [
   },
   {
     id: 'heavy_railgun', name: '攻城轨道炮', archetype: 'siege', type: 'attack', rarity: 'common',
-    cost: 2, target: 'enemy', vfx: 'torpedo', exhaust: false, desc: '造成 18 点伤害。',
-    effects: [{ kind: 'damage', value: 18 }],
-    upgraded: { name: '攻城轨道炮+', cost: 2, desc: '造成 24 点伤害。', effects: [{ kind: 'damage', value: 24 }] },
+    cost: 2, target: 'enemy', vfx: 'torpedo', ultVfx: 'railgun_pierce', exhaust: false,
+    desc: '造成 20 点伤害，自身获得 1 层易伤。',
+    effects: [{ kind: 'damage', value: 20 }, { kind: 'self_vulnerable', value: 1 }],
+    upgraded: {
+      name: '攻城轨道炮+', cost: 2, desc: '造成 26 点伤害，自身获得 1 层易伤。',
+      effects: [{ kind: 'damage', value: 26 }, { kind: 'self_vulnerable', value: 1 }],
+    },
   },
   {
     id: 'corrosive_bomb', name: '腐蚀深水弹', archetype: 'siege', type: 'attack', rarity: 'rare',
@@ -166,9 +179,13 @@ const ORIGINAL_CARDS = [
   },
   {
     id: 'orbital_strike', name: '轨道离子打击', archetype: 'siege', type: 'attack', rarity: 'rare',
-    cost: 3, target: 'all', vfx: 'laser', exhaust: false, desc: '对所有敌人造成 24 点伤害。',
-    effects: [{ kind: 'damage_all', value: 24 }],
-    upgraded: { name: '轨道离子打击+', cost: 3, desc: '对所有敌人造成 32 点伤害。', effects: [{ kind: 'damage_all', value: 32 }] },
+    cost: 3, target: 'all', vfx: 'laser', ultVfx: 'depth_barrage', exhaust: false,
+    desc: '对所有敌人造成 28 点伤害，无视护盾自损 4 HP。',
+    effects: [{ kind: 'damage_all', value: 28 }, { kind: 'self_damage', value: 4 }],
+    upgraded: {
+      name: '轨道离子打击+', cost: 3, desc: '对所有敌人造成 36 点伤害，无视护盾自损 4 HP。',
+      effects: [{ kind: 'damage_all', value: 36 }, { kind: 'self_damage', value: 4 }],
+    },
   },
   {
     id: 'cryo_barrier', name: '极寒护障', archetype: 'sonar', type: 'skill', rarity: 'common',
@@ -229,7 +246,7 @@ const ORIGINAL_CARDS = [
   },
   {
     id: 'gravity_crush', name: '黑洞坍缩', archetype: 'abyss', type: 'attack', rarity: 'rare',
-    cost: 2, target: 'all', vfx: 'gravity', exhaust: false, desc: '对所有敌人造成 16 点伤害，施加 2 层易伤，腐化 +20。',
+    cost: 2, target: 'all', vfx: 'gravity', ultVfx: 'blackhole', exhaust: false, desc: '对所有敌人造成 16 点伤害，施加 2 层易伤，腐化 +20。',
     effects: [{ kind: 'damage_all', value: 16 }, { kind: 'apply_vulnerable', value: 2 }, { kind: 'add_corruption', value: 20 }],
     upgraded: {
       name: '黑洞坍缩+', cost: 2, desc: '对所有敌人造成 22 点伤害，施加 2 层易伤，腐化 +20。',
@@ -247,11 +264,12 @@ const ORIGINAL_CARDS = [
   },
   {
     id: 'abyss_nova', name: '深渊超新星', archetype: 'abyss', type: 'attack', rarity: 'rare',
-    cost: 2, target: 'all', vfx: 'abyss', exhaust: true, desc: '对所有敌人造成 26 点伤害，腐化 +30。消耗。',
-    effects: [{ kind: 'damage_all', value: 26 }, { kind: 'add_corruption', value: 30 }],
+    cost: 2, target: 'all', vfx: 'abyss', ultVfx: 'supernova', exhaust: true,
+    desc: '对所有敌人造成 30 点伤害，腐化 +30，无视护盾自损 5 HP。消耗。',
+    effects: [{ kind: 'damage_all', value: 30 }, { kind: 'add_corruption', value: 30 }, { kind: 'self_damage', value: 5 }],
     upgraded: {
-      name: '深渊超新星+', cost: 2, desc: '对所有敌人造成 34 点伤害，腐化 +25。消耗。',
-      effects: [{ kind: 'damage_all', value: 34 }, { kind: 'add_corruption', value: 25 }],
+      name: '深渊超新星+', cost: 2, desc: '对所有敌人造成 38 点伤害，腐化 +25，无视护盾自损 5 HP。消耗。',
+      effects: [{ kind: 'damage_all', value: 38 }, { kind: 'add_corruption', value: 25 }, { kind: 'self_damage', value: 5 }],
     },
   },
 ];
@@ -291,12 +309,18 @@ const NEW_CARDS = [
   },
   {
     id: 'plasma_overdrive', name: '等离子超载', archetype: 'overload', type: 'power', rarity: 'rare',
-    cost: 3, target: 'self', vfx: 'pulse', exhaust: false,
-    desc: '获得 2 点电力，抽 2 张牌，腐化 +25。',
-    effects: [{ kind: 'gain_power', value: 2 }, { kind: 'draw', value: 2 }, { kind: 'add_corruption', value: 25 }],
+    cost: 3, target: 'self', vfx: 'pulse', ultVfx: 'emp_storm', exhaust: false,
+    desc: '获得 3 点电力，抽 2 张牌，腐化 +25，并塞入 1 张「反应堆过热」。',
+    effects: [
+      { kind: 'gain_power', value: 3 }, { kind: 'draw', value: 2 }, { kind: 'add_corruption', value: 25 },
+      { kind: 'add_status_card', cardId: 'status_overheat', pile: 'discard', count: 1 },
+    ],
     upgraded: {
-      name: '等离子超载+', cost: 3, desc: '获得 3 点电力，抽 2 张牌，腐化 +20。',
-      effects: [{ kind: 'gain_power', value: 3 }, { kind: 'draw', value: 2 }, { kind: 'add_corruption', value: 20 }],
+      name: '等离子超载+', cost: 3, desc: '获得 4 点电力，抽 2 张牌，腐化 +20，并塞入 1 张「反应堆过热」。',
+      effects: [
+        { kind: 'gain_power', value: 4 }, { kind: 'draw', value: 2 }, { kind: 'add_corruption', value: 20 },
+        { kind: 'add_status_card', cardId: 'status_overheat', pile: 'discard', count: 1 },
+      ],
     },
   },
   {
@@ -312,13 +336,19 @@ const NEW_CARDS = [
   },
   {
     id: 'cataclysm_bomb', name: '灾变深水炸弹', archetype: 'siege', type: 'attack', rarity: 'rare',
-    cost: 3, target: 'all', vfx: 'gravity', exhaust: true,
-    desc: '对所有敌人造成 9 点伤害，然后清空腐化，每 10 点腐化造成 5 点群体伤害。消耗。',
-    effects: [{ kind: 'damage_all', value: 9 }, { kind: 'consume_corruption_damage_all', perTen: 5 }],
+    cost: 3, target: 'all', vfx: 'gravity', ultVfx: 'depth_barrage', exhaust: true,
+    desc: '对所有敌人造成 11 点伤害，然后清空腐化，每 10 点腐化造成 5 点群体伤害；自身获得 1 层易伤。消耗。',
+    effects: [
+      { kind: 'damage_all', value: 11 }, { kind: 'consume_corruption_damage_all', perTen: 5 },
+      { kind: 'self_vulnerable', value: 1 },
+    ],
     upgraded: {
       name: '灾变深水炸弹+', cost: 3,
-      desc: '对所有敌人造成 12 点伤害，然后清空腐化，每 10 点腐化造成 7 点群体伤害。消耗。',
-      effects: [{ kind: 'damage_all', value: 12 }, { kind: 'consume_corruption_damage_all', perTen: 7 }],
+      desc: '对所有敌人造成 14 点伤害，然后清空腐化，每 10 点腐化造成 7 点群体伤害；自身获得 1 层易伤。消耗。',
+      effects: [
+        { kind: 'damage_all', value: 14 }, { kind: 'consume_corruption_damage_all', perTen: 7 },
+        { kind: 'self_vulnerable', value: 1 },
+      ],
     },
   },
   {
@@ -334,16 +364,16 @@ const NEW_CARDS = [
   {
     id: 'siege_protocol', name: '攻城协议', archetype: 'siege', type: 'power', rarity: 'rare',
     cost: 2, target: 'self', vfx: 'laser', exhaust: false,
-    desc: '获得 2 点电力，抽 1 张牌。',
-    effects: [{ kind: 'gain_power', value: 2 }, { kind: 'draw', value: 1 }],
+    desc: '获得 2 点电力，抽 2 张牌，自身获得 1 层虚弱。',
+    effects: [{ kind: 'gain_power', value: 2 }, { kind: 'draw', value: 2 }, { kind: 'self_weak', value: 1 }],
     upgraded: {
-      name: '攻城协议+', cost: 2, desc: '获得 3 点电力，抽 1 张牌。',
-      effects: [{ kind: 'gain_power', value: 3 }, { kind: 'draw', value: 1 }],
+      name: '攻城协议+', cost: 2, desc: '获得 3 点电力，抽 2 张牌，自身获得 1 层虚弱。',
+      effects: [{ kind: 'gain_power', value: 3 }, { kind: 'draw', value: 2 }, { kind: 'self_weak', value: 1 }],
     },
   },
   {
     id: 'echo_purifier', name: '回声净化', archetype: 'sonar', type: 'skill', rarity: 'uncommon',
-    cost: 1, target: 'self', vfx: 'sonar', exhaust: false,
+    cost: 1, target: 'self', vfx: 'sonar', ultVfx: 'purify_cataclysm', exhaust: false,
     desc: '净化最多 30 点腐化，每净化 10 点获得 5 点护盾。',
     effects: [{ kind: 'purify_to_shield', purify: 30, shieldPerTen: 5 }],
     upgraded: {
@@ -375,11 +405,11 @@ const NEW_CARDS = [
   {
     id: 'abyss_harvest', name: '深渊收割', archetype: 'abyss', type: 'attack', rarity: 'uncommon',
     cost: 2, target: 'all', vfx: 'abyss', exhaust: false,
-    desc: '清空腐化，每 10 点腐化造成 7 点群体伤害。',
-    effects: [{ kind: 'consume_corruption_damage_all', perTen: 7 }],
+    desc: '清空腐化，每 10 点腐化造成 8 点群体伤害；自身获得 1 层易伤。',
+    effects: [{ kind: 'consume_corruption_damage_all', perTen: 8 }, { kind: 'self_vulnerable', value: 1 }],
     upgraded: {
-      name: '深渊收割+', cost: 2, desc: '清空腐化，每 10 点腐化造成 10 点群体伤害。',
-      effects: [{ kind: 'consume_corruption_damage_all', perTen: 10 }],
+      name: '深渊收割+', cost: 2, desc: '清空腐化，每 10 点腐化造成 12 点群体伤害；自身获得 1 层易伤。',
+      effects: [{ kind: 'consume_corruption_damage_all', perTen: 12 }, { kind: 'self_vulnerable', value: 1 }],
     },
   },
   {
@@ -406,11 +436,17 @@ const NEW_CARDS = [
   {
     id: 'forbidden_knowledge', name: '禁忌知识', archetype: 'abyss', type: 'power', rarity: 'rare',
     cost: 2, target: 'self', vfx: 'abyss', exhaust: false,
-    desc: '抽 3 张牌，腐化 +25。',
-    effects: [{ kind: 'draw', value: 3 }, { kind: 'add_corruption', value: 25 }],
+    desc: '抽 3 张牌，腐化 +25，并塞入 1 张「塞壬幻音」。',
+    effects: [
+      { kind: 'draw', value: 3 }, { kind: 'add_corruption', value: 25 },
+      { kind: 'add_status_card', cardId: 'status_siren_echo', pile: 'discard', count: 1 },
+    ],
     upgraded: {
-      name: '禁忌知识+', cost: 2, desc: '抽 4 张牌，腐化 +25。',
-      effects: [{ kind: 'draw', value: 4 }, { kind: 'add_corruption', value: 25 }],
+      name: '禁忌知识+', cost: 2, desc: '抽 4 张牌，腐化 +25，并塞入 1 张「塞壬幻音」。',
+      effects: [
+        { kind: 'draw', value: 4 }, { kind: 'add_corruption', value: 25 },
+        { kind: 'add_status_card', cardId: 'status_siren_echo', pile: 'discard', count: 1 },
+      ],
     },
   },
   {
@@ -475,7 +511,7 @@ const NEW_CARDS = [
   },
   {
     id: 'purification_array', name: '净化阵列', archetype: 'utility', type: 'power', rarity: 'rare',
-    cost: 2, target: 'self', vfx: 'sonar', exhaust: false,
+    cost: 2, target: 'self', vfx: 'sonar', ultVfx: 'purify_cataclysm', exhaust: false,
     desc: '净化最多 50 点腐化，每净化 10 点获得 5 点护盾。',
     effects: [{ kind: 'purify_to_shield', purify: 50, shieldPerTen: 5 }],
     upgraded: {
@@ -516,22 +552,34 @@ const NEW_CARDS = [
   {
     id: 'corruption_protocol', name: '腐化协议', archetype: 'utility', type: 'power', rarity: 'rare',
     cost: 1, resonantCost: 0, target: 'self', vfx: 'abyss', exhaust: false,
-    desc: '腐化 +25，抽 3 张牌；腐化≥50 时费用为 0。',
-    effects: [{ kind: 'add_corruption', value: 25 }, { kind: 'draw', value: 3 }],
+    desc: '腐化 +25，抽 3 张牌，并塞入 1 张「信号干扰」到手牌；腐化≥50 时费用为 0。',
+    effects: [
+      { kind: 'add_corruption', value: 25 }, { kind: 'draw', value: 3 },
+      { kind: 'add_status_card', cardId: 'status_jam', pile: 'hand', count: 1 },
+    ],
     upgraded: {
       name: '腐化协议+', cost: 1, resonantCost: 0,
-      desc: '腐化 +20，抽 4 张牌；腐化≥50 时费用为 0。',
-      effects: [{ kind: 'add_corruption', value: 20 }, { kind: 'draw', value: 4 }],
+      desc: '腐化 +20，抽 4 张牌，并塞入 1 张「信号干扰」到手牌；腐化≥50 时费用为 0。',
+      effects: [
+        { kind: 'add_corruption', value: 20 }, { kind: 'draw', value: 4 },
+        { kind: 'add_status_card', cardId: 'status_jam', pile: 'hand', count: 1 },
+      ],
     },
   },
   {
     id: 'last_resort', name: '最后手段', archetype: 'utility', type: 'skill', rarity: 'rare',
     cost: 0, target: 'self', vfx: 'emp', exhaust: true,
-    desc: '获得 3 点电力，腐化 +30。消耗。',
-    effects: [{ kind: 'gain_power', value: 3 }, { kind: 'add_corruption', value: 30 }],
+    desc: '获得 3 点电力，腐化 +30；清除全部护盾并无视护盾自损 6 HP。消耗。',
+    effects: [
+      { kind: 'gain_power', value: 3 }, { kind: 'add_corruption', value: 30 },
+      { kind: 'lose_shield' }, { kind: 'self_damage', value: 6 },
+    ],
     upgraded: {
-      name: '最后手段+', cost: 0, desc: '获得 4 点电力，腐化 +25。消耗。',
-      effects: [{ kind: 'gain_power', value: 4 }, { kind: 'add_corruption', value: 25 }],
+      name: '最后手段+', cost: 0, desc: '获得 4 点电力，腐化 +25；清除全部护盾并无视护盾自损 6 HP。消耗。',
+      effects: [
+        { kind: 'gain_power', value: 4 }, { kind: 'add_corruption', value: 25 },
+        { kind: 'lose_shield' }, { kind: 'self_damage', value: 6 },
+      ],
     },
   },
   {
@@ -613,6 +661,18 @@ function assertEffectValid(effect, label) {
       assertPositiveNumber(effect.pure, `${label} pure`);
       assert.ok(effect.pure > effect.base, `${label} pure must exceed base`);
       break;
+    case 'self_damage':
+    case 'self_vulnerable':
+    case 'self_weak':
+      assertPositiveInteger(effect.value, `${label} value`);
+      break;
+    case 'lose_shield':
+      break;
+    case 'add_status_card':
+      assert.ok(STATUS_CARD_IDS.includes(effect.cardId), `${label} cardId ${effect.cardId}`);
+      assert.ok(VALID_STATUS_PILES.has(effect.pile), `${label} pile ${effect.pile}`);
+      assert.equal(effect.count, 1, `${label} count`);
+      break;
   }
 }
 
@@ -628,6 +688,11 @@ function assertCardMatchesSpec(spec) {
   assert.equal(card.cost, spec.cost, `${spec.id} cost`);
   assert.equal(card.target, spec.target, `${spec.id} target`);
   assert.equal(card.vfx, spec.vfx, `${spec.id} vfx`);
+  if (Object.hasOwn(spec, 'ultVfx')) {
+    assert.equal(card.ultVfx, spec.ultVfx, `${spec.id} ultVfx`);
+  } else {
+    assert.equal(Object.hasOwn(card, 'ultVfx'), false, `${spec.id} should not have ultVfx`);
+  }
   assert.equal(card.exhaust, spec.exhaust, `${spec.id} exhaust`);
   assert.equal(card.desc, spec.desc, `${spec.id} desc`);
   assert.deepEqual(card.effects, spec.effects, `${spec.id} effects`);
@@ -947,4 +1012,121 @@ test('drawRewardChoices treats non-array excludeIds as empty', () => {
   assert.equal(Cards.drawRewardChoices(3, makeRng(3), null).length, 3);
   assert.equal(Cards.drawRewardChoices(3, makeRng(3), undefined).length, 3);
   assert.equal(Cards.drawRewardChoices(3, makeRng(3), 'arc_chain').length, 3);
+});
+
+test('STATUS_CARDS is frozen, exported, and contains exactly the three status cards', () => {
+  assert.equal(Object.isFrozen(Cards.STATUS_CARDS), true);
+  assert.deepEqual(Object.keys(Cards.STATUS_CARDS).sort(), ['status_jam', 'status_overheat', 'status_siren_echo']);
+
+  for (const id of STATUS_CARD_IDS) {
+    const card = Cards.STATUS_CARDS[id];
+    assert.equal(Object.isFrozen(card), true, `${id} frozen`);
+    assert.equal(card.id, id, `${id} id`);
+    assert.equal(card.type, 'status', `${id} type`);
+    assert.equal(card.rarity, 'status', `${id} rarity`);
+    assert.equal(card.exhaust, true, `${id} exhaust`);
+    assert.equal(card.cost >= 0, true, `${id} cost`);
+    assert.equal(Array.isArray(card.effects), true, `${id} effects array`);
+    assert.deepEqual(card.effects, [], `${id} effects empty`);
+    assert.equal(Object.isFrozen(card.upgraded), true, `${id} upgraded frozen`);
+    assert.deepEqual(card.upgraded.effects, [], `${id} upgraded effects empty`);
+  }
+
+  assert.equal(Cards.STATUS_CARDS.status_overheat.endTurnSelfDamage, 4);
+  assert.equal(Cards.STATUS_CARDS.status_siren_echo.endTurnCorruption, 10);
+  assert.equal(Cards.STATUS_CARDS.status_jam.cost, 0);
+  assert.equal(
+    Cards.STATUS_CARDS.status_jam.desc,
+    '占用手牌抽牌位。0 费打出以清除并消耗。'
+  );
+});
+
+test('status cards are excluded from CARDS, CARD_ORDER, and drawRewardChoices', () => {
+  for (const id of STATUS_CARD_IDS) {
+    assert.equal(Object.hasOwn(Cards.CARDS, id), false, `${id} not in CARDS`);
+    assert.equal(Cards.CARD_ORDER.includes(id), false, `${id} not in CARD_ORDER`);
+  }
+
+  for (let i = 0; i < 20; i++) {
+    const choices = Cards.drawRewardChoices(52, makeRng(100 + i));
+    for (const id of choices) {
+      assert.equal(STATUS_CARD_IDS.includes(id), false, 'status card must never be offered');
+    }
+  }
+});
+
+test('getCardDef resolves both CARDS and STATUS_CARDS', () => {
+  assert.equal(Cards.getCardDef('status_overheat'), Cards.STATUS_CARDS.status_overheat);
+  assert.equal(Cards.getCardDef('status_siren_echo'), Cards.STATUS_CARDS.status_siren_echo);
+  assert.equal(Cards.getCardDef('status_jam'), Cards.STATUS_CARDS.status_jam);
+
+  const upgradedOverheat = Cards.getCardDef('status_overheat', true);
+  assert.equal(Object.isFrozen(upgradedOverheat), true);
+  assert.equal(upgradedOverheat.name, '反应堆过热');
+  assert.equal(upgradedOverheat.cost, 1);
+  assert.equal(upgradedOverheat.endTurnSelfDamage, 4);
+  assert.deepEqual(upgradedOverheat.effects, []);
+
+  assert.equal(Cards.getCardDef('status_siren_echo', true).endTurnCorruption, 10);
+  assert.equal(Cards.getCardDef('status_jam', true).cost, 0);
+  assert.equal(Cards.getCardDef('pulse_shot'), Cards.CARDS.pulse_shot);
+  assert.equal(Cards.getCardDef('missing'), null);
+});
+
+test('the five V8.2.5 self-debuff effect kinds are present with exact shapes', () => {
+  const kindsUsed = new Set();
+  const addStatusEffects = [];
+
+  for (const id of Cards.CARD_ORDER) {
+    for (const effects of [Cards.CARDS[id].effects, Cards.CARDS[id].upgraded.effects]) {
+      for (const effect of effects) {
+        kindsUsed.add(effect.kind);
+        if (effect.kind === 'add_status_card') addStatusEffects.push({ id, effect });
+      }
+    }
+  }
+
+  for (const kind of ['self_damage', 'self_vulnerable', 'self_weak', 'lose_shield', 'add_status_card']) {
+    assert.ok(kindsUsed.has(kind), `${kind} must be used`);
+  }
+
+  assert.equal(Cards.CARDS.abyss_nova.effects.find((e) => e.kind === 'self_damage').value, 5);
+  assert.equal(Cards.CARDS.last_resort.effects.find((e) => e.kind === 'self_damage').value, 6);
+  assert.equal(Cards.CARDS.cataclysm_bomb.effects.find((e) => e.kind === 'self_vulnerable').value, 1);
+  assert.equal(Cards.CARDS.siege_protocol.effects.find((e) => e.kind === 'self_weak').value, 1);
+
+  const loseShield = Cards.CARDS.last_resort.effects.find((e) => e.kind === 'lose_shield');
+  assert.ok(loseShield, 'last_resort has lose_shield');
+  assert.equal(Object.hasOwn(loseShield, 'value'), false, 'lose_shield has no value');
+
+  assert.ok(addStatusEffects.length >= 3, `expected >= 3 add_status_card effects, got ${addStatusEffects.length}`);
+  for (const { id, effect } of addStatusEffects) {
+    assert.ok(STATUS_CARD_IDS.includes(effect.cardId), `${id} status cardId ${effect.cardId}`);
+    assert.ok(VALID_STATUS_PILES.has(effect.pile), `${id} pile ${effect.pile}`);
+    assert.equal(effect.count, 1, `${id} count`);
+    assert.equal(Object.hasOwn(Cards.STATUS_CARDS, effect.cardId), true, `${id} status resolves`);
+  }
+});
+
+test('ultVfx signature tags appear on 8-10 cards and survive getCardDef upgrades', () => {
+  const tagged = Cards.CARD_ORDER.filter((id) => Object.hasOwn(Cards.CARDS[id], 'ultVfx'));
+  assert.ok(tagged.length >= 8 && tagged.length <= 10, `expected 8-10 ultVfx cards, got ${tagged.length}`);
+
+  for (const id of tagged) {
+    const card = Cards.CARDS[id];
+    assert.ok(VALID_ULT_VFX.has(card.ultVfx), `${id} ultVfx ${card.ultVfx}`);
+    assert.equal(Cards.getCardDef(id).ultVfx, card.ultVfx, `${id} base ultVfx preserved`);
+    assert.equal(Cards.getCardDef(id, true).ultVfx, card.ultVfx, `${id} upgraded ultVfx preserved`);
+  }
+
+  assert.equal(Cards.CARDS.abyss_nova.ultVfx, 'supernova');
+  assert.equal(Cards.CARDS.gravity_crush.ultVfx, 'blackhole');
+  assert.equal(Cards.CARDS.cataclysm_bomb.ultVfx, 'depth_barrage');
+  assert.equal(Cards.CARDS.emp_storm.ultVfx, 'emp_storm');
+  assert.equal(Cards.CARDS.plasma_overdrive.ultVfx, 'emp_storm');
+  assert.equal(Cards.CARDS.heavy_railgun.ultVfx, 'railgun_pierce');
+  assert.equal(Cards.CARDS.prism_laser.ultVfx, 'railgun_pierce');
+  assert.equal(Cards.CARDS.orbital_strike.ultVfx, 'depth_barrage');
+  assert.equal(Cards.CARDS.purification_array.ultVfx, 'purify_cataclysm');
+  assert.equal(Cards.CARDS.echo_purifier.ultVfx, 'purify_cataclysm');
 });

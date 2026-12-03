@@ -4,56 +4,86 @@
   const ENEMY_TEMPLATES = {
     crab: {
       name: '深海甲壳兽', sprite: 'art/sprite/crab.png', hp: 24,
+      trait: { id: 'carapace', name: '甲壳护体', icon: '🦀', desc: '敌方回合结束若无护盾，自动生成 3 点护盾' },
       intents: [{ kind: 'attack', value: 6 }, { kind: 'attack_defend', attack: 4, defend: 4 }],
     },
     jelly: {
       name: '电弧水母', sprite: 'art/sprite/jelly.png', hp: 20,
+      trait: { id: 'bio_toxin', name: '生物毒素', icon: '🪼', desc: '攻击时额外施加 +8% 深渊侵蚀' },
       intents: [{ kind: 'multi_attack', value: 3, hits: 2 }, { kind: 'attack', value: 7 }],
     },
     eel: {
       name: '高压电鳗', sprite: 'art/sprite/eel.svg', hp: 23,
+      trait: { id: 'shock_leak', name: '高压漏电', icon: '⚡', desc: '攻击时往弃牌堆塞入 1 张《信号干扰》' },
       intents: [{ kind: 'attack', value: 7 }, { kind: 'multi_attack', value: 3, hits: 3 }],
     },
     aegis: {
       name: '护盾守卫', sprite: 'art/sprite/aegis.svg', hp: 28,
+      trait: { id: 'thorns', name: '甲壳反震', icon: '🛡️', desc: '持有护盾时受击，反弹 3 点伤害给核心' },
       intents: [{ kind: 'defend', value: 8 }, { kind: 'attack_defend', attack: 6, defend: 4 }],
     },
     splitter: {
       name: '分裂母体', sprite: 'art/sprite/splitter.svg', hp: 26,
+      trait: { id: 'mitosis', name: '裂变增殖', icon: '🧬', desc: '生命首次跌破 50% 时，分裂出 1 只同血量幼体' },
       intents: [{ kind: 'attack', value: 5 }, { kind: 'multi_attack', value: 2, hits: 3 }],
     },
     jammer: {
       name: '脉冲干扰鳐', sprite: 'art/sprite/jammer.svg', hp: 24,
+      trait: { id: 'signal_jam', name: '信号劫持', icon: '📡', desc: '行动时往弃牌堆塞入 1 张《信号干扰》' },
       intents: [{ kind: 'corrupt', attack: 5, corruption: 12 }, { kind: 'attack', value: 7 }],
     },
     phantom: {
       name: '幽灵潜行体', sprite: 'art/sprite/phantom.svg', hp: 22,
+      trait: { id: 'phase_shift', name: '相位虚化', icon: '👻', desc: '奇数回合受到的伤害降低 40%' },
       intents: [{ kind: 'attack_defend', attack: 5, defend: 5 }, { kind: 'attack', value: 8 }],
     },
     giant: {
       name: '重甲巨兽', sprite: 'art/sprite/giant.png', hp: 34,
-      intents: [{ kind: 'defend', value: 6 }, { kind: 'attack', value: 11 }],
+      trait: { id: 'abyss_charge', name: '深海重压', icon: '🐋', desc: '蓄力 1 回合后，释放双倍伤害深海重锤' },
+      intents: [
+        { kind: 'defend', value: 6 }, { kind: 'attack', value: 11 },
+        { kind: 'charge', value: 0 }, { kind: 'heavy_attack', value: 24 },
+      ],
     },
     boss_leviathan: {
       name: '深渊利维坦', sprite: 'art/sprite/boss-leviathan.svg', hp: 78,
+      trait: { id: 'leviathan_maw', name: '深海吞噬', icon: '👑',
+        desc: '≤50% HP 狂暴转阶段；蓄力期间未破盾将释放 28 伤深海巨浪！' },
       intents: [
         { kind: 'attack_defend', attack: 10, defend: 7 },
         { kind: 'multi_attack', value: 5, hits: 3 },
         { kind: 'attack', value: 16 },
       ],
+      phase2Intents: [
+        { kind: 'boss_charge', defend: 20 },
+        { kind: 'boss_tidal_maw', value: 28, stunnedValue: 10 },
+        { kind: 'attack_defend', attack: 16, defend: 10 },
+      ],
     },
     boss_siren: {
       name: '深海塞壬', sprite: 'art/sprite/boss-siren.svg', hp: 68,
+      trait: { id: 'siren_chorus', name: '深渊歌谣', icon: '🧜‍♀️',
+        desc: '≤50% HP 转阶段；持续塞入《塞壬幻音》并大幅推高侵蚀度！' },
       intents: [
         { kind: 'corrupt', attack: 8, corruption: 20 },
         { kind: 'attack_defend', attack: 10, defend: 6 },
         { kind: 'multi_attack', value: 4, hits: 3 },
+      ],
+      phase2Intents: [
+        { kind: 'boss_siren_song', attack: 12, corruption: 22, statusCardId: 'status_siren_echo' },
+        { kind: 'multi_attack', value: 7, hits: 3 },
+        { kind: 'corrupt', attack: 10, corruption: 20 },
       ],
     },
   };
   for (const template of Object.values(ENEMY_TEMPLATES)) {
     template.intents.forEach(Object.freeze);
     Object.freeze(template.intents);
+    Object.freeze(template.trait);
+    if (template.phase2Intents) {
+      template.phase2Intents.forEach(Object.freeze);
+      Object.freeze(template.phase2Intents);
+    }
     Object.freeze(template);
   }
   Object.freeze(ENEMY_TEMPLATES);
@@ -164,6 +194,9 @@
       });
       return {
         id: `${templateId}-${index + 1}`, templateId, name: template.name, sprite: template.sprite,
+        trait: { ...template.trait }, phase: 1, hasSplit: false, charged: false,
+        isBoss: BOSS_IDS.includes(templateId),
+        phase2Intents: template.phase2Intents?.map(intent => ({ ...intent })),
         hp, maxHp: hp, shield: 0, vulnerable: 0, weak: 0, burn: 0,
         intents, intentIndex: 0, intent: intents[0],
       };
@@ -237,7 +270,7 @@
     const state = {
       player: {
         hp: Math.max(0, Math.min(hp, maxHp)), maxHp, shield: 0, power: maxPower, maxPower,
-        corruption: 0, cardsPlayedThisTurn: 0,
+        corruption: 0, vulnerable: 0, weak: 0, cardsPlayedThisTurn: 0,
       },
       enemies: enemies.map((enemy, index) => {
         const intents = (enemy.intents ?? (enemy.intent ? [enemy.intent] : [])).map(intent => ({ ...intent }));
@@ -313,13 +346,46 @@
     target.hp = Math.max(0, target.hp - (amount - absorbed));
   }
 
+  function splitEnemy(state, enemy) {
+    const id = `${enemy.id}_split`;
+    enemy.hasSplit = true;
+    state.enemies.push({
+      ...enemy, id, name: `${enemy.name}·幼体`, maxHp: enemy.hp,
+      shield: 0, vulnerable: 0, weak: 0, burn: 0,
+    });
+    state.vfxEvents.push({ kind: 'enemy_split', enemyId: enemy.id, childId: id });
+  }
+
+  function startBossPhase2(state, enemy) {
+    enemy.phase = 2;
+    enemy.vulnerable = 0;
+    enemy.weak = 0;
+    if (enemy.templateId === 'boss_leviathan') enemy.shield += 16;
+    if (enemy.templateId === 'boss_siren') enemy.shield += 12;
+    enemy.intents = enemy.phase2Intents;
+    enemy.intentIndex = 0;
+    enemy.intent = enemy.intents[0];
+    state.vfxEvents.push({ kind: 'boss_phase2', enemyId: enemy.id, templateId: enemy.templateId, name: enemy.name });
+  }
+
   function hitEnemy(state, enemy, amount, vfx) {
     const hadShield = enemy.shield > 0;
+    const trait = enemy.trait?.id;
+    if (trait === 'phase_shift' && state.turn % 2 === 1) amount = Math.round(amount * 0.6);
     takeDamage(enemy, amount);
     state.vfxEvents.push({
       kind: 'hit', vfx, targetId: enemy.id, amount,
       shieldBroken: hadShield && enemy.shield === 0, killed: enemy.hp === 0,
     });
+    if (trait === 'thorns' && hadShield && amount > 0) {
+      takeDamage(state.player, 3);
+      state.vfxEvents.push({ kind: 'thorns', enemyId: enemy.id, amount: 3 });
+    }
+    if (enemy.hp <= 0 || enemy.hp > Math.floor(enemy.maxHp / 2)) return;
+    if (trait === 'mitosis' && !enemy.hasSplit && state.enemies.filter(other => other.hp > 0).length < 4) {
+      splitEnemy(state, enemy);
+    }
+    if (enemy.isBoss && enemy.phase === 1 && enemy.phase2Intents?.length > 0) startBossPhase2(state, enemy);
   }
 
   function attackEnemy(state, enemy, base, vfx,
@@ -327,7 +393,8 @@
     if (!enemy || enemy.hp <= 0) return;
     const corruptionMult = resonant ? 1.35 : 1;
     const vulnerableMult = enemy.vulnerable > 0 ? 1.5 : 1;
-    hitEnemy(state, enemy, Math.round(base * corruptionMult * vulnerableMult), vfx);
+    const weakMult = state.player.weak > 0 ? 0.75 : 1;
+    hitEnemy(state, enemy, Math.round(base * corruptionMult * vulnerableMult * weakMult), vfx);
   }
 
   function addCorruption(state, amount) {
@@ -354,7 +421,24 @@
     }
   }
 
-  function applyEffect(state, effect, def, target, rng) {
+  function addStatusCards(state, cardId, pile = 'discard', count = 1, resolvingUid) {
+    const usedUids = new Set([
+      ...state.hand, ...state.drawPile, ...state.discardPile, ...state.exhaustPile,
+    ].map(card => card.uid));
+    usedUids.add(resolvingUid);
+    const cards = pile === 'hand' ? state.hand : state.discardPile;
+    let nextUid = 1;
+    for (let index = 0; index < count; index++) {
+      let uid;
+      do {
+        uid = `status-${nextUid++}`;
+      } while (usedUids.has(uid));
+      cards.push({ uid, id: cardId, upgraded: false });
+    }
+    state.vfxEvents.push({ kind: 'status_added', cardId, count });
+  }
+
+  function applyEffect(state, effect, def, target, rng, resolvingUid) {
     const player = state.player;
     const { value } = effect;
     const previousCorruption = player.corruption;
@@ -363,13 +447,13 @@
         attackEnemy(state, target, value, def.vfx);
         break;
       case 'damage_all':
-        for (const enemy of state.enemies) attackEnemy(state, enemy, value, def.vfx);
+        for (const enemy of [...state.enemies]) attackEnemy(state, enemy, value, def.vfx);
         break;
       case 'consume_corruption_damage_all': {
         player.corruption = 0;
         const damage = Math.floor(previousCorruption / 10) * effect.perTen;
         if (damage > 0) {
-          for (const enemy of state.enemies) {
+          for (const enemy of [...state.enemies]) {
             attackEnemy(state, enemy, damage, def.vfx, previousCorruption >= RESONANCE_THRESHOLD);
           }
         }
@@ -410,6 +494,22 @@
       case 'heal':
         player.hp = Math.min(player.maxHp, player.hp + value);
         break;
+      case 'self_damage':
+        player.hp = Math.max(0, player.hp - value);
+        state.vfxEvents.push({ kind: 'self_damage', amount: value });
+        break;
+      case 'self_vulnerable':
+        player.vulnerable = (player.vulnerable ?? 0) + value;
+        break;
+      case 'self_weak':
+        player.weak = (player.weak ?? 0) + value;
+        break;
+      case 'lose_shield':
+        player.shield = 0;
+        break;
+      case 'add_status_card':
+        addStatusCards(state, effect.cardId, effect.pile, effect.count || 1, resolvingUid);
+        break;
       case 'apply_vulnerable':
       case 'apply_weak':
       case 'apply_burn': {
@@ -430,8 +530,8 @@
     armVirtues(state, previousCorruption);
   }
 
-  function applyEffects(state, def, target, rng) {
-    for (const effect of def.effects) applyEffect(state, effect, def, target, rng);
+  function applyEffects(state, def, target, rng, resolvingUid) {
+    for (const effect of def.effects) applyEffect(state, effect, def, target, rng, resolvingUid);
   }
 
   function rejectAction(state) {
@@ -451,7 +551,7 @@
     const target = next.enemies[targetIndex];
     next.player.power -= cost;
     next.player.cardsPlayedThisTurn++;
-    applyEffects(next, def, target, rng);
+    applyEffects(next, def, target, rng, card.uid);
     (def.exhaust ? next.exhaustPile : next.discardPile).push(card);
     updatePhase(next);
     return { ok: true, state: next, vfxEvents: next.vfxEvents };
@@ -506,47 +606,90 @@
   function actEnemy(state, enemy) {
     const intent = enemy.intent;
     if (!intent) return;
-    const damage = value => Math.round(value * (enemy.weak > 0 ? 0.75 : 1));
-    let amount;
+    const weakMult = enemy.weak > 0 ? 0.75 : 1;
+    const vulnerableMult = state.player.vulnerable > 0 ? 1.5 : 1;
+    const damage = value => Math.round(value * weakMult * vulnerableMult);
+    let attackAmount;
+    let intentKind = intent.kind;
     switch (intent.kind) {
       case 'attack':
-        amount = damage(intent.value);
+      case 'heavy_attack':
+        attackAmount = damage(intent.value);
         break;
       case 'multi_attack':
-        amount = damage(intent.value) * intent.hits;
+        attackAmount = damage(intent.value) * intent.hits;
         break;
       case 'defend':
-        amount = intent.value;
-        enemy.shield += amount;
+        enemy.shield += intent.value;
         break;
       case 'attack_defend':
-        amount = damage(intent.attack);
+        attackAmount = damage(intent.attack);
         enemy.shield += intent.defend;
         break;
       case 'corrupt':
-        amount = damage(intent.attack);
+      case 'boss_siren_song':
+        attackAmount = damage(intent.attack);
+        break;
+      case 'charge':
+        break;
+      case 'boss_charge':
+        enemy.shield += intent.defend;
+        break;
+      case 'boss_tidal_maw':
+        if (enemy.shield > 0) {
+          attackAmount = damage(intent.value);
+        } else {
+          attackAmount = damage(intent.stunnedValue);
+          intentKind = 'boss_interrupted';
+          state.vfxEvents.push({ kind: 'boss_interrupted', enemyId: enemy.id });
+        }
         break;
       default:
         return;
     }
 
-    if (intent.kind !== 'defend') takeDamage(state.player, amount);
-    state.vfxEvents.push({ kind: 'enemy_action', enemyId: enemy.id, intentKind: intent.kind, amount });
-    if (intent.kind === 'corrupt') addCorruption(state, intent.corruption);
+    if (attackAmount !== undefined) takeDamage(state.player, attackAmount);
+    const amount = attackAmount ?? (intent.kind === 'defend' ? intent.value : 0);
+    state.vfxEvents.push({ kind: 'enemy_action', enemyId: enemy.id, intentKind, amount });
+    if (intent.kind === 'corrupt' || intent.kind === 'boss_siren_song') addCorruption(state, intent.corruption);
+    if (intent.kind === 'boss_siren_song') addStatusCards(state, intent.statusCardId);
+
+    const trait = enemy.trait?.id;
+    if (trait === 'bio_toxin' && attackAmount > 0) addCorruption(state, 8);
+    if (trait === 'signal_jam' || (trait === 'shock_leak' && attackAmount !== undefined)) {
+      addStatusCards(state, 'status_jam');
+    }
+    if (trait === 'carapace' && enemy.hp > 0 && enemy.shield === 0) enemy.shield += 3;
   }
 
-  function endPlayerTurn(state, rng = Math.random) {
+  function endPlayerTurn(state, rng = Math.random, getCardDef = null) {
     if (state.phase !== 'player') return { ...state, vfxEvents: [] };
 
     const next = copyForAction(state);
+    const lookup = getCardDef || globalThis.AbyssCards?.getCardDef;
+    for (const card of next.hand) {
+      const def = lookup?.(card.id, card.upgraded);
+      if (def?.endTurnSelfDamage > 0) {
+        const amount = def.endTurnSelfDamage;
+        next.player.hp = Math.max(0, next.player.hp - amount);
+        next.vfxEvents.push({ kind: 'status_trigger', cardId: card.id, effect: 'damage', amount });
+      }
+      if (def?.endTurnCorruption > 0) {
+        const amount = def.endTurnCorruption;
+        addCorruption(next, amount);
+        next.vfxEvents.push({ kind: 'status_trigger', cardId: card.id, effect: 'corruption', amount });
+      }
+    }
     next.discardPile.push(...next.hand);
     next.hand = [];
 
-    for (const enemy of next.enemies) {
+    for (const enemy of [...next.enemies]) {
+      if (next.player.hp <= 0) break;
       if (enemy.hp <= 0) continue;
       if (enemy.burn > 0) {
         hitEnemy(next, enemy, enemy.burn, 'acid');
         enemy.burn = 0;
+        if (next.player.hp <= 0) break;
         if (enemy.hp <= 0) continue;
       }
       actEnemy(next, enemy);
@@ -556,9 +699,10 @@
         enemy.intentIndex = (enemy.intentIndex + 1) % enemy.intents.length;
         enemy.intent = enemy.intents[enemy.intentIndex];
       }
-      if (next.player.hp <= 0) break;
     }
 
+    next.player.vulnerable = Math.max(0, (next.player.vulnerable ?? 0) - 1);
+    next.player.weak = Math.max(0, (next.player.weak ?? 0) - 1);
     updatePhase(next);
     if (next.phase === 'player') {
       next.turn++;

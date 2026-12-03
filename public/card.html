@@ -48,6 +48,7 @@
 
       <div class="hud-actions">
         <span class="turn-pill" id="turn-pill">回合 1</span>
+        <button type="button" class="hud-btn" id="codex-btn" title="查看本局牌组与全部 52 张深海协议">📖 图鉴 (52)</button>
         <button type="button" class="hud-btn" id="bgm-toggle" title="开关深海动态音乐">🎵 音乐</button>
         <button type="button" class="hud-btn" id="sfx-toggle" title="开关音效">🔊 音效</button>
         <button type="button" class="hud-btn" id="new-run-btn" title="重新开始远征">🔄 重开</button>
@@ -61,6 +62,20 @@
       <!-- V8.2 Astrea-Style 3-Node Virtue Bar -->
       <div class="virtue-dock" id="virtue-dock" aria-label="净化与深渊节点技能"></div>
 
+      <!-- V8.2.5 Dedicated Cinema-Grade BOSS Bar -->
+      <div class="boss-hud" id="boss-hud" hidden>
+        <div class="boss-hud-head">
+          <span class="boss-phase-tag" id="boss-phase-tag">👑 一阶段</span>
+          <strong class="boss-hud-name" id="boss-hud-name">利维坦 · 海域主宰</strong>
+          <span class="boss-hud-hp" id="boss-hud-hp">120 / 120</span>
+        </div>
+        <div class="boss-hp-track">
+          <div class="boss-phase-mark" title="50% 狂暴转阶段线" aria-hidden="true"></div>
+          <div class="boss-hp-fill" id="boss-hp-fill"></div>
+        </div>
+        <div class="boss-hud-trait" id="boss-hud-trait"></div>
+      </div>
+
       <div class="player-side">
         <div class="core-rig" id="player-core-rig">
           <div class="core-halo"></div>
@@ -68,6 +83,7 @@
           <div class="core-shield-ring" id="core-shield-ring" hidden></div>
           <span class="core-tag">ABYSS-07 核心</span>
         </div>
+        <div class="player-debuffs" id="player-debuffs"></div>
         <div class="resonance-badge stable" id="resonance-badge">🔵 净化稳定 · 侵蚀 ≥50% 攻击 +35%</div>
         <!-- V8.2 Deep-Sea Protocol Dice Tray -->
         <div class="dice-tray" id="dice-tray" aria-label="深海协议骰"></div>
@@ -120,6 +136,27 @@
         <div class="modal-footer">
           <button type="button" class="hud-btn" id="skip-reward-btn">跳过选牌（+10 核心修复）</button>
         </div>
+      </div>
+    </section>
+
+    <!-- V8.2.5 52-Card Codex & Deck Viewer Modal -->
+    <section class="modal-backdrop" id="codex-modal" hidden>
+      <div class="modal-panel codex-panel">
+        <div class="codex-head">
+          <div>
+            <p class="modal-kicker">📖 ABYSS-07 战术协议档案库</p>
+            <h1 id="codex-title">深海协议图鉴（共 52 张）</h1>
+          </div>
+          <div class="codex-controls">
+            <label class="codex-toggle">
+              <input type="checkbox" id="codex-upgrade-toggle">
+              <span>预览 +升级态</span>
+            </label>
+            <button type="button" class="hud-btn" id="codex-close-btn">✕ 关闭</button>
+          </div>
+        </div>
+        <div class="codex-tabs" id="codex-tabs"></div>
+        <div class="codex-grid" id="codex-grid"></div>
       </div>
     </section>
 

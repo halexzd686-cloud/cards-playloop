@@ -254,6 +254,9 @@
     // 1. Always emit rich defense / buff / sonar / purify / abyss animations for player cards!
     if (playedDef) {
       emitPlayerCardDeltas(playedDef, prevPlayer, nextPlayer, targetEnemyId);
+      if (playedDef.ultVfx) {
+        emitUltimateVfx(playedDef.ultVfx, corePos, (events || []).filter((e) => e.kind === 'hit'));
+      }
     }
 
     // 2. 3-Beat Attack Card Spectacle (Charge -> Travel/Sustain -> Impact Burst)
@@ -367,7 +370,46 @@
             eEl.classList.add('lunge');
           }
 
-          if (isRanged) {
+          // Per-monster & BOSS signature attack choreography!
+          const tid = eData?.templateId || '';
+          if (ev.intentKind === 'boss_tidal_maw') {
+            showPhaseBanner('🌊 利维坦 · 深海吞噬巨浪！', 'abyss');
+            activeRings.push({ x: ePos.x, y: ePos.y, r: 40, maxR: 760, color: '#38bdf8', alpha: 0.95, decay: 0.014, width: 10 });
+            activeRings.push({ x: ePos.x, y: ePos.y, r: 20, maxR: 620, color: '#ff3b5c', alpha: 0.9, decay: 0.016, width: 7 });
+            setTimeout(() => { triggerShake(true); deliverHit(); }, 300);
+          } else if (ev.intentKind === 'boss_siren_song') {
+            showPhaseBanner('🧜‍♀️ 深渊塞壬 · 深渊歌谣震荡！', 'abyss');
+            for (let w = 0; w < 3; w++) {
+              setTimeout(() => {
+                activeRings.push({ x: ePos.x, y: ePos.y, r: 24, maxR: 720, color: '#e879f9', alpha: 0.9, decay: 0.015, width: 6 });
+              }, w * 110);
+            }
+            triggerEdgeFlash('purple');
+            setTimeout(deliverHit, 280);
+          } else if (tid === 'eel') {
+            activeBeams.push({
+              x1: ePos.x - 36, y1: ePos.y, x2: corePos.x + 26, y2: corePos.y,
+              color: '#38e8ff', jagged: true, width: 8, alpha: 1, decay: 0.017,
+            });
+            setTimeout(deliverHit, 160);
+          } else if (tid === 'jammer') {
+            activeRings.push({ x: ePos.x, y: ePos.y, r: 22, maxR: 620, color: '#ff4757', alpha: 0.92, decay: 0.018, width: 5 });
+            setTimeout(deliverHit, 220);
+          } else if (tid === 'jelly') {
+            activeProjectiles.push({
+              sx: ePos.x - 42, sy: ePos.y,
+              tx: corePos.x + 20, ty: corePos.y,
+              t: 0, speed: 0.032, arc: 52, r: 11,
+              color: '#52ff9b',
+              onHit: deliverHit,
+            });
+          } else if (tid === 'phantom') {
+            activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#c084fc', size: 96, alpha: 1, decay: 0.016, cross: true });
+            setTimeout(deliverHit, 180);
+          } else if (ev.intentKind === 'heavy_attack') {
+            activeRings.push({ x: corePos.x, y: corePos.y, r: 24, maxR: 220, color: '#ff4757', alpha: 0.98, decay: 0.015, width: 8 });
+            setTimeout(() => { triggerShake(true); deliverHit(); }, 250);
+          } else if (isRanged) {
             activeProjectiles.push({
               sx: ePos.x - 42, sy: ePos.y,
               tx: corePos.x + 20, ty: corePos.y,
@@ -378,6 +420,9 @@
           } else {
             setTimeout(deliverHit, 230);
           }
+        } else if (ev.intentKind === 'charge' || ev.intentKind === 'boss_charge') {
+          activeRings.push({ x: ePos.x, y: ePos.y, r: 110, maxR: 24, color: '#ff4757', alpha: 0.95, decay: 0.018, width: 6 });
+          spawnFloatNum(eEl, ev.intentKind === 'boss_charge' ? '👑 吞噬蓄力!' : '🔴 蓄力重压!', '#ff6b8b');
         }
       }, idx * 600);
     });
@@ -388,6 +433,35 @@
         spawnFloatNum(coreEl, `深渊反噬 -${ev.amount}`, '#e879f9');
         triggerShake(true);
         audio?.playCoreHit?.();
+      } else if (ev.kind === 'self_damage') {
+        triggerEdgeFlash('red');
+        spawnFloatNum(coreEl, `自损 -${ev.amount} HP`, '#ff5c6c');
+        audio?.playCoreHit?.();
+      } else if (ev.kind === 'thorns') {
+        const srcEl = enemyDomMap.get(ev.enemyId);
+        const sPos = srcEl ? getCenterInStage(srcEl) : { x: corePos.x + 280, y: corePos.y };
+        activeBeams.push({ x1: sPos.x, y1: sPos.y, x2: corePos.x, y2: corePos.y, color: '#ff9848', jagged: true, width: 5, alpha: 1, decay: 0.025 });
+        spawnFloatNum(coreEl, `🛡️ 反震 -${ev.amount}`, '#ff9848');
+      } else if (ev.kind === 'enemy_split') {
+        const srcEl = enemyDomMap.get(ev.enemyId);
+        if (srcEl) {
+          const sPos = getCenterInStage(srcEl);
+          activeRings.push({ x: sPos.x, y: sPos.y, r: 16, maxR: 130, color: '#4ef29b', alpha: 0.95, decay: 0.018, width: 5 });
+          spawnFloatNum(srcEl, '🧬 裂变增殖!', '#4ef29b');
+        }
+      } else if (ev.kind === 'boss_phase2') {
+        triggerShake(true);
+        triggerEdgeFlash('purple');
+        showPhaseBanner(`🔥 ${ev.name || 'BOSS'} · 二阶段狂暴觉醒！`, 'abyss');
+        audio?.playCoreHit?.();
+      } else if (ev.kind === 'boss_interrupted') {
+        showPhaseBanner('💥 破盾打断成功！深海吞噬威力大减！', 'purify');
+        audio?.playUpgrade?.();
+      } else if (ev.kind === 'status_added') {
+        spawnFloatNum(coreEl, '⚠️ 干扰入库', '#ff8c4c');
+      } else if (ev.kind === 'status_trigger') {
+        triggerEdgeFlash(ev.effect === 'damage' ? 'red' : 'purple');
+        spawnFloatNum(coreEl, ev.effect === 'damage' ? `🔥 过热 -${ev.amount}` : `🟣 幻音 +${ev.amount}%`, '#ff5c6c');
       } else if (ev.kind === 'virtue_armed') {
         const node = (Battle.VIRTUE_NODES || []).find((n) => n.id === ev.virtueId);
         const col = ev.virtueId === 'pure_prism' ? '#62e8ff' : ev.virtueId === 'critical_nova' ? '#ff4d6d' : '#e879f9';
@@ -395,6 +469,53 @@
         spawnFloatNum(coreEl, `${node ? node.icon : '⚡'} ${node ? node.name : '节点'}充能!`, col);
         audio?.playUpgrade?.();
       }
+    }
+  }
+
+  function emitUltimateVfx(ultVfx, corePos, hits) {
+    const stageRect = $('battle-stage').getBoundingClientRect();
+    const cx = stageRect.width * 0.65;
+    const cy = stageRect.height * 0.48;
+    triggerShake(true);
+    if (ultVfx === 'supernova') {
+      triggerEdgeFlash('purple');
+      activeRings.push({ x: cx, y: cy, r: 24, maxR: 540, color: '#e879f9', alpha: 1, decay: 0.013, width: 10 });
+      activeRings.push({ x: cx, y: cy, r: 12, maxR: 380, color: '#ffd166', alpha: 0.95, decay: 0.016, width: 6 });
+      spawnSparks(cx, cy, '#f5d0fe', 52, 1.5);
+    } else if (ultVfx === 'blackhole') {
+      activeZones.push({ kind: 'vortex', x: cx, y: cy, r: 175, color: '#a855f7', alpha: 1, t: 0, dur: 1.35 });
+      activeRings.push({ x: cx, y: cy, r: 340, maxR: 24, color: '#e879f9', alpha: 0.95, decay: 0.015, width: 7 });
+      spawnSparks(cx, cy, '#c084fc', 44, 1.3);
+    } else if (ultVfx === 'depth_barrage') {
+      for (let b = 0; b < 5; b++) {
+        setTimeout(() => {
+          const tx = cx + (b - 2) * 85;
+          const ty = cy + (Math.random() - 0.5) * 40;
+          activeProjectiles.push({
+            sx: tx - 60, sy: 10, tx, ty, t: 0, speed: 0.045, arc: 0, r: 13, color: '#ff9848',
+            onHit: () => {
+              activeRings.push({ x: tx, y: ty, r: 14, maxR: 135, color: '#ff9848', alpha: 0.95, decay: 0.018, width: 6 });
+              spawnSparks(tx, ty, '#ffd166', 24, 1.2);
+              triggerShake(false);
+            },
+          });
+        }, b * 110);
+      }
+    } else if (ultVfx === 'emp_storm') {
+      for (let k = 0; k < 6; k++) {
+        setTimeout(() => {
+          const tx = cx + (k - 2.5) * 75;
+          activeBeams.push({ x1: tx + (Math.random() - 0.5) * 50, y1: 0, x2: tx, y2: cy + 50, color: '#c084fc', jagged: true, width: 10, alpha: 1, decay: 0.016 });
+          spawnSparks(tx, cy + 30, '#e879f9', 16, 1.1);
+        }, k * 75);
+      }
+    } else if (ultVfx === 'railgun_pierce') {
+      activeBeams.push({ x1: corePos.x + 50, y1: corePos.y, x2: stageRect.width - 20, y2: corePos.y, color: '#ff4f86', jagged: false, width: 24, alpha: 1, decay: 0.014 });
+      activeRings.push({ x: corePos.x + 60, y: corePos.y, r: 20, maxR: 150, color: '#ffffff', alpha: 0.95, decay: 0.022, width: 5 });
+    } else if (ultVfx === 'purify_cataclysm') {
+      spawnPurifyPillar(corePos.x, corePos.y);
+      spawnPurifyPillar(cx, cy);
+      activeRings.push({ x: corePos.x, y: corePos.y, r: 30, maxR: 820, color: '#62e8ff', alpha: 0.95, decay: 0.014, width: 8 });
     }
   }
 
@@ -665,10 +786,15 @@
   function formatIntent(intent) {
     if (!intent) return { text: '待机', cls: '' };
     if (intent.kind === 'attack') return { text: `⚔️ 攻击 ${intent.value}`, cls: 'attack' };
+    if (intent.kind === 'heavy_attack') return { text: `💥 重锤 ${intent.value}`, cls: 'attack' };
+    if (intent.kind === 'charge') return { text: '🔴 蓄力中（下回合重锤）', cls: 'attack' };
     if (intent.kind === 'multi_attack') return { text: `⚔️ 连击 ${intent.value}×${intent.hits}`, cls: 'attack' };
     if (intent.kind === 'defend') return { text: `🛡️ 护盾 +${intent.value}`, cls: 'defend' };
     if (intent.kind === 'attack_defend') return { text: `⚔️ ${intent.attack} · 🛡️ ${intent.defend}`, cls: 'attack' };
     if (intent.kind === 'corrupt') return { text: `🟣 ${intent.attack} · 侵蚀+${intent.corruption}%`, cls: 'corrupt' };
+    if (intent.kind === 'boss_charge') return { text: `👑 吞噬蓄力 · 盾+${intent.defend}`, cls: 'attack' };
+    if (intent.kind === 'boss_tidal_maw') return { text: `🌊 深海吞噬 ${intent.value}（破盾降为${intent.stunnedValue}）`, cls: 'attack' };
+    if (intent.kind === 'boss_siren_song') return { text: `🧜‍♀️ 歌谣 ${intent.attack} · 侵蚀+${intent.corruption}%`, cls: 'corrupt' };
     return { text: '行动中', cls: '' };
   }
 
@@ -676,28 +802,30 @@
     const arch = Cards.ARCHETYPES[def.archetype] || { name: '通用', color: '#3fe0c4', icon: '◆' };
     const btn = document.createElement('button');
     btn.type = 'button';
+    const isStatus = def.type === 'status';
     const isBoosted = resonantBoost && def.type === 'attack';
     const isDiscounted = effectiveCost < def.cost;
-    btn.className = `protocol-card${playable ? '' : ' unplayable'}${isBoosted ? ' resonant-boost' : ''}`;
-    btn.style.setProperty('--card-accent', arch.color);
+    btn.className = `protocol-card${playable ? '' : ' unplayable'}${isBoosted ? ' resonant-boost' : ''}${isStatus ? ' is-status' : ''}${def.ultVfx ? ' is-ult' : ''}`;
+    btn.style.setProperty('--card-accent', isStatus ? '#ff5c6c' : arch.color);
     if (index >= 0) {
       const mid = (total - 1) / 2;
       const offset = index - mid;
       btn.style.setProperty('--fan-rot', `${offset * 3.8}deg`);
       btn.style.setProperty('--fan-y', `${Math.abs(offset) * Math.abs(offset) * 3.5}px`);
     }
-    const typeLabel = def.type === 'attack' ? '攻击' : def.type === 'skill' ? '战术' : '能力';
+    const typeLabel = isStatus ? '负面状态' : def.type === 'attack' ? '攻击' : def.type === 'skill' ? '战术' : '能力';
     btn.innerHTML = `
+      ${def.ultVfx ? '<span class="card-ult-tag">★大招</span>' : ''}
       ${isBoosted ? '<span class="card-boost-tag">⚡+35%</span>' : ''}
       <div class="card-top">
         <span class="card-cost${isDiscounted ? ' discounted' : ''}">${effectiveCost}</span>
         <span class="card-type-tag">${arch.icon} ${typeLabel}</span>
       </div>
-      <div class="card-art-icon">${VFX_ICONS[def.vfx] || '⚡'}</div>
+      <div class="card-art-icon">${isStatus ? '⚠️' : VFX_ICONS[def.vfx] || '⚡'}</div>
       <div class="card-name">${def.name}</div>
       <div class="card-desc">${def.desc}</div>
       <div class="card-foot">
-        <span>${arch.name}</span>
+        <span>${isStatus ? '干扰牌' : arch.name}</span>
         <span>${def.exhaust ? '消耗' : def.target === 'all' ? '全体' : def.target === 'self' ? '自身' : '单体'}</span>
       </div>`;
     return btn;
@@ -904,26 +1032,35 @@
     $('reward-modal').hidden = false;
   }
 
+  function createEnemyNode(enemy) {
+    const div = document.createElement('div');
+    div.className = `enemy-unit${enemy.isBoss ? ' is-boss' : ''}`;
+    div.dataset.id = enemy.id;
+    const traitHtml = enemy.trait
+      ? `<div class="enemy-trait-chip" title="${enemy.trait.desc}">${enemy.trait.icon} ${enemy.trait.name}</div>`
+      : '';
+    div.innerHTML = `
+      <div class="intent-badge"></div>
+      <img class="enemy-sprite" src="${enemy.sprite}" alt="${enemy.name}">
+      <div class="enemy-name">${enemy.name}</div>
+      ${traitHtml}
+      <div class="enemy-hp-track"><div class="enemy-hp-fill"></div></div>
+      <div class="enemy-hp-text"></div>
+      <div class="enemy-statuses"></div>`;
+    div.addEventListener('click', () => {
+      if (selectedHandIdx !== null && !div.classList.contains('dead')) {
+        executeCard(selectedHandIdx, enemy.id);
+      }
+    });
+    return div;
+  }
+
   function mountEnemies() {
     const enemiesWrap = $('enemies-row');
     enemiesWrap.replaceChildren();
     enemyDomMap.clear();
     for (const enemy of battle.enemies) {
-      const div = document.createElement('div');
-      div.className = `enemy-unit${enemy.isBoss ? ' is-boss' : ''}`;
-      div.dataset.id = enemy.id;
-      div.innerHTML = `
-        <div class="intent-badge"></div>
-        <img class="enemy-sprite" src="${enemy.sprite}" alt="${enemy.name}">
-        <div class="enemy-name">${enemy.name}</div>
-        <div class="enemy-hp-track"><div class="enemy-hp-fill"></div></div>
-        <div class="enemy-hp-text"></div>
-        <div class="enemy-statuses"></div>`;
-      div.addEventListener('click', () => {
-        if (selectedHandIdx !== null && !div.classList.contains('dead')) {
-          executeCard(selectedHandIdx, enemy.id);
-        }
-      });
+      const div = createEnemyNode(enemy);
       enemiesWrap.append(div);
       enemyDomMap.set(enemy.id, div);
     }
@@ -940,6 +1077,28 @@
     $('player-hp-fill').style.width = `${Math.max(0, (player.hp / Math.max(1, player.maxHp)) * 100)}%`;
     $('player-shield-text').textContent = String(player.shield);
     $('core-shield-ring').hidden = player.shield <= 0;
+
+    // Player self-debuffs
+    const pDebuffs = [];
+    if (player.vulnerable > 0) pDebuffs.push(`<span class="status-chip vuln" title="受敌方伤害 +50%">易伤 ${player.vulnerable}</span>`);
+    if (player.weak > 0) pDebuffs.push(`<span class="status-chip weak" title="自身攻击伤害 -25%">虚弱 ${player.weak}</span>`);
+    $('player-debuffs').innerHTML = pDebuffs.join('');
+
+    // Cinema-Grade BOSS Top HUD
+    const boss = battle.enemies.find((en) => en.isBoss);
+    $('deck-app').classList.toggle('boss-fight', Boolean(boss));
+    const bossHud = $('boss-hud');
+    if (boss) {
+      bossHud.hidden = false;
+      bossHud.classList.toggle('phase-2', (boss.phase || 1) >= 2);
+      $('boss-phase-tag').textContent = (boss.phase || 1) >= 2 ? '🔥 二阶段狂暴' : '👑 一阶段';
+      $('boss-hud-name').textContent = boss.name;
+      $('boss-hud-hp').textContent = `${Math.max(0, boss.hp)} / ${boss.maxHp}`;
+      $('boss-hp-fill').style.width = `${Math.max(0, (boss.hp / Math.max(1, boss.maxHp)) * 100)}%`;
+      $('boss-hud-trait').textContent = boss.trait ? `${boss.trait.icon} ${boss.trait.name}：${boss.trait.desc}` : '';
+    } else {
+      bossHud.hidden = true;
+    }
 
     const corrupt = player.corruption;
     const isResonant = corrupt >= 50;
@@ -971,14 +1130,20 @@
     renderVirtueDock();
     renderDiceTray();
 
-    // Patch Enemies in-place (ZERO DOM destruction -> silky 60fps animations & hit-flashes!)
+    // Patch Enemies in-place (dynamically mount any newly split enemies!)
     const needsEnemyTarget = selectedHandIdx !== null;
+    const enemiesWrap = $('enemies-row');
     for (const enemy of battle.enemies) {
-      const div = enemyDomMap.get(enemy.id);
-      if (!div) continue;
+      let div = enemyDomMap.get(enemy.id);
+      if (!div) {
+        div = createEnemyNode(enemy);
+        enemiesWrap.append(div);
+        enemyDomMap.set(enemy.id, div);
+      }
       const dead = enemy.hp <= 0;
       div.classList.toggle('dead', dead);
       div.classList.toggle('targetable', needsEnemyTarget && !dead);
+      div.classList.toggle('charging', !dead && (enemy.intent?.kind === 'charge' || enemy.intent?.kind === 'boss_charge'));
 
       const intentMeta = formatIntent(enemy.intent);
       const badge = div.querySelector('.intent-badge');
@@ -1103,6 +1268,10 @@
     busyTurn = false;
     mountEnemies();
     render({ dealAnim: true });
+    if (enemies.some((en) => en.isBoss)) {
+      const bName = enemies.find((en) => en.isBoss)?.name || '海域主宰';
+      showPhaseBanner(`👑 警告：${bName} 降临！`, 'abyss');
+    }
   }
 
   function startNewRun() {
@@ -1127,7 +1296,7 @@
     busyTurn = true;
     const prevPlayer = { ...battle.player };
     const prevEnemies = battle.enemies.map((en) => ({ ...en }));
-    const res = Battle.endPlayerTurn(battle);
+    const res = Battle.endPlayerTurn(battle, Math.random, (id, up) => Cards.getCardDef(id, up));
     battle = res.state || res;
     selectedHandIdx = null;
     emitVfx(res.vfxEvents, { prevPlayer, nextPlayer: battle.player, prevEnemies });
@@ -1144,6 +1313,68 @@
     $('reward-modal').hidden = true;
     startEncounter(encounterIdx + 1);
   });
+  // ===== V8.2.5 52-Card Codex & Deck Viewer =====
+  let codexFilter = 'all';
+  function openCodex(initialTab = 'all') {
+    codexFilter = initialTab;
+    renderCodex();
+    $('codex-modal').hidden = false;
+  }
+
+  function renderCodex() {
+    const upgraded = $('codex-upgrade-toggle').checked;
+    const tabs = [
+      { id: 'all', label: `全部协议 (${Cards.CARD_ORDER.length})` },
+      { id: 'deck', label: `本局牌组 (${runDeck.length})` },
+      { id: 'overload', label: '⚡ 过载电磁' },
+      { id: 'siege', label: '🔥 聚焦爆破' },
+      { id: 'sonar', label: '❄️ 声呐护盾' },
+      { id: 'abyss', label: '🟣 深渊禁忌' },
+      { id: 'utility', label: '🔧 通用辅助' },
+      { id: 'status', label: '⚠️ 负面状态 (3)' },
+    ];
+    const tabWrap = $('codex-tabs');
+    tabWrap.replaceChildren();
+    for (const t of tabs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `codex-tab${codexFilter === t.id ? ' active' : ''}`;
+      b.textContent = t.label;
+      b.addEventListener('click', () => { codexFilter = t.id; renderCodex(); });
+      tabWrap.append(b);
+    }
+
+    let list = [];
+    if (codexFilter === 'deck') {
+      list = runDeck.map((c) => Cards.getCardDef(c.id, upgraded || c.upgraded)).filter(Boolean);
+    } else if (codexFilter === 'status') {
+      list = Object.keys(Cards.STATUS_CARDS || {}).map((id) => Cards.getCardDef(id, false)).filter(Boolean);
+    } else {
+      list = Cards.CARD_ORDER
+        .map((id) => Cards.getCardDef(id, upgraded))
+        .filter((d) => d && (codexFilter === 'all' || d.archetype === codexFilter));
+    }
+
+    $('codex-title').textContent = codexFilter === 'deck'
+      ? `本局远征牌组（共 ${list.length} 张）`
+      : codexFilter === 'status'
+        ? `负面状态干扰牌（共 ${list.length} 张）`
+        : `深海战术协议图鉴（当前显示 ${list.length} / ${Cards.CARD_ORDER.length} 张）`;
+
+    const grid = $('codex-grid');
+    grid.replaceChildren();
+    for (const def of list) {
+      grid.append(createCardElement({ id: def.id }, def, { playable: true }));
+    }
+  }
+
+  $('codex-btn').addEventListener('click', () => openCodex('all'));
+  $('codex-close-btn').addEventListener('click', () => { $('codex-modal').hidden = true; });
+  $('codex-upgrade-toggle').addEventListener('change', renderCodex);
+  $('codex-modal').addEventListener('click', (e) => {
+    if (e.target === $('codex-modal')) $('codex-modal').hidden = true;
+  });
+
   $('new-run-btn').addEventListener('click', startNewRun);
   $('end-restart-btn').addEventListener('click', startNewRun);
   $('bgm-toggle').addEventListener('click', () => {

@@ -244,19 +244,22 @@
       cost: 2,
       target: 'all',
       vfx: 'emp',
+      ultVfx: 'emp_storm',
       exhaust: false,
-      desc: '对所有敌人造成 11 点伤害，施加 2 层虚弱。',
+      desc: '对所有敌人造成 13 点伤害，施加 2 层虚弱，自身获得 1 层虚弱。',
       effects: [
-        { kind: 'damage_all', value: 11 },
+        { kind: 'damage_all', value: 13 },
         { kind: 'apply_weak', value: 2 },
+        { kind: 'self_weak', value: 1 },
       ],
       upgraded: {
         name: '雷暴矩阵+',
         cost: 2,
-        desc: '对所有敌人造成 15 点伤害，施加 2 层虚弱。',
+        desc: '对所有敌人造成 17 点伤害，施加 2 层虚弱，自身获得 1 层虚弱。',
         effects: [
-          { kind: 'damage_all', value: 15 },
+          { kind: 'damage_all', value: 17 },
           { kind: 'apply_weak', value: 2 },
+          { kind: 'self_weak', value: 1 },
         ],
       },
     },
@@ -269,6 +272,7 @@
       cost: 1,
       target: 'enemy',
       vfx: 'laser',
+      ultVfx: 'railgun_pierce',
       exhaust: false,
       desc: '造成 9 点伤害。',
       effects: [
@@ -317,17 +321,20 @@
       cost: 2,
       target: 'enemy',
       vfx: 'torpedo',
+      ultVfx: 'railgun_pierce',
       exhaust: false,
-      desc: '造成 18 点伤害。',
+      desc: '造成 20 点伤害，自身获得 1 层易伤。',
       effects: [
-        { kind: 'damage', value: 18 },
+        { kind: 'damage', value: 20 },
+        { kind: 'self_vulnerable', value: 1 },
       ],
       upgraded: {
         name: '攻城轨道炮+',
         cost: 2,
-        desc: '造成 24 点伤害。',
+        desc: '造成 26 点伤害，自身获得 1 层易伤。',
         effects: [
-          { kind: 'damage', value: 24 },
+          { kind: 'damage', value: 26 },
+          { kind: 'self_vulnerable', value: 1 },
         ],
       },
     },
@@ -367,17 +374,20 @@
       cost: 3,
       target: 'all',
       vfx: 'laser',
+      ultVfx: 'depth_barrage',
       exhaust: false,
-      desc: '对所有敌人造成 24 点伤害。',
+      desc: '对所有敌人造成 28 点伤害，无视护盾自损 4 HP。',
       effects: [
-        { kind: 'damage_all', value: 24 },
+        { kind: 'damage_all', value: 28 },
+        { kind: 'self_damage', value: 4 },
       ],
       upgraded: {
         name: '轨道离子打击+',
         cost: 3,
-        desc: '对所有敌人造成 32 点伤害。',
+        desc: '对所有敌人造成 36 点伤害，无视护盾自损 4 HP。',
         effects: [
-          { kind: 'damage_all', value: 32 },
+          { kind: 'damage_all', value: 36 },
+          { kind: 'self_damage', value: 4 },
         ],
       },
     },
@@ -561,6 +571,7 @@
       cost: 2,
       target: 'all',
       vfx: 'gravity',
+      ultVfx: 'blackhole',
       exhaust: false,
       desc: '对所有敌人造成 16 点伤害，施加 2 层易伤，腐化 +20。',
       effects: [
@@ -613,19 +624,22 @@
       cost: 2,
       target: 'all',
       vfx: 'abyss',
+      ultVfx: 'supernova',
       exhaust: true,
-      desc: '对所有敌人造成 26 点伤害，腐化 +30。消耗。',
+      desc: '对所有敌人造成 30 点伤害，腐化 +30，无视护盾自损 5 HP。消耗。',
       effects: [
-        { kind: 'damage_all', value: 26 },
+        { kind: 'damage_all', value: 30 },
         { kind: 'add_corruption', value: 30 },
+        { kind: 'self_damage', value: 5 },
       ],
       upgraded: {
         name: '深渊超新星+',
         cost: 2,
-        desc: '对所有敌人造成 34 点伤害，腐化 +25。消耗。',
+        desc: '对所有敌人造成 38 点伤害，腐化 +25，无视护盾自损 5 HP。消耗。',
         effects: [
-          { kind: 'damage_all', value: 34 },
+          { kind: 'damage_all', value: 38 },
           { kind: 'add_corruption', value: 25 },
+          { kind: 'self_damage', value: 5 },
         ],
       },
     },
@@ -713,21 +727,24 @@
       cost: 3,
       target: 'self',
       vfx: 'pulse',
+      ultVfx: 'emp_storm',
       exhaust: false,
-      desc: '获得 2 点电力，抽 2 张牌，腐化 +25。',
+      desc: '获得 3 点电力，抽 2 张牌，腐化 +25，并塞入 1 张「反应堆过热」。',
       effects: [
-        { kind: 'gain_power', value: 2 },
+        { kind: 'gain_power', value: 3 },
         { kind: 'draw', value: 2 },
         { kind: 'add_corruption', value: 25 },
+        { kind: 'add_status_card', cardId: 'status_overheat', pile: 'discard', count: 1 },
       ],
       upgraded: {
         name: '等离子超载+',
         cost: 3,
-        desc: '获得 3 点电力，抽 2 张牌，腐化 +20。',
+        desc: '获得 4 点电力，抽 2 张牌，腐化 +20，并塞入 1 张「反应堆过热」。',
         effects: [
-          { kind: 'gain_power', value: 3 },
+          { kind: 'gain_power', value: 4 },
           { kind: 'draw', value: 2 },
           { kind: 'add_corruption', value: 20 },
+          { kind: 'add_status_card', cardId: 'status_overheat', pile: 'discard', count: 1 },
         ],
       },
     },
@@ -765,19 +782,22 @@
       cost: 3,
       target: 'all',
       vfx: 'gravity',
+      ultVfx: 'depth_barrage',
       exhaust: true,
-      desc: '对所有敌人造成 9 点伤害，然后清空腐化，每 10 点腐化造成 5 点群体伤害。消耗。',
+      desc: '对所有敌人造成 11 点伤害，然后清空腐化，每 10 点腐化造成 5 点群体伤害；自身获得 1 层易伤。消耗。',
       effects: [
-        { kind: 'damage_all', value: 9 },
+        { kind: 'damage_all', value: 11 },
         { kind: 'consume_corruption_damage_all', perTen: 5 },
+        { kind: 'self_vulnerable', value: 1 },
       ],
       upgraded: {
         name: '灾变深水炸弹+',
         cost: 3,
-        desc: '对所有敌人造成 12 点伤害，然后清空腐化，每 10 点腐化造成 7 点群体伤害。消耗。',
+        desc: '对所有敌人造成 14 点伤害，然后清空腐化，每 10 点腐化造成 7 点群体伤害；自身获得 1 层易伤。消耗。',
         effects: [
-          { kind: 'damage_all', value: 12 },
+          { kind: 'damage_all', value: 14 },
           { kind: 'consume_corruption_damage_all', perTen: 7 },
+          { kind: 'self_vulnerable', value: 1 },
         ],
       },
     },
@@ -816,18 +836,20 @@
       target: 'self',
       vfx: 'laser',
       exhaust: false,
-      desc: '获得 2 点电力，抽 1 张牌。',
+      desc: '获得 2 点电力，抽 2 张牌，自身获得 1 层虚弱。',
       effects: [
         { kind: 'gain_power', value: 2 },
-        { kind: 'draw', value: 1 },
+        { kind: 'draw', value: 2 },
+        { kind: 'self_weak', value: 1 },
       ],
       upgraded: {
         name: '攻城协议+',
         cost: 2,
-        desc: '获得 3 点电力，抽 1 张牌。',
+        desc: '获得 3 点电力，抽 2 张牌，自身获得 1 层虚弱。',
         effects: [
           { kind: 'gain_power', value: 3 },
-          { kind: 'draw', value: 1 },
+          { kind: 'draw', value: 2 },
+          { kind: 'self_weak', value: 1 },
         ],
       },
     },
@@ -840,6 +862,7 @@
       cost: 1,
       target: 'self',
       vfx: 'sonar',
+      ultVfx: 'purify_cataclysm',
       exhaust: false,
       desc: '净化最多 30 点腐化，每净化 10 点获得 5 点护盾。',
       effects: [
@@ -916,16 +939,18 @@
       target: 'all',
       vfx: 'abyss',
       exhaust: false,
-      desc: '清空腐化，每 10 点腐化造成 7 点群体伤害。',
+      desc: '清空腐化，每 10 点腐化造成 8 点群体伤害；自身获得 1 层易伤。',
       effects: [
-        { kind: 'consume_corruption_damage_all', perTen: 7 },
+        { kind: 'consume_corruption_damage_all', perTen: 8 },
+        { kind: 'self_vulnerable', value: 1 },
       ],
       upgraded: {
         name: '深渊收割+',
         cost: 2,
-        desc: '清空腐化，每 10 点腐化造成 10 点群体伤害。',
+        desc: '清空腐化，每 10 点腐化造成 12 点群体伤害；自身获得 1 层易伤。',
         effects: [
-          { kind: 'consume_corruption_damage_all', perTen: 10 },
+          { kind: 'consume_corruption_damage_all', perTen: 12 },
+          { kind: 'self_vulnerable', value: 1 },
         ],
       },
     },
@@ -989,18 +1014,20 @@
       target: 'self',
       vfx: 'abyss',
       exhaust: false,
-      desc: '抽 3 张牌，腐化 +25。',
+      desc: '抽 3 张牌，腐化 +25，并塞入 1 张「塞壬幻音」。',
       effects: [
         { kind: 'draw', value: 3 },
         { kind: 'add_corruption', value: 25 },
+        { kind: 'add_status_card', cardId: 'status_siren_echo', pile: 'discard', count: 1 },
       ],
       upgraded: {
         name: '禁忌知识+',
         cost: 2,
-        desc: '抽 4 张牌，腐化 +25。',
+        desc: '抽 4 张牌，腐化 +25，并塞入 1 张「塞壬幻音」。',
         effects: [
           { kind: 'draw', value: 4 },
           { kind: 'add_corruption', value: 25 },
+          { kind: 'add_status_card', cardId: 'status_siren_echo', pile: 'discard', count: 1 },
         ],
       },
     },
@@ -1159,6 +1186,7 @@
       cost: 2,
       target: 'self',
       vfx: 'sonar',
+      ultVfx: 'purify_cataclysm',
       exhaust: false,
       desc: '净化最多 50 点腐化，每净化 10 点获得 5 点护盾。',
       effects: [
@@ -1257,19 +1285,21 @@
       target: 'self',
       vfx: 'abyss',
       exhaust: false,
-      desc: '腐化 +25，抽 3 张牌；腐化≥50 时费用为 0。',
+      desc: '腐化 +25，抽 3 张牌，并塞入 1 张「信号干扰」到手牌；腐化≥50 时费用为 0。',
       effects: [
         { kind: 'add_corruption', value: 25 },
         { kind: 'draw', value: 3 },
+        { kind: 'add_status_card', cardId: 'status_jam', pile: 'hand', count: 1 },
       ],
       upgraded: {
         name: '腐化协议+',
         cost: 1,
         resonantCost: 0,
-        desc: '腐化 +20，抽 4 张牌；腐化≥50 时费用为 0。',
+        desc: '腐化 +20，抽 4 张牌，并塞入 1 张「信号干扰」到手牌；腐化≥50 时费用为 0。',
         effects: [
           { kind: 'add_corruption', value: 20 },
           { kind: 'draw', value: 4 },
+          { kind: 'add_status_card', cardId: 'status_jam', pile: 'hand', count: 1 },
         ],
       },
     },
@@ -1283,18 +1313,22 @@
       target: 'self',
       vfx: 'emp',
       exhaust: true,
-      desc: '获得 3 点电力，腐化 +30。消耗。',
+      desc: '获得 3 点电力，腐化 +30；清除全部护盾并无视护盾自损 6 HP。消耗。',
       effects: [
         { kind: 'gain_power', value: 3 },
         { kind: 'add_corruption', value: 30 },
+        { kind: 'lose_shield' },
+        { kind: 'self_damage', value: 6 },
       ],
       upgraded: {
         name: '最后手段+',
         cost: 0,
-        desc: '获得 4 点电力，腐化 +25。消耗。',
+        desc: '获得 4 点电力，腐化 +25；清除全部护盾并无视护盾自损 6 HP。消耗。',
         effects: [
           { kind: 'gain_power', value: 4 },
           { kind: 'add_corruption', value: 25 },
+          { kind: 'lose_shield' },
+          { kind: 'self_damage', value: 6 },
         ],
       },
     },
@@ -1325,6 +1359,68 @@
     },
   });
 
+  const STATUS_CARDS = deepFreeze({
+    status_overheat: {
+      id: 'status_overheat',
+      name: '反应堆过热',
+      archetype: 'utility',
+      type: 'status',
+      rarity: 'status',
+      cost: 1,
+      target: 'self',
+      vfx: 'acid',
+      exhaust: true,
+      endTurnSelfDamage: 4,
+      desc: '回合结束若仍在手牌，核心自损 4 HP（无视护盾）。打出以排热并消耗。',
+      effects: [],
+      upgraded: {
+        name: '反应堆过热',
+        cost: 1,
+        desc: '回合结束若仍在手牌，核心自损 4 HP（无视护盾）。打出以排热并消耗。',
+        effects: [],
+      },
+    },
+    status_siren_echo: {
+      id: 'status_siren_echo',
+      name: '塞壬幻音',
+      archetype: 'abyss',
+      type: 'status',
+      rarity: 'status',
+      cost: 1,
+      target: 'self',
+      vfx: 'abyss',
+      exhaust: true,
+      endTurnCorruption: 10,
+      desc: '回合结束若仍在手牌，深渊侵蚀 +10%。打出以驱散并消耗。',
+      effects: [],
+      upgraded: {
+        name: '塞壬幻音',
+        cost: 1,
+        desc: '回合结束若仍在手牌，深渊侵蚀 +10%。打出以驱散并消耗。',
+        effects: [],
+      },
+    },
+    status_jam: {
+      id: 'status_jam',
+      name: '信号干扰',
+      archetype: 'sonar',
+      type: 'status',
+      rarity: 'status',
+      cost: 0,
+      target: 'self',
+      vfx: 'sonar',
+      exhaust: true,
+      desc: '占用手牌抽牌位。0 费打出以清除并消耗。',
+      effects: [],
+      upgraded: {
+        name: '信号干扰',
+        cost: 0,
+        desc: '占用手牌抽牌位。0 费打出以清除并消耗。',
+        effects: [],
+      },
+    },
+  });
+
   const CARD_ORDER = deepFreeze(Object.keys(CARDS));
   const STARTER_DECK = deepFreeze([
     'pulse_shot',
@@ -1340,7 +1436,14 @@
   ]);
 
   function getCardDef(id, upgraded = false) {
-    const card = typeof id === 'string' && Object.hasOwn(CARDS, id) ? CARDS[id] : null;
+    let card = null;
+    if (typeof id === 'string') {
+      if (Object.hasOwn(CARDS, id)) {
+        card = CARDS[id];
+      } else if (Object.hasOwn(STATUS_CARDS, id)) {
+        card = STATUS_CARDS[id];
+      }
+    }
     if (!card) return null;
 
     if (upgraded !== true) return card;
@@ -1379,6 +1482,7 @@
   const API = {
     ARCHETYPES,
     CARDS,
+    STATUS_CARDS,
     CARD_ORDER,
     STARTER_DECK,
     getCardDef,
