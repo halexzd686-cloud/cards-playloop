@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>ABYSS-07 · 深渊潜航令 V8.1（卡牌肉鸽 MVP）</title>
+  <link rel="stylesheet" href="css/card.css">
+</head>
+<body>
+  <main class="deck-app" id="deck-app" data-zone="shallow">
+    <div class="sea-bg" aria-hidden="true">
+      <img src="art/scene/bg-landscape.png" alt="">
+      <div class="sea-rays"></div>
+      <div class="sea-shade"></div>
+    </div>
+
+    <header class="hud-bar">
+      <div class="hud-brand">
+        <div class="brand-hex">A</div>
+        <div>
+          <strong>ABYSS-07 · 深渊潜航令</strong>
+          <small id="stage-label">第 1 海域 · 浅海前哨 200m · 遭遇 1/5</small>
+        </div>
+      </div>
+
+      <div class="hud-vitals">
+        <div class="vital-box hp-box">
+          <div class="vital-head">
+            <span>核心完整度</span>
+            <strong id="player-hp-text">80 / 80</strong>
+          </div>
+          <div class="vital-track"><div class="vital-fill hp-fill" id="player-hp-fill"></div></div>
+        </div>
+        <div class="shield-pill" id="player-shield-pill">🛡️ <strong id="player-shield-text">0</strong></div>
+        <div class="vital-box corrupt-box" id="corrupt-box" title="侵蚀度 ≥50% 全攻击伤害 +35%；达到 100% 触发深渊反噬 (-12 HP)">
+          <div class="vital-head">
+            <span>净化 ⇄ 深渊侵蚀</span>
+            <strong id="corrupt-text">0%</strong>
+          </div>
+          <div class="vital-track">
+            <div class="corrupt-zone-mark" aria-hidden="true"></div>
+            <div class="vital-fill corrupt-fill" id="corrupt-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <span class="turn-pill" id="turn-pill">回合 1</span>
+        <button type="button" class="hud-btn" id="bgm-toggle" title="开关深海动态音乐">🎵 音乐</button>
+        <button type="button" class="hud-btn" id="sfx-toggle" title="开关音效">🔊 音效</button>
+        <button type="button" class="hud-btn" id="new-run-btn" title="重新开始远征">🔄 重开</button>
+        <a class="hud-btn" href="index.html" title="返回 V7.0 塔防版">← 塔防版</a>
+      </div>
+    </header>
+
+    <section class="battle-stage" id="battle-stage">
+      <canvas id="vfx-canvas" class="vfx-canvas" aria-hidden="true"></canvas>
+
+      <div class="player-side">
+        <div class="core-rig" id="player-core-rig">
+          <div class="core-halo"></div>
+          <img class="core-img" src="art/sprite/core.png" alt="ABYSS-07 核心">
+          <div class="core-shield-ring" id="core-shield-ring" hidden></div>
+          <span class="core-tag">ABYSS-07 核心</span>
+        </div>
+        <div class="resonance-badge" id="resonance-badge" hidden>⚡ 深渊共鸣 · 伤害 +35%</div>
+      </div>
+
+      <div class="enemies-row" id="enemies-row" aria-label="深海敌军"></div>
+      <div class="float-layer" id="float-layer" aria-hidden="true"></div>
+    </section>
+
+    <section class="table-console">
+      <div class="console-left">
+        <div class="power-orb" id="power-orb" title="当前反应堆电力">
+          <span class="power-icon">⚡</span>
+          <strong id="power-text">3 / 3</strong>
+        </div>
+        <div class="pile-badge" title="抽牌堆">
+          <span>抽牌堆</span>
+          <strong id="draw-count">5</strong>
+        </div>
+      </div>
+
+      <div class="hand-stage" id="hand-stage" aria-label="战术协议手牌"></div>
+
+      <div class="console-right">
+        <button type="button" class="end-turn-btn" id="end-turn-btn">
+          <strong>结束回合</strong>
+          <small>Space</small>
+        </button>
+        <div class="pile-row">
+          <div class="pile-badge" title="弃牌堆">
+            <span>弃牌</span>
+            <strong id="discard-count">0</strong>
+          </div>
+          <div class="pile-badge exhaust-badge" title="本战消耗">
+            <span>消耗</span>
+            <strong id="exhaust-count">0</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Post-Battle 3-Pick-1 Card Reward Modal -->
+    <section class="modal-backdrop" id="reward-modal" hidden>
+      <div class="modal-panel reward-panel">
+        <p class="modal-kicker" id="reward-kicker">⚔️ 遭遇清剿 · 战术协议补给</p>
+        <h1 id="reward-title">选择 1 张新协议加入牌组</h1>
+        <p class="modal-sub" id="reward-sub">点击卡牌即可收编入库，并下潜至下一段航线。</p>
+        <div class="reward-cards" id="reward-cards"></div>
+        <div class="modal-footer">
+          <button type="button" class="hud-btn" id="skip-reward-btn">跳过选牌（+10 核心修复）</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Victory / Defeat End Modal -->
+    <section class="modal-backdrop" id="end-modal" hidden>
+      <div class="modal-panel end-panel">
+        <div class="end-emblem" id="end-emblem">🏆</div>
+        <h1 id="end-title">海域征服达成</h1>
+        <p class="modal-sub" id="end-sub"></p>
+        <div class="modal-footer">
+          <button type="button" class="end-turn-btn" id="end-restart-btn"><strong>开启新深潜</strong></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../src/cards.js"></script>
+  <script src="../src/card-battle.js"></script>
+  <script src="../src/audio.js"></script>
+  <script src="../src/bgm.js"></script>
+  <script src="js/card-game.js"></script>
+</body>
+</html>
