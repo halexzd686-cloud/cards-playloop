@@ -1130,3 +1130,176 @@ test('ultVfx signature tags appear on 8-10 cards and survive getCardDef upgrades
   assert.equal(Cards.CARDS.purification_array.ultVfx, 'purify_cataclysm');
   assert.equal(Cards.CARDS.echo_purifier.ultVfx, 'purify_cataclysm');
 });
+
+const BLACK_MARKET_IDS = [
+  'bm_pressure_lock',
+  'bm_mirror_module',
+  'bm_reverse_siphon',
+  'bm_phase_calibrator',
+  'bm_wreck_overclock',
+  'bm_abyss_condenser',
+  'bm_nano_welder',
+  'bm_sonar_prism',
+  'bm_void_capacitor',
+  'bm_emergency_hull',
+];
+
+const VALID_BLACK_MARKET_TYPES = new Set(['attack', 'skill']);
+
+test('BLACK_MARKET_CARDS is a frozen map of exactly 10 deeply frozen shop cards', () => {
+  assert.equal(Object.isFrozen(Cards.BLACK_MARKET_CARDS), true);
+  assert.deepEqual(Object.keys(Cards.BLACK_MARKET_CARDS).sort(), BLACK_MARKET_IDS.slice().sort());
+  assert.equal(Object.keys(Cards.BLACK_MARKET_CARDS).length, 10);
+
+  for (const id of BLACK_MARKET_IDS) {
+    const card = Cards.BLACK_MARKET_CARDS[id];
+    assert.equal(Object.isFrozen(card), true, `${id} frozen`);
+    assert.equal(card.id, id, `${id} id`);
+    assert.ok(card.id.startsWith('bm_'), `${id} prefixed bm_`);
+    assert.equal(typeof card.name, 'string', `${id} name`);
+    assert.ok(card.name.length > 0, `${id} name non-empty`);
+    assert.ok(ARCHETYPE_IDS.includes(card.archetype), `${id} archetype`);
+    assert.ok(VALID_BLACK_MARKET_TYPES.has(card.type), `${id} type`);
+    assert.equal(card.rarity, 'shop', `${id} rarity`);
+    assert.equal(Number.isInteger(card.price), true, `${id} price integer`);
+    assert.ok(card.price >= 55 && card.price <= 75, `${id} price range 55-75`);
+    assert.equal(Number.isInteger(card.cost), true, `${id} cost integer`);
+    assert.ok(card.cost >= 0 && card.cost <= 2, `${id} cost range 0-2`);
+    assert.ok(VALID_TARGETS.has(card.target), `${id} target`);
+    assert.ok(VALID_VFX.has(card.vfx), `${id} vfx`);
+    assert.equal(typeof card.exhaust, 'boolean', `${id} exhaust`);
+    assert.equal(typeof card.desc, 'string', `${id} desc`);
+    assert.ok(card.desc.length > 0, `${id} desc non-empty`);
+
+    assert.equal(Array.isArray(card.effects), true, `${id} effects array`);
+    assert.equal(Object.isFrozen(card.effects), true, `${id} effects frozen`);
+    assert.ok(card.effects.length >= 1, `${id} has effects`);
+    for (const effect of card.effects) {
+      assertEffectValid(effect, `${id} base`);
+    }
+
+    if (Object.hasOwn(card, 'resonantCost')) {
+      assert.equal(Number.isInteger(card.resonantCost), true, `${id} resonantCost integer`);
+      assert.ok(card.resonantCost >= 0, `${id} resonantCost >= 0`);
+    }
+
+    assert.equal(Object.isFrozen(card.upgraded), true, `${id} upgraded frozen`);
+    assert.equal(typeof card.upgraded.name, 'string', `${id} upgraded name`);
+    assert.equal(Number.isInteger(card.upgraded.cost), true, `${id} upgraded cost integer`);
+    assert.ok(card.upgraded.cost >= 0 && card.upgraded.cost <= 2, `${id} upgraded cost range`);
+    assert.equal(typeof card.upgraded.desc, 'string', `${id} upgraded desc`);
+    assert.ok(card.upgraded.desc.length > 0, `${id} upgraded desc non-empty`);
+    assert.equal(Array.isArray(card.upgraded.effects), true, `${id} upgraded effects array`);
+    assert.equal(Object.isFrozen(card.upgraded.effects), true, `${id} upgraded effects frozen`);
+    assert.ok(card.upgraded.effects.length >= 1, `${id} upgraded has effects`);
+    for (const effect of card.upgraded.effects) {
+      assertEffectValid(effect, `${id} upgraded`);
+    }
+
+    if (Object.hasOwn(card.upgraded, 'resonantCost')) {
+      assert.equal(Number.isInteger(card.upgraded.resonantCost), true, `${id} upgraded resonantCost integer`);
+      assert.ok(card.upgraded.resonantCost >= 0, `${id} upgraded resonantCost >= 0`);
+    }
+  }
+});
+
+test('BLACK_MARKET_ORDER is frozen, has 10 unique ids, and matches BLACK_MARKET_CARDS keys', () => {
+  assert.equal(Object.isFrozen(Cards.BLACK_MARKET_ORDER), true);
+  assert.equal(Cards.BLACK_MARKET_ORDER.length, 10);
+  assert.equal(new Set(Cards.BLACK_MARKET_ORDER).size, 10);
+  assert.deepEqual(Cards.BLACK_MARKET_ORDER, Object.keys(Cards.BLACK_MARKET_CARDS));
+});
+
+test('black market cards are excluded from CARDS, CARD_ORDER, STATUS_CARDS, and drawRewardChoices', () => {
+  for (const id of BLACK_MARKET_IDS) {
+    assert.equal(Object.hasOwn(Cards.CARDS, id), false, `${id} not in CARDS`);
+    assert.equal(Cards.CARD_ORDER.includes(id), false, `${id} not in CARD_ORDER`);
+    assert.equal(Object.hasOwn(Cards.STATUS_CARDS, id), false, `${id} not in STATUS_CARDS`);
+  }
+
+  for (let i = 0; i < 20; i++) {
+    const choices = Cards.drawRewardChoices(48, makeRng(200 + i));
+    for (const id of choices) {
+      assert.equal(BLACK_MARKET_IDS.includes(id), false, 'black market card must never be offered as reward');
+    }
+  }
+});
+
+test('getCardDef resolves BLACK_MARKET_CARDS including upgraded definitions', () => {
+  for (const id of BLACK_MARKET_IDS) {
+    const base = Cards.BLACK_MARKET_CARDS[id];
+    assert.equal(Cards.getCardDef(id), base, `${id} base resolves`);
+    assert.equal(Object.isFrozen(Cards.getCardDef(id)), true, `${id} base frozen`);
+
+    const upgraded = Cards.getCardDef(id, true);
+    assert.equal(Object.isFrozen(upgraded), true, `${id} upgraded frozen`);
+    assert.equal(upgraded.id, base.id, `${id} upgraded id`);
+    assert.equal(upgraded.name, base.upgraded.name, `${id} upgraded name`);
+    assert.equal(upgraded.cost, base.upgraded.cost, `${id} upgraded cost`);
+    assert.equal(upgraded.desc, base.upgraded.desc, `${id} upgraded desc`);
+    assert.deepEqual(upgraded.effects, base.upgraded.effects, `${id} upgraded effects`);
+    assert.equal(upgraded.rarity, 'shop', `${id} upgraded rarity preserved`);
+    assert.equal(upgraded.price, base.price, `${id} upgraded price preserved`);
+
+    if (Object.hasOwn(base.upgraded, 'resonantCost')) {
+      assert.equal(upgraded.resonantCost, base.upgraded.resonantCost, `${id} upgraded resonantCost override`);
+    } else if (Object.hasOwn(base, 'resonantCost')) {
+      assert.equal(upgraded.resonantCost, base.resonantCost, `${id} base resonantCost preserved`);
+    } else {
+      assert.equal(Object.hasOwn(upgraded, 'resonantCost'), false, `${id} no resonantCost`);
+    }
+  }
+
+  assert.equal(Cards.getCardDef('bm_mirror_module', true).resonantCost, 0);
+  assert.equal(Cards.getCardDef('bm_emergency_hull', true).resonantCost, 1);
+  assert.equal(Cards.getCardDef('bm_pressure_lock', true).resonantCost, undefined);
+});
+
+test('drawShopChoices draws distinct black market card ids deterministically', () => {
+  const first = Cards.drawShopChoices(3, makeRng(42));
+  const second = Cards.drawShopChoices(3, makeRng(42));
+
+  assert.deepEqual(first, second);
+  assert.equal(first.length, 3);
+  assert.equal(new Set(first).size, 3);
+
+  for (const id of first) {
+    assert.equal(Cards.BLACK_MARKET_ORDER.includes(id), true);
+    assert.equal(Cards.BLACK_MARKET_CARDS[id].rarity, 'shop');
+  }
+});
+
+test('drawShopChoices excludes excludeIds and does not mutate the input', () => {
+  const excludeIds = ['bm_pressure_lock', 'bm_sonar_prism', 'bm_emergency_hull'];
+  const excludeSnapshot = excludeIds.slice();
+  const choices = Cards.drawShopChoices(5, makeRng(7), excludeIds);
+
+  assert.equal(choices.length, 5);
+  assert.equal(new Set(choices).size, 5);
+
+  for (const id of choices) {
+    assert.equal(excludeIds.includes(id), false);
+    assert.equal(Cards.BLACK_MARKET_ORDER.includes(id), true);
+  }
+
+  assert.deepEqual(excludeIds, excludeSnapshot);
+});
+
+test('drawShopChoices sanitizes count and defaults to 3', () => {
+  assert.equal(Cards.drawShopChoices(undefined, makeRng(1)).length, 3);
+  assert.equal(Cards.drawShopChoices(NaN, makeRng(1)).length, 3);
+  assert.equal(Cards.drawShopChoices(0, makeRng(1)).length, 0);
+  assert.equal(Cards.drawShopChoices(-5, makeRng(1)).length, 0);
+  assert.equal(Cards.drawShopChoices(1.9, makeRng(1)).length, 1);
+  assert.equal(Cards.drawShopChoices(100, makeRng(1)).length, 10);
+});
+
+test('drawShopChoices depletes to empty when every black market card is excluded', () => {
+  assert.deepEqual(Cards.drawShopChoices(3, makeRng(5), Cards.BLACK_MARKET_ORDER.slice()), []);
+});
+
+test('drawShopChoices treats non-array excludeIds as empty', () => {
+  assert.equal(Cards.drawShopChoices(3, makeRng(3), null).length, 3);
+  assert.equal(Cards.drawShopChoices(3, makeRng(3), undefined).length, 3);
+  assert.equal(Cards.drawShopChoices(3, makeRng(3), 'bm_pressure_lock').length, 3);
+});

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
-  <title>ABYSS-07 · 深渊潜航令 V8.2（阿斯特赖亚节点 & 协议骰）</title>
+  <title>ABYSS-07 · 深渊潜航令 V8.3（分支海图 · 黑市商店 · 禁忌焊牌）</title>
   <link rel="stylesheet" href="css/card.css">
 </head>
 <body>
@@ -34,6 +34,7 @@
           <div class="vital-track"><div class="vital-fill hp-fill" id="player-hp-fill"></div></div>
         </div>
         <div class="shield-pill" id="player-shield-pill">🛡️ <strong id="player-shield-text">0</strong></div>
+        <div class="wreckage-pill" id="wreckage-pill" title="深海残骸：可在黑市商店购买专属协议牌、修复核心或精简删牌">⚙️ <strong id="wreckage-text">60</strong></div>
         <div class="vital-box corrupt-box" id="corrupt-box" title="侵蚀度 ≥50% 全攻击伤害 +35%；达到 100% 触发深渊反噬 (-12 HP)">
           <div class="vital-head">
             <span>净化 ⇄ 深渊侵蚀</span>
@@ -48,7 +49,8 @@
 
       <div class="hud-actions">
         <span class="turn-pill" id="turn-pill">回合 1</span>
-        <button type="button" class="hud-btn" id="codex-btn" title="查看本局牌组与全部 52 张深海协议">📖 图鉴 (52)</button>
+        <button type="button" class="hud-btn" id="map-btn" title="查看当前海域分支航线图">🗺️ 海图</button>
+        <button type="button" class="hud-btn" id="codex-btn" title="查看本局牌组与全部深海协议">📖 图鉴</button>
         <button type="button" class="hud-btn" id="bgm-toggle" title="开关深海动态音乐">🎵 音乐</button>
         <button type="button" class="hud-btn" id="sfx-toggle" title="开关音效">🔊 音效</button>
         <button type="button" class="hud-btn" id="new-run-btn" title="重新开始远征">🔄 重开</button>
@@ -139,6 +141,107 @@
       </div>
     </section>
 
+    <!-- V8.3 Slay-the-Spire Branching Deep-Sea Nautical Chart Modal -->
+    <section class="modal-backdrop" id="map-modal" hidden>
+      <div class="modal-panel map-panel">
+        <div class="codex-head">
+          <div>
+            <p class="modal-kicker" id="map-kicker">🗺️ 第 1 海域 · 浅海前哨 (200m → 1000m)</p>
+            <h1 id="map-title">选择下一段潜航航线</h1>
+          </div>
+          <div class="codex-controls">
+            <span class="wreckage-pill">⚙️ <strong id="map-wreckage-text">60</strong> 残骸</span>
+            <button type="button" class="hud-btn" id="map-deck-btn">🃏 本局牌组</button>
+            <button type="button" class="hud-btn" id="map-close-btn" hidden>返回战斗</button>
+          </div>
+        </div>
+        <p class="modal-sub" id="map-sub">点击高亮发光的航点下潜推进：⚔️遭遇 · 💀精英 · ❓事件 · 🏪黑市商店 · 🔧补给焊台 · 👑海域主宰</p>
+        <div class="route-chart" id="route-chart">
+          <svg class="route-svg" id="route-svg" aria-hidden="true"></svg>
+          <div class="route-cols" id="route-cols"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- V8.3 Deep-Sea Black Market Shop Modal -->
+    <section class="modal-backdrop" id="shop-modal" hidden>
+      <div class="modal-panel shop-panel">
+        <div class="codex-head">
+          <div>
+            <p class="modal-kicker">🏪 深海黑市走私站</p>
+            <h1>黑市专属协议 & 改装服务</h1>
+          </div>
+          <div class="codex-controls">
+            <span class="wreckage-pill">⚙️ <strong id="shop-wreckage-text">60</strong> 残骸</span>
+            <button type="button" class="end-turn-btn shop-leave-btn" id="shop-leave-btn"><strong>离开黑市 →</strong></button>
+          </div>
+        </div>
+        <div class="shop-section">
+          <div class="shop-section-title">🏷️ 黑市专属构筑牌（独立于 52 张主卡池 · 仅商店可购）</div>
+          <div class="shop-cards-row" id="shop-bm-cards"></div>
+        </div>
+        <div class="shop-bottom-row">
+          <div class="shop-section">
+            <div class="shop-section-title">📦 常规补给协议</div>
+            <div class="shop-cards-row compact" id="shop-std-cards"></div>
+          </div>
+          <div class="shop-section shop-services">
+            <div class="shop-section-title">🔧 黑市特种服务</div>
+            <button type="button" class="service-btn" id="shop-heal-btn"></button>
+            <button type="button" class="service-btn" id="shop-remove-btn"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- V8.3 Deep-Sea Event Modal -->
+    <section class="modal-backdrop" id="event-modal" hidden>
+      <div class="modal-panel event-panel">
+        <div class="event-icon" id="event-icon">❓</div>
+        <p class="modal-kicker">深海异常信号 · 遭遇事件</p>
+        <h1 id="event-title">深海事件</h1>
+        <p class="event-desc" id="event-desc"></p>
+        <div class="event-choices" id="event-choices"></div>
+        <div class="event-result" id="event-result" hidden>
+          <p id="event-result-text"></p>
+          <button type="button" class="end-turn-btn" id="event-continue-btn"><strong>继续潜航 →</strong></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- V8.3 Supply Station & Inscryption Welding Bench Modal -->
+    <section class="modal-backdrop" id="rest-modal" hidden>
+      <div class="modal-panel rest-panel">
+        <p class="modal-kicker">🔧 深海潜航补给站 · 三选一</p>
+        <h1>核心整备 & 禁忌焊牌台</h1>
+        <p class="modal-sub" id="rest-sub">选择一项整备操作，随后返回海图继续下潜。</p>
+        <div class="rest-actions" id="rest-actions">
+          <button type="button" class="rest-card-btn" id="rest-heal-btn">
+            <span class="rest-icon">💚</span>
+            <strong>修复核心</strong>
+            <small>恢复 30% 最大核心完整度</small>
+          </button>
+          <button type="button" class="rest-card-btn" id="rest-upgrade-btn">
+            <span class="rest-icon">⬆️</span>
+            <strong>协议超频升级</strong>
+            <small>选择牌组中 1 张牌升级为 + 强化态</small>
+          </button>
+          <button type="button" class="rest-card-btn weld-btn" id="rest-weld-btn">
+            <span class="rest-icon">🔥</span>
+            <strong>禁忌焊牌台</strong>
+            <small>献祭 1 张牌，将其核心词条永久焊死到另一张牌上！</small>
+          </button>
+        </div>
+        <div class="rest-picker" id="rest-picker" hidden>
+          <p class="rest-picker-hint" id="rest-picker-hint"></p>
+          <div class="codex-grid rest-grid" id="rest-picker-grid"></div>
+          <div class="modal-footer">
+            <button type="button" class="hud-btn" id="rest-picker-back">← 返回三选一</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- V8.2.5 52-Card Codex & Deck Viewer Modal -->
     <section class="modal-backdrop" id="codex-modal" hidden>
       <div class="modal-panel codex-panel">
@@ -175,6 +278,7 @@
 
   <script src="../src/cards.js"></script>
   <script src="../src/card-battle.js"></script>
+  <script src="../src/card-run.js"></script>
   <script src="../src/audio.js"></script>
   <script src="../src/bgm.js"></script>
   <script src="js/card-game.js"></script>

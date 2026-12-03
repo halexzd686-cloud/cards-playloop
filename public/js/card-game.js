@@ -3,6 +3,7 @@
 
   const Cards = window.AbyssCards;
   const Battle = window.AbyssCardBattle;
+  const Run = window.AbyssCardRun;
   const AudioMod = window.AbyssAudio;
   const BgmMod = window.AbyssBgm;
   const $ = (id) => document.getElementById(id);
@@ -10,26 +11,24 @@
   const audio = AudioMod?.createAudioEngine?.() || null;
   const bgm = BgmMod?.createBgmEngine?.() || null;
 
-  const ENCOUNTER_PLAN = [
-    { act: 1, type: 'combat', label: '第 1 海域 · 浅海前哨 200m · 遭遇 1/5' },
-    { act: 1, type: 'combat', label: '第 1 海域 · 浅海前哨 200m · 遭遇 2/5' },
-    { act: 1, type: 'elite', label: '第 1 海域 · 浅海前哨 200m · 精英伏击 3/5' },
-    { act: 2, type: 'combat', label: '第 2 海域 · 暮光暗流 1000m · 遭遇 4/5' },
-    { act: 2, type: 'boss', label: '第 2 海域 · 暮光暗流 1000m · 海域主宰 5/5' },
-  ];
-
   const VFX_ICONS = {
     pulse: '⚡', laser: '🔺', emp: '🌩️', torpedo: '🚀',
     acid: '☣️', gravity: '🌀', sonar: '❄️', shield: '🛡️', abyss: '🟣',
   };
 
-  let runDeck = [];
-  let encounterIdx = 0;
-  let playerHp = 80;
-  const playerMaxHp = 80;
+  let run = null;
+  let currentNode = null;
+  let activeShop = null;
+  let activeEvent = null;
   let battle = null;
   let selectedHandIdx = null;
   let dragState = null;
+
+  function resolveCardInst(cardInst) {
+    if (!cardInst) return null;
+    if (Run?.resolveCardWithWeld) return Run.resolveCardWithWeld(cardInst, Cards);
+    return Cards.getCardDef(cardInst.id, cardInst.upgraded);
+  }
 
   // Full-screen Cinematic VFX Canvas
   const vfxCanvas = $('vfx-canvas');
@@ -345,6 +344,7 @@
           const hpDmg = Math.max(0, ev.amount - runningShield);
           runningShield = Math.max(0, runningShield - ev.amount);
 
+          const tid = eData?.templateId || '';
           const deliverHit = () => {
             if (blocked) {
               spawnHexShield(corePos.x, corePos.y, '#62e8ff');
@@ -354,12 +354,46 @@
               coreEl.classList.remove('hit');
               void coreEl.offsetWidth;
               coreEl.classList.add('hit');
-              activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff4757', size: 92, alpha: 1, decay: 0.017, cross: true });
-              activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 120, color: '#ff4757', alpha: 0.95, decay: 0.019, width: 5 });
-              spawnSparks(corePos.x, corePos.y, '#ff5c6c', 28, 1.15);
+
+              // Distinct per-species impact VFX on the player core!
+              if (tid === 'eel') {
+                for (let b = 0; b < 3; b++) {
+                  const ang = (Math.PI * 2 * b) / 3 + Math.random();
+                  activeBeams.push({
+                    x1: corePos.x + Math.cos(ang) * 76, y1: corePos.y + Math.sin(ang) * 76,
+                    x2: corePos.x - Math.cos(ang) * 76, y2: corePos.y - Math.sin(ang) * 76,
+                    color: '#38e8ff', jagged: true, width: 5, alpha: 1, decay: 0.022,
+                  });
+                }
+                activeRings.push({ x: corePos.x, y: corePos.y, r: 14, maxR: 115, color: '#38e8ff', alpha: 0.95, decay: 0.02, width: 4 });
+                spawnSparks(corePos.x, corePos.y, '#7ef6ff', 26, 1.2);
+              } else if (tid === 'jelly' || tid === 'splitter') {
+                activeZones.push({ kind: 'acid', x: corePos.x, y: corePos.y + 32, r: 84, color: '#52ff9b', alpha: 1, t: 0, dur: 1.05 });
+                activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 118, color: '#52ff9b', alpha: 0.92, decay: 0.019, width: 5 });
+                spawnSparks(corePos.x, corePos.y, '#9dff4a', 26, 1.05);
+              } else if (tid === 'jammer') {
+                activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 145, color: '#ff4757', alpha: 0.95, decay: 0.018, width: 6 });
+                activeRings.push({ x: corePos.x, y: corePos.y, r: 44, maxR: 98, color: '#ffffff', alpha: 0.9, decay: 0.025, width: 3 });
+                spawnSparks(corePos.x, corePos.y, '#ff8594', 22, 1.3);
+              } else if (tid === 'phantom' || tid === 'boss_siren') {
+                activeZones.push({ kind: 'vortex', x: corePos.x, y: corePos.y, r: 92, color: '#c084fc', alpha: 0.95, t: 0, dur: 0.92 });
+                activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#e879f9', size: 96, alpha: 1, decay: 0.017, cross: true });
+                spawnSparks(corePos.x, corePos.y, '#e879f9', 28, 1.15);
+              } else if (tid === 'giant' || tid === 'boss_leviathan') {
+                activeRings.push({ x: corePos.x, y: corePos.y, r: 22, maxR: 190, color: '#ff3b5c', alpha: 1, decay: 0.015, width: 8 });
+                activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 125, color: '#ffd166', alpha: 0.95, decay: 0.02, width: 4.5 });
+                activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff3b5c', size: 108, alpha: 1, decay: 0.015, cross: true });
+                spawnSparks(corePos.x, corePos.y, '#ff9848', 38, 1.45);
+              } else {
+                // crab / aegis heavy metallic pincer crunch
+                activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff7b3b', size: 84, alpha: 1, decay: 0.018, cross: true });
+                activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 112, color: '#ff9848', alpha: 0.95, decay: 0.02, width: 4.5 });
+                spawnSparks(corePos.x, corePos.y, '#ffd166', 24, 1.15);
+              }
+
               spawnFloatNum(coreEl, `-${hpDmg}`, '#ff5c6c');
-              triggerShake(hpDmg >= 12);
-              triggerEdgeFlash('red');
+              triggerShake(hpDmg >= 12 || tid === 'giant' || tid === 'boss_leviathan');
+              triggerEdgeFlash(tid === 'phantom' || tid === 'boss_siren' ? 'purple' : 'red');
               audio?.playCoreHit?.();
             }
           };
@@ -371,7 +405,6 @@
           }
 
           // Per-monster & BOSS signature attack choreography!
-          const tid = eData?.templateId || '';
           if (ev.intentKind === 'boss_tidal_maw') {
             showPhaseBanner('🌊 利维坦 · 深海吞噬巨浪！', 'abyss');
             activeRings.push({ x: ePos.x, y: ePos.y, r: 40, maxR: 760, color: '#38bdf8', alpha: 0.95, decay: 0.014, width: 10 });
@@ -803,10 +836,11 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     const isStatus = def.type === 'status';
+    const isBlackMarket = def.rarity === 'shop';
     const isBoosted = resonantBoost && def.type === 'attack';
     const isDiscounted = effectiveCost < def.cost;
-    btn.className = `protocol-card${playable ? '' : ' unplayable'}${isBoosted ? ' resonant-boost' : ''}${isStatus ? ' is-status' : ''}${def.ultVfx ? ' is-ult' : ''}`;
-    btn.style.setProperty('--card-accent', isStatus ? '#ff5c6c' : arch.color);
+    btn.className = `protocol-card${playable ? '' : ' unplayable'}${isBoosted ? ' resonant-boost' : ''}${isStatus ? ' is-status' : ''}${def.ultVfx ? ' is-ult' : ''}${isBlackMarket ? ' is-blackmarket' : ''}`;
+    btn.style.setProperty('--card-accent', isStatus ? '#ff5c6c' : isBlackMarket ? '#ffd166' : arch.color);
     if (index >= 0) {
       const mid = (total - 1) / 2;
       const offset = index - mid;
@@ -814,8 +848,9 @@
       btn.style.setProperty('--fan-y', `${Math.abs(offset) * Math.abs(offset) * 3.5}px`);
     }
     const typeLabel = isStatus ? '负面状态' : def.type === 'attack' ? '攻击' : def.type === 'skill' ? '战术' : '能力';
+    const weldBadge = cardInst?.welded ? `<div class="card-weld-tag">🔥 焊:${cardInst.welded.label}</div>` : '';
     btn.innerHTML = `
-      ${def.ultVfx ? '<span class="card-ult-tag">★大招</span>' : ''}
+      ${isBlackMarket ? '<span class="card-bm-tag">🏷️黑市</span>' : def.ultVfx ? '<span class="card-ult-tag">★大招</span>' : ''}
       ${isBoosted ? '<span class="card-boost-tag">⚡+35%</span>' : ''}
       <div class="card-top">
         <span class="card-cost${isDiscounted ? ' discounted' : ''}">${effectiveCost}</span>
@@ -823,9 +858,9 @@
       </div>
       <div class="card-art-icon">${isStatus ? '⚠️' : VFX_ICONS[def.vfx] || '⚡'}</div>
       <div class="card-name">${def.name}</div>
-      <div class="card-desc">${def.desc}</div>
+      <div class="card-desc">${def.desc}${weldBadge}</div>
       <div class="card-foot">
-        <span>${isStatus ? '干扰牌' : arch.name}</span>
+        <span>${isStatus ? '干扰牌' : isBlackMarket ? '黑市专属' : arch.name}</span>
         <span>${def.exhaust ? '消耗' : def.target === 'all' ? '全体' : def.target === 'self' ? '自身' : '单体'}</span>
       </div>`;
     return btn;
@@ -980,10 +1015,13 @@
     bgm?.start?.();
     const prevPlayer = { ...battle.player };
     const cardInst = battle.hand[handIndex];
-    const playedDef = cardInst ? Cards.getCardDef(cardInst.id, cardInst.upgraded) : null;
+    const playedDef = resolveCardInst(cardInst);
     const cardDom = $('hand-stage').children[handIndex];
     const targetDom = targetEnemyId ? enemyDomMap.get(targetEnemyId) : null;
-    const res = Battle.playCard(battle, handIndex, targetEnemyId, (id, up) => Cards.getCardDef(id, up));
+    const res = Battle.playCard(battle, handIndex, targetEnemyId, (id, up) => {
+      if (cardInst && cardInst.id === id && Boolean(cardInst.upgraded) === Boolean(up)) return playedDef;
+      return Cards.getCardDef(id, up);
+    });
     if (!res.ok) return;
     launchCardGhost(cardDom, targetDom);
     battle = res.state;
@@ -994,27 +1032,50 @@
     if (battle.phase !== 'player') setTimeout(checkBattleEnd, 620);
   }
 
+  let pendingActAdvance = false;
   function checkBattleEnd() {
-    if (!battle) return;
+    if (!battle || !run) return;
     if (battle.phase === 'victory') {
-      playerHp = battle.player.hp;
-      if (encounterIdx >= ENCOUNTER_PLAN.length - 1) {
-        $('end-emblem').textContent = '🏆';
-        $('end-title').textContent = '深渊潜航令 · V8.1 MVP 通关！';
-        $('end-sub').textContent = `恭喜击溃海域主宰！当前牌组共 ${runDeck.length} 张战术协议。`;
-        $('end-modal').hidden = false;
+      const gainedWreck = Run.getBattleWreckageReward(currentNode?.type || 'combat');
+      run = { ...run, hp: battle.player.hp, wreckage: run.wreckage + gainedWreck };
+      updateRunHud();
+      if (currentNode?.type === 'boss') {
+        if (run.act < Run.ACTS.length) {
+          pendingActAdvance = true;
+          openRewardModal(gainedWreck, true);
+        } else {
+          $('end-emblem').textContent = '🏆';
+          $('end-title').textContent = '深渊潜航令 · 全海域征服！';
+          $('end-sub').textContent = `成功击溃利维坦与深渊塞壬！最终牌组 ${run.deck.length} 张协议，剩余残骸 ⚙️ ${run.wreckage}。`;
+          $('end-modal').hidden = false;
+        }
       } else {
-        openRewardModal();
+        pendingActAdvance = false;
+        openRewardModal(gainedWreck, false);
       }
     } else if (battle.phase === 'defeat') {
       $('end-emblem').textContent = '💥';
       $('end-title').textContent = '前哨核心失守';
-      $('end-sub').textContent = `倒在了第 ${encounterIdx + 1} 场遭遇战，调整构筑再来一局！`;
+      $('end-sub').textContent = `倒在了第 ${run.act} 海域（已完成 ${run.completedNodeIds.length} 个航点），调整航线与构筑再来一局！`;
       $('end-modal').hidden = false;
     }
   }
 
-  function openRewardModal() {
+  function finishPostBattleReward() {
+    $('reward-modal').hidden = true;
+    if (pendingActAdvance) {
+      pendingActAdvance = false;
+      run = Run.advanceToNextAct(run);
+      showPhaseBanner('🌊 突破海域主宰 · 潜入第 2 海域 暮光深渊！', 'purify');
+    }
+    openMapModal({ peekMode: false });
+  }
+
+  function openRewardModal(gainedWreck = 30, isBoss = false) {
+    $('reward-kicker').textContent = isBoss
+      ? `👑 海域主宰击溃 · 获得 ⚙️ +${gainedWreck} 残骸`
+      : `⚔️ 遭遇清剿 · 获得 ⚙️ +${gainedWreck} 残骸`;
+    $('reward-sub').textContent = '点击卡牌收编入库，随后返回分支海图选择下一段航线。';
     const choices = Cards.drawRewardChoices(3);
     const wrap = $('reward-cards');
     wrap.replaceChildren();
@@ -1022,10 +1083,10 @@
       const def = Cards.getCardDef(id, false);
       const el = createCardElement({ id }, def, { playable: true });
       el.addEventListener('click', () => {
-        runDeck.push({ id, upgraded: false });
-        $('reward-modal').hidden = true;
+        const nextUid = `run_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
+        run = { ...run, deck: [...run.deck, { uid: nextUid, id, upgraded: false, welded: null }] };
         audio?.playUpgrade?.();
-        startEncounter(encounterIdx + 1);
+        finishPostBattleReward();
       });
       wrap.append(el);
     }
@@ -1066,10 +1127,19 @@
     }
   }
 
+  function updateRunHud() {
+    if (!run) return;
+    const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
+    const nodeMeta = currentNode ? Run.NODE_TYPES[currentNode.type] : null;
+    $('stage-label').textContent = `第 ${actMeta.act} 海域 · ${actMeta.name} ${actMeta.depth}${nodeMeta ? ` · ${nodeMeta.icon} ${nodeMeta.name}` : ''}`;
+    $('wreckage-text').textContent = String(run.wreckage);
+    $('map-wreckage-text').textContent = String(run.wreckage);
+    $('shop-wreckage-text').textContent = String(run.wreckage);
+  }
+
   function render({ dealAnim = false } = {}) {
+    updateRunHud();
     if (!battle) return;
-    const plan = ENCOUNTER_PLAN[encounterIdx] || ENCOUNTER_PLAN[0];
-    $('stage-label').textContent = plan.label;
     $('turn-pill').textContent = `回合 ${battle.turn}`;
 
     const { player } = battle;
@@ -1166,7 +1236,7 @@
     handWrap.replaceChildren();
     const total = battle.hand.length;
     battle.hand.forEach((cardInst, idx) => {
-      const def = Cards.getCardDef(cardInst.id, cardInst.upgraded);
+      const def = resolveCardInst(cardInst);
       if (!def) return;
       const effectiveCost = Battle.getEffectiveCardCost ? Battle.getEffectiveCardCost(battle, def) : def.cost;
       const playable = battle.phase === 'player' && !busyTurn && player.power >= effectiveCost;
@@ -1251,18 +1321,311 @@
     }
   });
 
-  function startEncounter(idx) {
-    encounterIdx = idx;
-    const plan = ENCOUNTER_PLAN[idx] || ENCOUNTER_PLAN[0];
-    bgm?.setZone?.(plan.act >= 2 ? 'twilight' : 'shallow', plan.type === 'boss');
-    const enemies = Battle.createEncounter(plan.act, plan.type);
+  // ===== V8.3 Branching Route Map, Black Market Shop, Events & Welding Bench =====
+  function openMapModal({ peekMode = false } = {}) {
+    if (!run) return;
+    updateRunHud();
+    const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
+    $('map-kicker').textContent = `🗺️ 第 ${actMeta.act} 海域 · ${actMeta.name} (${actMeta.depth})`;
+    $('map-title').textContent = peekMode ? '当前海域分支航线（预览模式）' : '选择下一段潜航航线';
+    $('map-close-btn').hidden = !peekMode;
+
+    const availSet = new Set(peekMode ? [] : Run.getAvailableNodeIds(run));
+    const colsWrap = $('route-cols');
+    colsWrap.replaceChildren();
+    const nodeElMap = new Map();
+
+    for (let c = 0; c <= 5; c++) {
+      const colDiv = document.createElement('div');
+      colDiv.className = 'route-col';
+      const colNodes = run.map.nodes.filter((n) => n.col === c).sort((a, b) => a.row - b.row);
+      for (const node of colNodes) {
+        const meta = Run.NODE_TYPES[node.type] || { icon: '⚔️', name: '遭遇', desc: '' };
+        const isAvail = availSet.has(node.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `route-node${node.visited ? ' visited' : ''}${run.currentNodeId === node.id ? ' current' : ''}${isAvail ? ' available' : ''}${node.type === 'boss' ? ' is-boss' : ''}`;
+        btn.disabled = !isAvail;
+        btn.title = `${meta.name}：${meta.desc}`;
+        btn.innerHTML = `<span class="rn-icon">${meta.icon}</span><span class="rn-label">${meta.name}</span>`;
+        if (isAvail) {
+          btn.addEventListener('click', () => handleSelectMapNode(node.id));
+        }
+        colDiv.append(btn);
+        nodeElMap.set(node.id, btn);
+      }
+      colsWrap.append(colDiv);
+    }
+
+    $('map-modal').hidden = false;
+
+    // Draw SVG connecting route lines after layout
+    requestAnimationFrame(() => {
+      const chartRect = $('route-chart').getBoundingClientRect();
+      const svg = $('route-svg');
+      svg.setAttribute('viewBox', `0 0 ${chartRect.width} ${chartRect.height}`);
+      svg.replaceChildren();
+      for (const node of run.map.nodes) {
+        const fromEl = nodeElMap.get(node.id);
+        if (!fromEl) continue;
+        const fr = fromEl.getBoundingClientRect();
+        const x1 = fr.left + fr.width / 2 - chartRect.left;
+        const y1 = fr.top + fr.height / 2 - chartRect.top;
+        for (const nextId of node.nextIds) {
+          const toEl = nodeElMap.get(nextId);
+          if (!toEl) continue;
+          const tr = toEl.getBoundingClientRect();
+          const x2 = tr.left + tr.width / 2 - chartRect.left;
+          const y2 = tr.top + tr.height / 2 - chartRect.top;
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          line.setAttribute('x1', x1);
+          line.setAttribute('y1', y1);
+          line.setAttribute('x2', x2);
+          line.setAttribute('y2', y2);
+          const highlight = run.currentNodeId === node.id && availSet.has(nextId);
+          const passed = node.visited && run.map.nodes.find((n) => n.id === nextId)?.visited;
+          line.setAttribute('stroke', highlight ? '#ffd166' : passed ? '#62e8ff' : 'rgba(120, 175, 195, 0.28)');
+          line.setAttribute('stroke-width', highlight ? '3.2' : passed ? '2.5' : '1.8');
+          if (!highlight && !passed) line.setAttribute('stroke-dasharray', '6 5');
+          svg.append(line);
+        }
+      }
+    });
+  }
+
+  function handleSelectMapNode(nodeId) {
+    const res = Run.selectMapNode(run, nodeId);
+    if (!res.ok) return;
+    run = res.run;
+    currentNode = res.node;
+    $('map-modal').hidden = true;
+    audio?.playUiClick?.();
+
+    if (currentNode.type === 'shop') {
+      openShopModal();
+    } else if (currentNode.type === 'event') {
+      openEventModal();
+    } else if (currentNode.type === 'rest') {
+      openRestModal();
+    } else {
+      startBattleForNode(currentNode);
+    }
+  }
+
+  function openShopModal() {
+    activeShop = Run.createShopInventory(run, Cards);
+    renderShopModal();
+    $('shop-modal').hidden = false;
+  }
+
+  function renderShopModal() {
+    if (!activeShop || !run) return;
+    updateRunHud();
+    const bmWrap = $('shop-bm-cards');
+    const stdWrap = $('shop-std-cards');
+    bmWrap.replaceChildren();
+    stdWrap.replaceChildren();
+
+    activeShop.cards.forEach((slot, idx) => {
+      const def = Cards.getCardDef(slot.id, false);
+      if (!def) return;
+      const canBuy = !slot.sold && run.wreckage >= slot.price;
+      const item = document.createElement('div');
+      item.className = 'shop-item';
+      const cardEl = createCardElement({ id: slot.id }, def, { playable: canBuy });
+      const buyAction = () => {
+        const res = Run.buyShopCard(run, activeShop, idx);
+        if (!res.ok) return;
+        run = res.run;
+        activeShop = res.shop;
+        audio?.playUpgrade?.();
+        renderShopModal();
+      };
+      if (canBuy) cardEl.addEventListener('click', buyAction);
+      const priceBtn = document.createElement('button');
+      priceBtn.type = 'button';
+      priceBtn.className = 'shop-price-btn';
+      priceBtn.disabled = !canBuy;
+      priceBtn.textContent = slot.sold ? '已售罄' : `⚙️ ${slot.price} 残骸`;
+      priceBtn.addEventListener('click', buyAction);
+      item.append(cardEl, priceBtn);
+      (slot.isBlackMarket ? bmWrap : stdWrap).append(item);
+    });
+
+    const healBtn = $('shop-heal-btn');
+    healBtn.disabled = activeShop.healSold || run.wreckage < activeShop.healPrice || run.hp >= run.maxHp;
+    healBtn.textContent = activeShop.healSold
+      ? '💚 核心纳米修复（已购买）'
+      : `💚 核心纳米修复：恢复 +${activeShop.healAmount} HP（⚙️ ${activeShop.healPrice} 残骸）`;
+
+    const remBtn = $('shop-remove-btn');
+    remBtn.disabled = activeShop.removalSold || run.wreckage < activeShop.removalPrice || run.deck.length <= 5;
+    remBtn.textContent = activeShop.removalSold
+      ? '✂️ 精简删牌服务（本次已用）'
+      : `✂️ 精简删牌：永久移除 1 张多余牌（⚙️ ${activeShop.removalPrice} 残骸）`;
+  }
+
+  function openShopRemovalPicker() {
+    $('shop-modal').hidden = true;
+    $('rest-actions').hidden = true;
+    $('rest-picker').hidden = false;
+    $('rest-picker-hint').textContent = `选择 1 张卡牌永久销毁（消耗 ⚙️ ${activeShop.removalPrice} 残骸，当前牌组 ${run.deck.length} 张）：`;
+    const grid = $('rest-picker-grid');
+    grid.replaceChildren();
+    for (const cardInst of run.deck) {
+      const def = resolveCardInst(cardInst);
+      if (!def) continue;
+      const el = createCardElement(cardInst, def, { playable: true });
+      el.addEventListener('click', () => {
+        const res = Run.buyShopRemoveCard(run, activeShop, cardInst.uid);
+        if (!res.ok) return;
+        run = res.run;
+        activeShop = res.shop;
+        audio?.playUpgrade?.();
+        $('rest-modal').hidden = true;
+        renderShopModal();
+        $('shop-modal').hidden = false;
+      });
+      grid.append(el);
+    }
+    $('rest-picker-back').onclick = () => {
+      $('rest-modal').hidden = true;
+      $('shop-modal').hidden = false;
+    };
+    $('rest-modal').hidden = false;
+  }
+
+  function openEventModal() {
+    activeEvent = Run.drawRunEvent(run);
+    $('event-icon').textContent = activeEvent.icon;
+    $('event-title').textContent = activeEvent.title;
+    $('event-desc').textContent = activeEvent.desc;
+    $('event-result').hidden = true;
+    const choicesWrap = $('event-choices');
+    choicesWrap.hidden = false;
+    choicesWrap.replaceChildren();
+    for (const ch of activeEvent.choices) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'event-choice-btn';
+      btn.innerHTML = `<span>${ch.label}</span><small>${ch.hint}</small>`;
+      btn.addEventListener('click', () => {
+        const res = Run.resolveRunEventChoice(run, activeEvent.id, ch.id, Cards);
+        if (!res.ok) {
+          spawnFloatNum($('player-core-rig'), '条件不足', '#ff6b6b');
+          return;
+        }
+        run = res.run;
+        updateRunHud();
+        audio?.playUpgrade?.();
+        const gainedName = res.gainedCardId ? `（获得：《${Cards.getCardDef(res.gainedCardId)?.name || res.gainedCardId}》）` : '';
+        $('event-result-text').textContent = `${res.resultText}${gainedName}`;
+        choicesWrap.hidden = true;
+        $('event-result').hidden = false;
+      });
+      choicesWrap.append(btn);
+    }
+    $('event-modal').hidden = false;
+  }
+
+  let weldSacrificeUid = null;
+  function openRestModal() {
+    weldSacrificeUid = null;
+    $('rest-actions').hidden = false;
+    $('rest-picker').hidden = true;
+    $('rest-picker-back').onclick = () => {
+      weldSacrificeUid = null;
+      $('rest-actions').hidden = false;
+      $('rest-picker').hidden = true;
+    };
+    $('rest-modal').hidden = false;
+  }
+
+  function openRestUpgradePicker() {
+    const upgradable = run.deck.filter((c) => !c.upgraded);
+    if (upgradable.length === 0) return;
+    $('rest-actions').hidden = true;
+    $('rest-picker').hidden = false;
+    $('rest-picker-hint').textContent = '选择 1 张协议牌超频升级为 + 强化态：';
+    const grid = $('rest-picker-grid');
+    grid.replaceChildren();
+    for (const cardInst of upgradable) {
+      const def = resolveCardInst(cardInst);
+      if (!def) continue;
+      const el = createCardElement(cardInst, def, { playable: true });
+      el.addEventListener('click', () => {
+        const res = Run.applyRestUpgrade(run, cardInst.uid);
+        if (!res.ok) return;
+        run = res.run;
+        audio?.playUpgrade?.();
+        $('rest-modal').hidden = true;
+        openMapModal({ peekMode: false });
+      });
+      grid.append(el);
+    }
+  }
+
+  function openRestWeldPicker() {
+    if (run.deck.length <= 5) return;
+    $('rest-actions').hidden = true;
+    $('rest-picker').hidden = false;
+    const grid = $('rest-picker-grid');
+    grid.replaceChildren();
+
+    if (!weldSacrificeUid) {
+      $('rest-picker-hint').textContent = '第 1 步（献祭）：选择 1 张将被销毁的祭品牌（提取它的核心焊印）：';
+      for (const cardInst of run.deck) {
+        const def = resolveCardInst(cardInst);
+        if (!def) continue;
+        const sigil = Run.getWeldSigilFromCard(def);
+        const el = createCardElement(cardInst, def, { playable: true });
+        el.title = `献祭此牌可提取焊印：【${sigil.label}】`;
+        el.addEventListener('click', () => {
+          weldSacrificeUid = cardInst.uid;
+          openRestWeldPicker();
+        });
+        grid.append(el);
+      }
+    } else {
+      const sacCard = run.deck.find((c) => c.uid === weldSacrificeUid);
+      const sacDef = resolveCardInst(sacCard);
+      const sigil = Run.getWeldSigilFromCard(sacDef);
+      $('rest-picker-hint').textContent = `第 2 步（焊死）：选择目标牌接收【${sigil.label}】焊印（献祭《${sacDef.name}》）：`;
+      for (const cardInst of run.deck) {
+        if (cardInst.uid === weldSacrificeUid || cardInst.welded) continue;
+        const def = resolveCardInst(cardInst);
+        if (!def) continue;
+        const el = createCardElement(cardInst, def, { playable: true });
+        el.addEventListener('click', () => {
+          const res = Run.applyRestWeld(run, weldSacrificeUid, cardInst.uid, Cards);
+          if (!res.ok) return;
+          run = res.run;
+          weldSacrificeUid = null;
+          audio?.playUpgrade?.();
+          $('rest-modal').hidden = true;
+          openMapModal({ peekMode: false });
+        });
+        grid.append(el);
+      }
+    }
+  }
+
+  function startBattleForNode(node) {
+    const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
+    bgm?.setZone?.(actMeta.zone || 'shallow', node.type === 'boss');
+    const enemies = Battle.createEncounter(run.act, node.type);
     battle = Battle.createBattleState({
-      deck: runDeck,
+      deck: run.deck,
       enemies,
-      hp: playerHp,
-      maxHp: playerMaxHp,
+      hp: run.hp,
+      maxHp: run.maxHp,
       maxPower: 3,
     });
+    if (run.pendingNextBattleBuffs) {
+      if (run.pendingNextBattleBuffs.shield > 0) battle.player.shield += run.pendingNextBattleBuffs.shield;
+      if (run.pendingNextBattleBuffs.corruption > 0) battle.player.corruption = Math.min(95, battle.player.corruption + run.pendingNextBattleBuffs.corruption);
+      run = { ...run, pendingNextBattleBuffs: { shield: 0, corruption: 0 } };
+    }
     selectedHandIdx = null;
     dragState = null;
     busyTurn = false;
@@ -1275,18 +1638,22 @@
   }
 
   function startNewRun() {
-    // Showcase Purification <-> Abyss Corruption push-pull from Turn 1!
-    const v81Starter = [
+    const v83Starter = [
       'pulse_shot', 'pulse_shot',
       'void_lance', 'abyss_whisper',
       'nano_shield', 'nano_shield', 'nano_shield',
       'sonar_ping', 'purify_beam', 'torpedo_salvo',
-    ];
-    runDeck = v81Starter.map((id) => ({ id, upgraded: false }));
-    playerHp = playerMaxHp;
+    ].map((id) => ({ id, upgraded: false }));
+    run = Run.createRunState({ deck: v83Starter, hp: 80, maxHp: 80, wreckage: 60, act: 1 });
+    currentNode = null;
+    battle = null;
     $('reward-modal').hidden = true;
     $('end-modal').hidden = true;
-    startEncounter(0);
+    $('shop-modal').hidden = true;
+    $('event-modal').hidden = true;
+    $('rest-modal').hidden = true;
+    updateRunHud();
+    openMapModal({ peekMode: false });
   }
 
   $('end-turn-btn').addEventListener('click', () => {
@@ -1309,10 +1676,39 @@
   });
 
   $('skip-reward-btn').addEventListener('click', () => {
-    playerHp = Math.min(playerMaxHp, playerHp + 10);
-    $('reward-modal').hidden = true;
-    startEncounter(encounterIdx + 1);
+    if (run) run = { ...run, hp: Math.min(run.maxHp, run.hp + 10) };
+    finishPostBattleReward();
   });
+
+  // V8.3 Modal Button Bindings
+  $('map-btn').addEventListener('click', () => openMapModal({ peekMode: Boolean(battle && battle.phase === 'player') }));
+  $('map-close-btn').addEventListener('click', () => { $('map-modal').hidden = true; });
+  $('map-deck-btn').addEventListener('click', () => openCodex('deck'));
+  $('shop-leave-btn').addEventListener('click', () => {
+    $('shop-modal').hidden = true;
+    openMapModal({ peekMode: false });
+  });
+  $('shop-heal-btn').addEventListener('click', () => {
+    const res = Run.buyShopHeal(run, activeShop);
+    if (!res.ok) return;
+    run = res.run;
+    activeShop = res.shop;
+    audio?.playUpgrade?.();
+    renderShopModal();
+  });
+  $('shop-remove-btn').addEventListener('click', openShopRemovalPicker);
+  $('event-continue-btn').addEventListener('click', () => {
+    $('event-modal').hidden = true;
+    openMapModal({ peekMode: false });
+  });
+  $('rest-heal-btn').addEventListener('click', () => {
+    run = Run.applyRestHeal(run);
+    audio?.playUpgrade?.();
+    $('rest-modal').hidden = true;
+    openMapModal({ peekMode: false });
+  });
+  $('rest-upgrade-btn').addEventListener('click', openRestUpgradePicker);
+  $('rest-weld-btn').addEventListener('click', openRestWeldPicker);
   // ===== V8.2.5 52-Card Codex & Deck Viewer =====
   let codexFilter = 'all';
   function openCodex(initialTab = 'all') {
@@ -1325,7 +1721,8 @@
     const upgraded = $('codex-upgrade-toggle').checked;
     const tabs = [
       { id: 'all', label: `全部协议 (${Cards.CARD_ORDER.length})` },
-      { id: 'deck', label: `本局牌组 (${runDeck.length})` },
+      { id: 'deck', label: `本局牌组 (${run ? run.deck.length : 0})` },
+      { id: 'blackmarket', label: `🏷️ 黑市专属 (${(Cards.BLACK_MARKET_ORDER || []).length})` },
       { id: 'overload', label: '⚡ 过载电磁' },
       { id: 'siege', label: '🔥 聚焦爆破' },
       { id: 'sonar', label: '❄️ 声呐护盾' },
@@ -1344,27 +1741,31 @@
       tabWrap.append(b);
     }
 
-    let list = [];
+    let entries = [];
     if (codexFilter === 'deck') {
-      list = runDeck.map((c) => Cards.getCardDef(c.id, upgraded || c.upgraded)).filter(Boolean);
+      entries = (run ? run.deck : []).map((c) => ({ inst: c, def: resolveCardInst(upgraded ? { ...c, upgraded: true } : c) })).filter((x) => x.def);
+    } else if (codexFilter === 'blackmarket') {
+      entries = (Cards.BLACK_MARKET_ORDER || []).map((id) => ({ inst: { id }, def: Cards.getCardDef(id, upgraded) })).filter((x) => x.def);
     } else if (codexFilter === 'status') {
-      list = Object.keys(Cards.STATUS_CARDS || {}).map((id) => Cards.getCardDef(id, false)).filter(Boolean);
+      entries = Object.keys(Cards.STATUS_CARDS || {}).map((id) => ({ inst: { id }, def: Cards.getCardDef(id, false) })).filter((x) => x.def);
     } else {
-      list = Cards.CARD_ORDER
-        .map((id) => Cards.getCardDef(id, upgraded))
-        .filter((d) => d && (codexFilter === 'all' || d.archetype === codexFilter));
+      entries = Cards.CARD_ORDER
+        .map((id) => ({ inst: { id }, def: Cards.getCardDef(id, upgraded) }))
+        .filter((x) => x.def && (codexFilter === 'all' || x.def.archetype === codexFilter));
     }
 
     $('codex-title').textContent = codexFilter === 'deck'
-      ? `本局远征牌组（共 ${list.length} 张）`
-      : codexFilter === 'status'
-        ? `负面状态干扰牌（共 ${list.length} 张）`
-        : `深海战术协议图鉴（当前显示 ${list.length} / ${Cards.CARD_ORDER.length} 张）`;
+      ? `本局远征牌组（共 ${entries.length} 张）`
+      : codexFilter === 'blackmarket'
+        ? `深海黑市专属协议（仅商店可购 · 共 ${entries.length} 张）`
+        : codexFilter === 'status'
+          ? `负面状态干扰牌（共 ${entries.length} 张）`
+          : `深海战术协议图鉴（当前显示 ${entries.length} / ${Cards.CARD_ORDER.length} 张）`;
 
     const grid = $('codex-grid');
     grid.replaceChildren();
-    for (const def of list) {
-      grid.append(createCardElement({ id: def.id }, def, { playable: true }));
+    for (const { inst, def } of entries) {
+      grid.append(createCardElement(inst, def, { playable: true }));
     }
   }
 
@@ -1387,12 +1788,18 @@
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && $('reward-modal').hidden && $('end-modal').hidden) {
+    const anyModalOpen = ['reward-modal', 'end-modal', 'map-modal', 'shop-modal', 'event-modal', 'rest-modal', 'codex-modal']
+      .some((id) => !$(id).hidden);
+    if (e.code === 'Space' && !anyModalOpen) {
       e.preventDefault();
       $('end-turn-btn').click();
     } else if (e.key === 'Escape') {
-      selectedHandIdx = null;
-      render();
+      if (!$('codex-modal').hidden) $('codex-modal').hidden = true;
+      else if (!$('map-modal').hidden && !$('map-close-btn').hidden) $('map-modal').hidden = true;
+      else {
+        selectedHandIdx = null;
+        render();
+      }
     }
   });
 

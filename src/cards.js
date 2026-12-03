@@ -1421,6 +1421,286 @@
     },
   });
 
+  const BLACK_MARKET_CARDS = deepFreeze({
+    bm_pressure_lock: {
+      id: 'bm_pressure_lock',
+      name: '稳压锁止阀',
+      archetype: 'utility',
+      type: 'skill',
+      rarity: 'shop',
+      price: 55,
+      cost: 0,
+      target: 'self',
+      vfx: 'shield',
+      exhaust: false,
+      desc: '净化 15% 侵蚀，获得 5 点护盾，抽 1 张牌。',
+      effects: [
+        { kind: 'purify', value: 15 },
+        { kind: 'shield', value: 5 },
+        { kind: 'draw', value: 1 },
+      ],
+      upgraded: {
+        name: '稳压锁止阀+',
+        cost: 0,
+        desc: '净化 20% 侵蚀，获得 7 点护盾，抽 1 张牌。',
+        effects: [
+          { kind: 'purify', value: 20 },
+          { kind: 'shield', value: 7 },
+          { kind: 'draw', value: 1 },
+        ],
+      },
+    },
+    bm_mirror_module: {
+      id: 'bm_mirror_module',
+      name: '协议镜像仪',
+      archetype: 'sonar',
+      type: 'skill',
+      rarity: 'shop',
+      price: 70,
+      cost: 1,
+      resonantCost: 0,
+      target: 'self',
+      vfx: 'shield',
+      exhaust: false,
+      desc: '抽 2 张牌，获得 4 点护盾。共鸣态 0 费。',
+      effects: [
+        { kind: 'draw', value: 2 },
+        { kind: 'shield', value: 4 },
+      ],
+      upgraded: {
+        name: '协议镜像仪+',
+        cost: 1,
+        resonantCost: 0,
+        desc: '抽 3 张牌，获得 6 点护盾。共鸣态 0 费。',
+        effects: [
+          { kind: 'draw', value: 3 },
+          { kind: 'shield', value: 6 },
+        ],
+      },
+    },
+    bm_reverse_siphon: {
+      id: 'bm_reverse_siphon',
+      name: '逆向虹吸',
+      archetype: 'abyss',
+      type: 'skill',
+      rarity: 'shop',
+      price: 65,
+      cost: 1,
+      target: 'self',
+      vfx: 'abyss',
+      exhaust: false,
+      desc: '净化最多 30% 侵蚀，每净化 10% 获得 6 点护盾，恢复 4 点生命。',
+      effects: [
+        { kind: 'purify_to_shield', purify: 30, shieldPerTen: 6 },
+        { kind: 'heal', value: 4 },
+      ],
+      upgraded: {
+        name: '逆向虹吸+',
+        cost: 1,
+        desc: '净化最多 40% 侵蚀，每净化 10% 获得 8 点护盾，恢复 6 点生命。',
+        effects: [
+          { kind: 'purify_to_shield', purify: 40, shieldPerTen: 8 },
+          { kind: 'heal', value: 6 },
+        ],
+      },
+    },
+    bm_phase_calibrator: {
+      id: 'bm_phase_calibrator',
+      name: '双相校准仪',
+      archetype: 'utility',
+      type: 'attack',
+      rarity: 'shop',
+      price: 60,
+      cost: 1,
+      target: 'enemy',
+      vfx: 'laser',
+      exhaust: false,
+      desc: '造成 8 点伤害（共鸣态 14 点）；获得 5 点护盾（纯净态 11 点）。',
+      effects: [
+        { kind: 'damage_if_resonant', base: 8, resonant: 14 },
+        { kind: 'shield_if_pure', base: 5, pure: 11 },
+      ],
+      upgraded: {
+        name: '双相校准仪+',
+        cost: 1,
+        desc: '造成 10 点伤害（共鸣态 18 点）；获得 7 点护盾（纯净态 14 点）。',
+        effects: [
+          { kind: 'damage_if_resonant', base: 10, resonant: 18 },
+          { kind: 'shield_if_pure', base: 7, pure: 14 },
+        ],
+      },
+    },
+    bm_wreck_overclock: {
+      id: 'bm_wreck_overclock',
+      name: '黑市超频器',
+      archetype: 'overload',
+      type: 'skill',
+      rarity: 'shop',
+      price: 60,
+      cost: 0,
+      target: 'self',
+      vfx: 'emp',
+      exhaust: true,
+      desc: '回复 2 点电力，抽 2 张牌，自身获得 1 层易伤。消耗。',
+      effects: [
+        { kind: 'gain_power', value: 2 },
+        { kind: 'draw', value: 2 },
+        { kind: 'self_vulnerable', value: 1 },
+      ],
+      upgraded: {
+        name: '黑市超频器+',
+        cost: 0,
+        desc: '回复 2 点电力，抽 3 张牌，自身获得 1 层易伤。消耗。',
+        effects: [
+          { kind: 'gain_power', value: 2 },
+          { kind: 'draw', value: 3 },
+          { kind: 'self_vulnerable', value: 1 },
+        ],
+      },
+    },
+    bm_abyss_condenser: {
+      id: 'bm_abyss_condenser',
+      name: '深渊冷凝器',
+      archetype: 'abyss',
+      type: 'attack',
+      rarity: 'shop',
+      price: 75,
+      cost: 1,
+      target: 'all',
+      vfx: 'abyss',
+      exhaust: false,
+      desc: '清空全部侵蚀，每 10% 对全体敌人造成 6 点伤害，获得 8 点护盾。',
+      effects: [
+        { kind: 'consume_corruption_damage_all', perTen: 6 },
+        { kind: 'shield', value: 8 },
+      ],
+      upgraded: {
+        name: '深渊冷凝器+',
+        cost: 1,
+        desc: '清空全部侵蚀，每 10% 对全体敌人造成 8 点伤害，获得 11 点护盾。',
+        effects: [
+          { kind: 'consume_corruption_damage_all', perTen: 8 },
+          { kind: 'shield', value: 11 },
+        ],
+      },
+    },
+    bm_nano_welder: {
+      id: 'bm_nano_welder',
+      name: '战场焊枪',
+      archetype: 'siege',
+      type: 'skill',
+      rarity: 'shop',
+      price: 65,
+      cost: 1,
+      target: 'all',
+      vfx: 'shield',
+      exhaust: false,
+      desc: '获得 7 点护盾，对全体敌人施加 1 层虚弱，抽 1 张牌。',
+      effects: [
+        { kind: 'shield', value: 7 },
+        { kind: 'apply_weak', value: 1 },
+        { kind: 'draw', value: 1 },
+      ],
+      upgraded: {
+        name: '战场焊枪+',
+        cost: 1,
+        desc: '获得 10 点护盾，对全体敌人施加 2 层虚弱，抽 1 张牌。',
+        effects: [
+          { kind: 'shield', value: 10 },
+          { kind: 'apply_weak', value: 2 },
+          { kind: 'draw', value: 1 },
+        ],
+      },
+    },
+    bm_sonar_prism: {
+      id: 'bm_sonar_prism',
+      name: '黑市声呐棱镜',
+      archetype: 'sonar',
+      type: 'attack',
+      rarity: 'shop',
+      price: 70,
+      cost: 1,
+      target: 'all',
+      vfx: 'sonar',
+      exhaust: false,
+      desc: '对全体敌人造成 6 点伤害，施加 2 层易伤，净化 10% 侵蚀。',
+      effects: [
+        { kind: 'damage_all', value: 6 },
+        { kind: 'apply_vulnerable', value: 2 },
+        { kind: 'purify', value: 10 },
+      ],
+      upgraded: {
+        name: '黑市声呐棱镜+',
+        cost: 1,
+        desc: '对全体敌人造成 8 点伤害，施加 2 层易伤，净化 15% 侵蚀。',
+        effects: [
+          { kind: 'damage_all', value: 8 },
+          { kind: 'apply_vulnerable', value: 2 },
+          { kind: 'purify', value: 15 },
+        ],
+      },
+    },
+    bm_void_capacitor: {
+      id: 'bm_void_capacitor',
+      name: '虚空电容',
+      archetype: 'overload',
+      type: 'skill',
+      rarity: 'shop',
+      price: 65,
+      cost: 0,
+      target: 'self',
+      vfx: 'abyss',
+      exhaust: false,
+      desc: '侵蚀 +20%，回复 1 点电力，核心自损 3 HP。',
+      effects: [
+        { kind: 'add_corruption', value: 20 },
+        { kind: 'gain_power', value: 1 },
+        { kind: 'self_damage', value: 3 },
+      ],
+      upgraded: {
+        name: '虚空电容+',
+        cost: 0,
+        desc: '侵蚀 +20%，回复 2 点电力，核心自损 3 HP。',
+        effects: [
+          { kind: 'add_corruption', value: 20 },
+          { kind: 'gain_power', value: 2 },
+          { kind: 'self_damage', value: 3 },
+        ],
+      },
+    },
+    bm_emergency_hull: {
+      id: 'bm_emergency_hull',
+      name: '应急钛合金板',
+      archetype: 'siege',
+      type: 'skill',
+      rarity: 'shop',
+      price: 75,
+      cost: 2,
+      resonantCost: 1,
+      target: 'self',
+      vfx: 'shield',
+      exhaust: true,
+      desc: '获得 18 点护盾，恢复 8 点生命，净化 15% 侵蚀。消耗。',
+      effects: [
+        { kind: 'shield', value: 18 },
+        { kind: 'heal', value: 8 },
+        { kind: 'purify', value: 15 },
+      ],
+      upgraded: {
+        name: '应急钛合金板+',
+        cost: 2,
+        resonantCost: 1,
+        desc: '获得 24 点护盾，恢复 12 点生命，净化 20% 侵蚀。消耗。',
+        effects: [
+          { kind: 'shield', value: 24 },
+          { kind: 'heal', value: 12 },
+          { kind: 'purify', value: 20 },
+        ],
+      },
+    },
+  });
+
+  const BLACK_MARKET_ORDER = deepFreeze(Object.keys(BLACK_MARKET_CARDS));
   const CARD_ORDER = deepFreeze(Object.keys(CARDS));
   const STARTER_DECK = deepFreeze([
     'pulse_shot',
@@ -1442,6 +1722,8 @@
         card = CARDS[id];
       } else if (Object.hasOwn(STATUS_CARDS, id)) {
         card = STATUS_CARDS[id];
+      } else if (Object.hasOwn(BLACK_MARKET_CARDS, id)) {
+        card = BLACK_MARKET_CARDS[id];
       }
     }
     if (!card) return null;
@@ -1479,14 +1761,38 @@
     return shuffled.slice(0, n);
   }
 
+  function drawShopChoices(count = 3, rng = Math.random, excludeIds = []) {
+    const excluded = new Set(Array.isArray(excludeIds) ? excludeIds : []);
+    const pool = BLACK_MARKET_ORDER.filter((id) => !excluded.has(id));
+    const safeCount = Number.isFinite(count) ? count : 3;
+    const n = Math.max(0, Math.min(pool.length, Math.floor(safeCount)));
+    const shuffled = pool.slice();
+    const random = typeof rng === 'function' ? rng : Math.random;
+
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const sample = random();
+      const raw = Number.isFinite(sample) ? sample : 0;
+      const clamped = Math.max(0, Math.min(raw, 1 - Number.EPSILON));
+      const j = Math.floor(clamped * (i + 1));
+      const tmp = shuffled[i];
+      shuffled[i] = shuffled[j];
+      shuffled[j] = tmp;
+    }
+
+    return shuffled.slice(0, n);
+  }
+
   const API = {
     ARCHETYPES,
     CARDS,
     STATUS_CARDS,
+    BLACK_MARKET_CARDS,
+    BLACK_MARKET_ORDER,
     CARD_ORDER,
     STARTER_DECK,
     getCardDef,
     drawRewardChoices,
+    drawShopChoices,
   };
 
   globalThis.AbyssCards = API;
