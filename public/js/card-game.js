@@ -1376,18 +1376,27 @@
     const viewport = $('route-scroll-viewport');
     if (!canvas) return null;
     try {
-      mapScroll3D = window.AbyssMapScroll3D.createMapScrollStage({
-        canvas,
+      mapScroll3D = window.AbyssMapScroll3D.createMapScrollStage(canvas, {
         onPose: ({ rotXDeg, rotYDeg }) => {
-          if (viewport) viewport.style.transform = `rotateX(${rotXDeg * 0.45}deg) rotateY(${rotYDeg * 0.45}deg)`;
+          if (viewport) viewport.style.transform = `rotateX(${rotXDeg * 0.5}deg) rotateY(${rotYDeg * 0.5}deg)`;
         },
       });
-      mapScroll3D.setOrientation(true);
+      if (mapScroll3D) mapScroll3D.setOrientation(true);
     } catch (_) {
       mapScroll3D = null;
     }
     return mapScroll3D;
   }
+
+  window.addEventListener('abyss-map-scroll-ready', () => {
+    if (!$('map-modal').hidden) {
+      const s3d = ensureMapScroll3D();
+      if (s3d) {
+        s3d.resize();
+        s3d.startUnroll();
+      }
+    }
+  });
 
   function closeMapModal() {
     $('map-modal').hidden = true;
