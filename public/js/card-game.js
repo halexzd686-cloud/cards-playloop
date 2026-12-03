@@ -1330,6 +1330,7 @@
     $('map-title').textContent = peekMode ? '当前海域分支航线（预览模式）' : '选择下一段潜航航线';
     $('map-close-btn').hidden = !peekMode;
 
+    const mapNodes = Array.isArray(run.map) ? run.map : (run.map?.nodes || []);
     const availSet = new Set(peekMode ? [] : Run.getAvailableNodeIds(run));
     const colsWrap = $('route-cols');
     colsWrap.replaceChildren();
@@ -1338,7 +1339,7 @@
     for (let c = 0; c <= 5; c++) {
       const colDiv = document.createElement('div');
       colDiv.className = 'route-col';
-      const colNodes = run.map.nodes.filter((n) => n.col === c).sort((a, b) => a.row - b.row);
+      const colNodes = mapNodes.filter((n) => n.col === c).sort((a, b) => a.row - b.row);
       for (const node of colNodes) {
         const meta = Run.NODE_TYPES[node.type] || { icon: '⚔️', name: '遭遇', desc: '' };
         const isAvail = availSet.has(node.id);
@@ -1365,7 +1366,7 @@
       const svg = $('route-svg');
       svg.setAttribute('viewBox', `0 0 ${chartRect.width} ${chartRect.height}`);
       svg.replaceChildren();
-      for (const node of run.map.nodes) {
+      for (const node of mapNodes) {
         const fromEl = nodeElMap.get(node.id);
         if (!fromEl) continue;
         const fr = fromEl.getBoundingClientRect();
@@ -1383,7 +1384,7 @@
           line.setAttribute('x2', x2);
           line.setAttribute('y2', y2);
           const highlight = run.currentNodeId === node.id && availSet.has(nextId);
-          const passed = node.visited && run.map.nodes.find((n) => n.id === nextId)?.visited;
+          const passed = node.visited && mapNodes.find((n) => n.id === nextId)?.visited;
           line.setAttribute('stroke', highlight ? '#ffd166' : passed ? '#62e8ff' : 'rgba(120, 175, 195, 0.28)');
           line.setAttribute('stroke-width', highlight ? '3.2' : passed ? '2.5' : '1.8');
           if (!highlight && !passed) line.setAttribute('stroke-dasharray', '6 5');
@@ -1496,7 +1497,7 @@
   }
 
   function openEventModal() {
-    activeEvent = Run.drawRunEvent(run);
+    activeEvent = Run.drawRunEvent(run) || Run.RUN_EVENTS[0];
     $('event-icon').textContent = activeEvent.icon;
     $('event-title').textContent = activeEvent.title;
     $('event-desc').textContent = activeEvent.desc;
