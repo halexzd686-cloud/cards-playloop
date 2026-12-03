@@ -68,7 +68,19 @@
     node.style.color = color;
     node.textContent = text;
     $('float-layer').append(node);
-    setTimeout(() => node.remove(), 740);
+    setTimeout(() => node.remove(), 1080);
+  }
+
+  let bannerTimer = null;
+  function showPhaseBanner(text, variant = 'abyss') {
+    const el = $('phase-banner');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `phase-banner${variant === 'purify' ? ' purify' : ''}`;
+    el.hidden = false;
+    void el.offsetWidth;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => { el.hidden = true; }, 1680);
   }
 
   function triggerShake(heavy = false) {
@@ -91,44 +103,44 @@
   function spawnSparks(x, y, color, count = 18, speedScale = 1) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = (2.2 + Math.random() * 6.5) * speedScale;
+      const spd = (1.8 + Math.random() * 5.2) * speedScale;
       activeSparks.push({
         x, y,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
-        r: 2 + Math.random() * 3.2,
+        r: 2.2 + Math.random() * 3.4,
         color,
         alpha: 1,
-        decay: 0.022 + Math.random() * 0.016,
+        decay: 0.014 + Math.random() * 0.011,
       });
     }
   }
 
   function spawnHexShield(x, y, color = '#62e8ff') {
-    activeZones.push({ kind: 'hex_shield', x, y, r: 96, color, alpha: 1, t: 0, dur: 0.56 });
-    activeRings.push({ x, y, r: 44, maxR: 145, color, alpha: 0.95, decay: 0.026, width: 4 });
-    spawnSparks(x, y, color, 22, 0.9);
+    activeZones.push({ kind: 'hex_shield', x, y, r: 98, color, alpha: 1, t: 0, dur: 0.96 });
+    activeRings.push({ x, y, r: 44, maxR: 155, color, alpha: 0.95, decay: 0.017, width: 4.5 });
+    spawnSparks(x, y, color, 24, 0.85);
   }
 
   function spawnPurifyPillar(x, y) {
-    activeZones.push({ kind: 'purify_pillar', x, y, r: 72, color: '#62e8ff', alpha: 1, t: 0, dur: 0.62 });
-    spawnSparks(x, y, '#bff8ff', 24, 1.1);
+    activeZones.push({ kind: 'purify_pillar', x, y, r: 78, color: '#62e8ff', alpha: 1, t: 0, dur: 1.05 });
+    spawnSparks(x, y, '#bff8ff', 28, 1.0);
   }
 
   function spawnHealHelix(x, y) {
-    activeZones.push({ kind: 'heal_helix', x, y, r: 76, color: '#4ef29b', alpha: 1, t: 0, dur: 0.68 });
-    spawnSparks(x, y, '#6effb8', 22, 0.85);
+    activeZones.push({ kind: 'heal_helix', x, y, r: 78, color: '#4ef29b', alpha: 1, t: 0, dur: 1.1 });
+    spawnSparks(x, y, '#6effb8', 24, 0.8);
   }
 
   function spawnAbyssContract(x, y) {
-    activeRings.push({ x, y, r: 280, maxR: 28, color: '#c084fc', alpha: 0.95, decay: 0.028, width: 5 });
-    activeZones.push({ kind: 'vortex', x, y, r: 95, color: '#c084fc', alpha: 0.95, t: 0, dur: 0.58 });
+    activeRings.push({ x, y, r: 290, maxR: 26, color: '#c084fc', alpha: 0.98, decay: 0.018, width: 5.5 });
+    activeZones.push({ kind: 'vortex', x, y, r: 102, color: '#c084fc', alpha: 0.98, t: 0, dur: 1.02 });
     triggerEdgeFlash('purple');
   }
 
   function spawnCoreCharge(x, y, color) {
-    activeRings.push({ x, y, r: 70, maxR: 16, color, alpha: 0.9, decay: 0.07, width: 3.5 });
-    spawnSparks(x, y, color, 8, 0.55);
+    activeRings.push({ x, y, r: 76, maxR: 16, color, alpha: 0.92, decay: 0.042, width: 4 });
+    spawnSparks(x, y, color, 10, 0.5);
   }
 
   function triggerImpact(targetEl, tPos, col, ev) {
@@ -140,24 +152,24 @@
     const isHeavy = ev.vfx === 'torpedo' || ev.vfx === 'laser' || ev.vfx === 'abyss' || ev.amount >= 14;
     activeRings.push({
       x: tPos.x, y: tPos.y,
-      r: 12, maxR: isHeavy ? 118 : 72,
-      color: col, alpha: 1, decay: 0.026, width: isHeavy ? 5 : 3.5,
+      r: 12, maxR: isHeavy ? 128 : 80,
+      color: col, alpha: 1, decay: 0.017, width: isHeavy ? 5.5 : 3.8,
     });
     if (isHeavy) {
       activeRings.push({
         x: tPos.x, y: tPos.y,
-        r: 6, maxR: 76,
-        color: '#ffffff', alpha: 0.9, decay: 0.04, width: 2.5,
+        r: 6, maxR: 84,
+        color: '#ffffff', alpha: 0.92, decay: 0.025, width: 3,
       });
     }
     if (ev.vfx === 'acid') {
-      activeZones.push({ kind: 'acid', x: tPos.x, y: tPos.y + 42, r: 66, color: '#9dff4a', alpha: 1, t: 0, dur: 0.78 });
+      activeZones.push({ kind: 'acid', x: tPos.x, y: tPos.y + 42, r: 70, color: '#9dff4a', alpha: 1, t: 0, dur: 1.18 });
     } else if (ev.vfx === 'gravity') {
-      activeZones.push({ kind: 'vortex', x: tPos.x, y: tPos.y, r: 84, color: '#9d7bff', alpha: 1, t: 0, dur: 0.78 });
+      activeZones.push({ kind: 'vortex', x: tPos.x, y: tPos.y, r: 90, color: '#9d7bff', alpha: 1, t: 0, dur: 1.18 });
     } else if (ev.vfx === 'abyss') {
-      activeSlashes.push({ x: tPos.x, y: tPos.y, color: '#e879f9', size: 78, alpha: 1, decay: 0.028, cross: true });
+      activeSlashes.push({ x: tPos.x, y: tPos.y, color: '#e879f9', size: 84, alpha: 1, decay: 0.017, cross: true });
     }
-    spawnSparks(tPos.x, tPos.y, col, isHeavy ? 32 : 18, isHeavy ? 1.3 : 1);
+    spawnSparks(tPos.x, tPos.y, col, isHeavy ? 34 : 20, isHeavy ? 1.2 : 0.95);
     spawnFloatNum(targetEl, `-${ev.amount}`, ev.shieldBroken ? '#62e8ff' : isHeavy ? '#ff8c4c' : '#ffd166');
     triggerShake(isHeavy);
   }
@@ -188,9 +200,19 @@
       spawnPurifyPillar(c.x, c.y);
       spawnFloatNum(coreEl, `净化 ${corruptDelta}%`, '#7ef6ff');
       audio?.playUiClick?.();
+      if (prevPlayer.corruption >= 50 && nextPlayer.corruption < 50) {
+        showPhaseBanner('✨ 深渊净化 · 核心回归稳定态', 'purify');
+      }
     } else if (corruptDelta > 0) {
       spawnAbyssContract(c.x, c.y);
       spawnFloatNum(coreEl, `侵蚀 +${corruptDelta}%`, '#e879f9');
+      if (prevPlayer.corruption < 50 && nextPlayer.corruption >= 50) {
+        showPhaseBanner('⚡ 深渊共鸣觉醒 · 全攻击伤害 +35%！', 'abyss');
+        activeRings.push({ x: c.x, y: c.y, r: 30, maxR: 260, color: '#e879f9', alpha: 1, decay: 0.015, width: 6 });
+        audio?.playUpgrade?.();
+      } else if (prevPlayer.corruption < 80 && nextPlayer.corruption >= 80) {
+        showPhaseBanner('⚠️ 侵蚀临近临界点 · 100% 将反噬 -12 HP！', 'abyss');
+      }
     }
     if (hasPowerGain) {
       const orbPos = getCenterInStage($('power-orb'));
@@ -242,7 +264,7 @@
     }
 
     hits.forEach((ev, idx) => {
-      const delay = 100 + idx * 120;
+      const delay = 150 + idx * 180;
       setTimeout(() => {
         const targetEl = enemyDomMap.get(ev.targetId);
         if (!targetEl) return;
@@ -254,30 +276,30 @@
           // Thin aiming lock beam -> thick blinding welding laser!
           activeBeams.push({
             x1: corePos.x + 52, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-            color: '#ff9eb8', jagged: false, width: 2, alpha: 0.9, decay: 0.08,
+            color: '#ff9eb8', jagged: false, width: 2.5, alpha: 0.95, decay: 0.048,
           });
           setTimeout(() => {
             activeBeams.push({
               x1: corePos.x + 52, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-              color: col, jagged: false, width: 16, alpha: 1, decay: 0.026,
+              color: col, jagged: false, width: 18, alpha: 1, decay: 0.015,
             });
             triggerImpact(targetEl, tPos, col, ev);
-          }, 110);
+          }, 190);
         } else if (ev.vfx === 'emp' || ev.vfx === 'abyss') {
           activeBeams.push({
             x1: corePos.x + 52, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-            color: col, jagged: true, width: 8, alpha: 1, decay: 0.025,
+            color: col, jagged: true, width: 9, alpha: 1, decay: 0.016,
           });
           triggerImpact(targetEl, tPos, col, ev);
         } else {
-          // Slower, dramatic, clearly readable flying projectile (~280-340ms flight!)
+          // Slower, dramatic, clearly readable flying projectile (~400-550ms flight!)
           activeProjectiles.push({
             sx: corePos.x + 52, sy: corePos.y,
             tx: tPos.x, ty: tPos.y,
             t: 0,
-            speed: ev.vfx === 'torpedo' ? 0.048 : ev.vfx === 'acid' || ev.vfx === 'gravity' ? 0.052 : 0.068,
-            arc: ev.vfx === 'torpedo' ? 68 : ev.vfx === 'acid' ? 52 : 18,
-            r: ev.vfx === 'torpedo' ? 11 : ev.vfx === 'gravity' ? 10 : 7,
+            speed: ev.vfx === 'torpedo' ? 0.030 : ev.vfx === 'acid' || ev.vfx === 'gravity' ? 0.034 : 0.042,
+            arc: ev.vfx === 'torpedo' ? 76 : ev.vfx === 'acid' ? 56 : 22,
+            r: ev.vfx === 'torpedo' ? 12 : ev.vfx === 'gravity' ? 11 : 8,
             color: col,
             onHit: () => triggerImpact(targetEl, tPos, col, ev),
           });
@@ -285,7 +307,7 @@
       }, delay);
     });
 
-    // 3. Staggered Enemy Turn Choreography (440ms per enemy!)
+    // 3. Staggered Enemy Turn Choreography (600ms per enemy!)
     const enemyActs = (events || []).filter((e) => e.kind === 'enemy_action');
     const rangedKinds = new Set(['jelly', 'eel', 'jammer', 'phantom', 'splitter', 'boss_siren']);
     let runningShield = prevPlayer ? prevPlayer.shield : 0;
@@ -298,7 +320,7 @@
 
         // Enemy defend shield wall
         if (ev.intentKind === 'defend' || ev.intentKind === 'attack_defend') {
-          activeZones.push({ kind: 'enemy_shield', x: ePos.x - 42, y: ePos.y, r: 54, color: '#62e8ff', alpha: 1, t: 0, dur: 0.55 });
+          activeZones.push({ kind: 'enemy_shield', x: ePos.x - 42, y: ePos.y, r: 56, color: '#62e8ff', alpha: 1, t: 0, dur: 0.95 });
           spawnFloatNum(eEl, '+护盾 🛡️', '#62e8ff');
           audio?.playUiClick?.();
         }
@@ -307,7 +329,7 @@
         if (ev.intentKind === 'corrupt') {
           activeBeams.push({
             x1: ePos.x - 36, y1: ePos.y, x2: corePos.x + 32, y2: corePos.y,
-            color: '#c084fc', jagged: true, width: 9, alpha: 1, decay: 0.024,
+            color: '#c084fc', jagged: true, width: 10, alpha: 1, decay: 0.016,
           });
           triggerEdgeFlash('purple');
           spawnFloatNum(coreEl, '深渊侵蚀!', '#e879f9');
@@ -329,9 +351,9 @@
               coreEl.classList.remove('hit');
               void coreEl.offsetWidth;
               coreEl.classList.add('hit');
-              activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff4757', size: 86, alpha: 1, decay: 0.028, cross: true });
-              activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 110, color: '#ff4757', alpha: 0.95, decay: 0.03, width: 4.5 });
-              spawnSparks(corePos.x, corePos.y, '#ff5c6c', 26, 1.25);
+              activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff4757', size: 92, alpha: 1, decay: 0.017, cross: true });
+              activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 120, color: '#ff4757', alpha: 0.95, decay: 0.019, width: 5 });
+              spawnSparks(corePos.x, corePos.y, '#ff5c6c', 28, 1.15);
               spawnFloatNum(coreEl, `-${hpDmg}`, '#ff5c6c');
               triggerShake(hpDmg >= 12);
               triggerEdgeFlash('red');
@@ -349,15 +371,15 @@
             activeProjectiles.push({
               sx: ePos.x - 42, sy: ePos.y,
               tx: corePos.x + 20, ty: corePos.y,
-              t: 0, speed: 0.055, arc: 34, r: 9.5,
+              t: 0, speed: 0.034, arc: 38, r: 10.5,
               color: ev.intentKind === 'corrupt' ? '#c084fc' : '#ff5c8a',
               onHit: deliverHit,
             });
           } else {
-            setTimeout(deliverHit, 130);
+            setTimeout(deliverHit, 230);
           }
         }
-      }, idx * 440);
+      }, idx * 600);
     });
 
     for (const ev of events || []) {
@@ -605,9 +627,30 @@
       vfxCtx.arc(rg.x, rg.y, Math.max(2, rg.r), 0, Math.PI * 2);
       vfxCtx.stroke();
       vfxCtx.restore();
-      rg.r += (rg.maxR - rg.r) * 0.14;
-      rg.alpha -= rg.decay || 0.032;
+      rg.r += (rg.maxR - rg.r) * 0.09;
+      rg.alpha -= rg.decay || 0.02;
       if (rg.alpha <= 0) activeRings.splice(i, 1);
+    }
+
+    // Ambient abyssal sparks rising from core when in Resonance (>=50%) or Critical (>=80%)
+    if (battle && battle.player && battle.player.corruption >= 50) {
+      const rate = battle.player.corruption >= 80 ? 0.35 : 0.16;
+      if (Math.random() < rate) {
+        const coreEl = $('player-core-rig');
+        if (coreEl) {
+          const c = getCenterInStage(coreEl);
+          activeSparks.push({
+            x: c.x + (Math.random() - 0.5) * 90,
+            y: c.y + 20 + (Math.random() - 0.5) * 40,
+            vx: (Math.random() - 0.5) * 0.7,
+            vy: -(0.9 + Math.random() * 1.4),
+            r: 2 + Math.random() * 2.5,
+            color: battle.player.corruption >= 80 ? '#ff4d6d' : '#d876ff',
+            alpha: 0.9,
+            decay: 0.016,
+          });
+        }
+      }
     }
 
     requestAnimationFrame(renderVfxLoop);
@@ -623,11 +666,12 @@
     return { text: '行动中', cls: '' };
   }
 
-  function createCardElement(cardInst, def, { playable = true, index = -1, total = 1 } = {}) {
+  function createCardElement(cardInst, def, { playable = true, index = -1, total = 1, resonantBoost = false } = {}) {
     const arch = Cards.ARCHETYPES[def.archetype] || { name: '通用', color: '#3fe0c4', icon: '◆' };
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `protocol-card${playable ? '' : ' unplayable'}`;
+    const isBoosted = resonantBoost && def.type === 'attack';
+    btn.className = `protocol-card${playable ? '' : ' unplayable'}${isBoosted ? ' resonant-boost' : ''}`;
     btn.style.setProperty('--card-accent', arch.color);
     if (index >= 0) {
       const mid = (total - 1) / 2;
@@ -637,6 +681,7 @@
     }
     const typeLabel = def.type === 'attack' ? '攻击' : def.type === 'skill' ? '战术' : '能力';
     btn.innerHTML = `
+      ${isBoosted ? '<span class="card-boost-tag">⚡+35%</span>' : ''}
       <div class="card-top">
         <span class="card-cost">${def.cost}</span>
         <span class="card-type-tag">${arch.icon} ${typeLabel}</span>
@@ -767,11 +812,27 @@
     $('player-shield-text').textContent = String(player.shield);
     $('core-shield-ring').hidden = player.shield <= 0;
 
-    $('corrupt-text').textContent = `${player.corruption}%`;
-    $('corrupt-fill').style.width = `${Math.min(100, player.corruption)}%`;
-    const isResonant = player.corruption >= 50;
+    const corrupt = player.corruption;
+    const isResonant = corrupt >= 50;
+    const isCritical = corrupt >= 80;
+    const tier = isCritical ? 'critical' : isResonant ? 'resonant' : 'normal';
+    $('deck-app').dataset.corruptTier = tier;
+    $('corrupt-text').textContent = isCritical
+      ? `${corrupt}% · 临界危险`
+      : isResonant
+        ? `${corrupt}% · 深渊共鸣`
+        : `${corrupt}% · 净化稳定`;
+    $('corrupt-fill').style.width = `${Math.min(100, corrupt)}%`;
     $('corrupt-box').classList.toggle('resonant', isResonant);
-    $('resonance-badge').hidden = !isResonant;
+    $('corrupt-box').classList.toggle('critical', isCritical);
+    const resBadge = $('resonance-badge');
+    resBadge.hidden = false;
+    resBadge.className = `resonance-badge${isCritical ? ' critical' : isResonant ? '' : ' stable'}`;
+    resBadge.textContent = isCritical
+      ? `⚠️ 临界过载 ${corrupt}% · 满100%反噬 -12HP`
+      : isResonant
+        ? '🟣 深渊共鸣觉醒 · 全攻击伤害 +35%'
+        : '🔵 净化稳定 · 侵蚀 ≥50% 激活攻击 +35%';
 
     $('power-text').textContent = `${player.power} / ${player.maxPower}`;
     $('draw-count').textContent = String(battle.drawPile.length);
@@ -811,7 +872,7 @@
       const def = Cards.getCardDef(cardInst.id, cardInst.upgraded);
       if (!def) return;
       const playable = battle.phase === 'player' && !busyTurn && player.power >= def.cost;
-      const el = createCardElement(cardInst, def, { playable, index: idx, total });
+      const el = createCardElement(cardInst, def, { playable, index: idx, total, resonantBoost: isResonant });
       if (dealAnim) {
         el.classList.add('deal-in');
         el.style.animationDelay = `${idx * 45}ms`;
@@ -912,7 +973,14 @@
   }
 
   function startNewRun() {
-    runDeck = Cards.STARTER_DECK.map((id) => ({ id, upgraded: false }));
+    // Showcase Purification <-> Abyss Corruption push-pull from Turn 1!
+    const v81Starter = [
+      'pulse_shot', 'pulse_shot',
+      'void_lance', 'abyss_whisper',
+      'nano_shield', 'nano_shield', 'nano_shield',
+      'sonar_ping', 'purify_beam', 'torpedo_salvo',
+    ];
+    runDeck = v81Starter.map((id) => ({ id, upgraded: false }));
     playerHp = playerMaxHp;
     $('reward-modal').hidden = true;
     $('end-modal').hidden = true;
@@ -935,7 +1003,7 @@
       busyTurn = false;
       render({ dealAnim: true });
       checkBattleEnd();
-    }, Math.max(360, enemyActCount * 440 + 300));
+    }, Math.max(520, enemyActCount * 600 + 480));
   });
 
   $('skip-reward-btn').addEventListener('click', () => {

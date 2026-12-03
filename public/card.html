@@ -37,10 +37,10 @@
         <div class="vital-box corrupt-box" id="corrupt-box" title="侵蚀度 ≥50% 全攻击伤害 +35%；达到 100% 触发深渊反噬 (-12 HP)">
           <div class="vital-head">
             <span>净化 ⇄ 深渊侵蚀</span>
-            <strong id="corrupt-text">0%</strong>
+            <strong id="corrupt-text">0% · 稳定</strong>
           </div>
           <div class="vital-track">
-            <div class="corrupt-zone-mark" aria-hidden="true"></div>
+            <div class="corrupt-zone-mark" title="50% 深渊共鸣线" aria-hidden="true"></div>
             <div class="vital-fill corrupt-fill" id="corrupt-fill"></div>
           </div>
         </div>
@@ -65,10 +65,11 @@
           <div class="core-shield-ring" id="core-shield-ring" hidden></div>
           <span class="core-tag">ABYSS-07 核心</span>
         </div>
-        <div class="resonance-badge" id="resonance-badge" hidden>⚡ 深渊共鸣 · 伤害 +35%</div>
+        <div class="resonance-badge stable" id="resonance-badge">🔵 净化稳定 · 侵蚀 ≥50% 攻击 +35%</div>
       </div>
 
       <div class="enemies-row" id="enemies-row" aria-label="深海敌军"></div>
+      <div class="phase-banner" id="phase-banner" hidden></div>
       <div class="float-layer" id="float-layer" aria-hidden="true"></div>
     </section>
 
