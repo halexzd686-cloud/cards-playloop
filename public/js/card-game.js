@@ -337,121 +337,129 @@
           spawnFloatNum(coreEl, '深渊侵蚀!', '#e879f9');
         }
 
-        // Enemy attack (ranged bio-orb OR melee crimson claw slash!)
+        // Enemy attack (ranged bio-orb OR melee crimson claw slash, WITH true multi-hit choreography!)
         if (ev.amount > 0) {
           const isRanged = eData && rangedKinds.has(eData.templateId);
-          const blocked = runningShield >= ev.amount;
-          const hpDmg = Math.max(0, ev.amount - runningShield);
-          runningShield = Math.max(0, runningShield - ev.amount);
-
           const tid = eData?.templateId || '';
-          const deliverHit = () => {
-            if (blocked) {
-              spawnHexShield(corePos.x, corePos.y, '#62e8ff');
-              spawnFloatNum(coreEl, `格挡 ${ev.amount}!`, '#7ef6ff');
-              audio?.playUpgrade?.();
-            } else {
-              coreEl.classList.remove('hit');
-              void coreEl.offsetWidth;
-              coreEl.classList.add('hit');
+          const hitCount = ev.intentKind === 'multi_attack' ? Math.max(2, eData?.intent?.hits || 2) : 1;
+          const perHitTotal = Math.max(1, Math.round(ev.amount / hitCount));
 
-              // Distinct per-species impact VFX on the player core!
-              if (tid === 'eel') {
-                for (let b = 0; b < 3; b++) {
-                  const ang = (Math.PI * 2 * b) / 3 + Math.random();
-                  activeBeams.push({
-                    x1: corePos.x + Math.cos(ang) * 76, y1: corePos.y + Math.sin(ang) * 76,
-                    x2: corePos.x - Math.cos(ang) * 76, y2: corePos.y - Math.sin(ang) * 76,
-                    color: '#38e8ff', jagged: true, width: 5, alpha: 1, decay: 0.022,
-                  });
-                }
-                activeRings.push({ x: corePos.x, y: corePos.y, r: 14, maxR: 115, color: '#38e8ff', alpha: 0.95, decay: 0.02, width: 4 });
-                spawnSparks(corePos.x, corePos.y, '#7ef6ff', 26, 1.2);
-              } else if (tid === 'jelly' || tid === 'splitter') {
-                activeZones.push({ kind: 'acid', x: corePos.x, y: corePos.y + 32, r: 84, color: '#52ff9b', alpha: 1, t: 0, dur: 1.05 });
-                activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 118, color: '#52ff9b', alpha: 0.92, decay: 0.019, width: 5 });
-                spawnSparks(corePos.x, corePos.y, '#9dff4a', 26, 1.05);
-              } else if (tid === 'jammer') {
-                activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 145, color: '#ff4757', alpha: 0.95, decay: 0.018, width: 6 });
-                activeRings.push({ x: corePos.x, y: corePos.y, r: 44, maxR: 98, color: '#ffffff', alpha: 0.9, decay: 0.025, width: 3 });
-                spawnSparks(corePos.x, corePos.y, '#ff8594', 22, 1.3);
-              } else if (tid === 'phantom' || tid === 'boss_siren') {
-                activeZones.push({ kind: 'vortex', x: corePos.x, y: corePos.y, r: 92, color: '#c084fc', alpha: 0.95, t: 0, dur: 0.92 });
-                activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#e879f9', size: 96, alpha: 1, decay: 0.017, cross: true });
-                spawnSparks(corePos.x, corePos.y, '#e879f9', 28, 1.15);
-              } else if (tid === 'giant' || tid === 'boss_leviathan') {
-                activeRings.push({ x: corePos.x, y: corePos.y, r: 22, maxR: 190, color: '#ff3b5c', alpha: 1, decay: 0.015, width: 8 });
-                activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 125, color: '#ffd166', alpha: 0.95, decay: 0.02, width: 4.5 });
-                activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff3b5c', size: 108, alpha: 1, decay: 0.015, cross: true });
-                spawnSparks(corePos.x, corePos.y, '#ff9848', 38, 1.45);
+          const fireSingleEnemyStrike = (strikeAmt) => {
+            const blocked = runningShield >= strikeAmt;
+            const hpDmg = Math.max(0, strikeAmt - runningShield);
+            runningShield = Math.max(0, runningShield - strikeAmt);
+
+            const deliverHit = () => {
+              if (blocked) {
+                spawnHexShield(corePos.x, corePos.y, '#62e8ff');
+                spawnFloatNum(coreEl, `格挡 ${strikeAmt}!`, '#7ef6ff');
+                audio?.playUpgrade?.();
               } else {
-                // crab / aegis heavy metallic pincer crunch
-                activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff7b3b', size: 84, alpha: 1, decay: 0.018, cross: true });
-                activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 112, color: '#ff9848', alpha: 0.95, decay: 0.02, width: 4.5 });
-                spawnSparks(corePos.x, corePos.y, '#ffd166', 24, 1.15);
-              }
+                coreEl.classList.remove('hit');
+                void coreEl.offsetWidth;
+                coreEl.classList.add('hit');
 
-              spawnFloatNum(coreEl, `-${hpDmg}`, '#ff5c6c');
-              triggerShake(hpDmg >= 12 || tid === 'giant' || tid === 'boss_leviathan');
-              triggerEdgeFlash(tid === 'phantom' || tid === 'boss_siren' ? 'purple' : 'red');
-              audio?.playCoreHit?.();
+                // Distinct per-species impact VFX on the player core!
+                if (tid === 'eel' || tid === 'elite_volt_matriarch') {
+                  for (let b = 0; b < 3; b++) {
+                    const ang = (Math.PI * 2 * b) / 3 + Math.random();
+                    activeBeams.push({
+                      x1: corePos.x + Math.cos(ang) * 76, y1: corePos.y + Math.sin(ang) * 76,
+                      x2: corePos.x - Math.cos(ang) * 76, y2: corePos.y - Math.sin(ang) * 76,
+                      color: '#38e8ff', jagged: true, width: 5, alpha: 1, decay: 0.022,
+                    });
+                  }
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 14, maxR: 115, color: '#38e8ff', alpha: 0.95, decay: 0.02, width: 4 });
+                  spawnSparks(corePos.x, corePos.y, '#7ef6ff', 26, 1.2);
+                } else if (tid === 'jelly' || tid === 'splitter' || tid === 'elite_bone_swarm') {
+                  activeZones.push({ kind: 'acid', x: corePos.x, y: corePos.y + 32, r: 84, color: '#52ff9b', alpha: 1, t: 0, dur: 1.05 });
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 118, color: '#52ff9b', alpha: 0.92, decay: 0.019, width: 5 });
+                  spawnSparks(corePos.x, corePos.y, '#9dff4a', 26, 1.05);
+                } else if (tid === 'jammer' || tid === 'elite_abyss_weaver') {
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 145, color: '#ff4757', alpha: 0.95, decay: 0.018, width: 6 });
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 44, maxR: 98, color: '#ffffff', alpha: 0.9, decay: 0.025, width: 3 });
+                  spawnSparks(corePos.x, corePos.y, '#ff8594', 22, 1.3);
+                } else if (tid === 'phantom' || tid === 'boss_siren' || tid === 'elite_void_eye' || tid === 'boss_abyss_zero') {
+                  activeZones.push({ kind: 'vortex', x: corePos.x, y: corePos.y, r: 92, color: '#c084fc', alpha: 0.95, t: 0, dur: 0.92 });
+                  activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#e879f9', size: 96, alpha: 1, decay: 0.017, cross: true });
+                  spawnSparks(corePos.x, corePos.y, '#e879f9', 28, 1.15);
+                } else if (tid === 'giant' || tid === 'boss_leviathan' || tid === 'boss_titan' || tid === 'elite_dreadnought') {
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 22, maxR: 190, color: '#ff3b5c', alpha: 1, decay: 0.015, width: 8 });
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 125, color: '#ffd166', alpha: 0.95, decay: 0.02, width: 4.5 });
+                  activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff3b5c', size: 108, alpha: 1, decay: 0.015, cross: true });
+                  spawnSparks(corePos.x, corePos.y, '#ff9848', 38, 1.45);
+                } else {
+                  activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#ff7b3b', size: 84, alpha: 1, decay: 0.018, cross: true });
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 112, color: '#ff9848', alpha: 0.95, decay: 0.02, width: 4.5 });
+                  spawnSparks(corePos.x, corePos.y, '#ffd166', 24, 1.15);
+                }
+
+                spawnFloatNum(coreEl, `-${hpDmg}`, '#ff5c6c');
+                triggerShake(hpDmg >= 12 || tid === 'giant' || tid === 'boss_leviathan' || tid === 'boss_titan');
+                triggerEdgeFlash(tid === 'phantom' || tid === 'boss_siren' || tid === 'boss_abyss_zero' ? 'purple' : 'red');
+                audio?.playCoreHit?.();
+              }
+            };
+
+            if (eEl) {
+              eEl.classList.remove('lunge');
+              void eEl.offsetWidth;
+              eEl.classList.add('lunge');
+            }
+
+            if (ev.intentKind === 'boss_tidal_maw') {
+              showPhaseBanner('🌊 利维坦 · 深海吞噬巨浪！', 'abyss');
+              activeRings.push({ x: ePos.x, y: ePos.y, r: 40, maxR: 760, color: '#38bdf8', alpha: 0.95, decay: 0.014, width: 10 });
+              activeRings.push({ x: ePos.x, y: ePos.y, r: 20, maxR: 620, color: '#ff3b5c', alpha: 0.9, decay: 0.016, width: 7 });
+              setTimeout(() => { triggerShake(true); deliverHit(); }, 300);
+            } else if (ev.intentKind === 'boss_siren_song') {
+              showPhaseBanner('🧜‍♀️ 深渊歌谣震荡！', 'abyss');
+              for (let w = 0; w < 3; w++) {
+                setTimeout(() => {
+                  activeRings.push({ x: ePos.x, y: ePos.y, r: 24, maxR: 720, color: '#e879f9', alpha: 0.9, decay: 0.015, width: 6 });
+                }, w * 110);
+              }
+              triggerEdgeFlash('purple');
+              setTimeout(deliverHit, 280);
+            } else if (tid === 'eel' || tid === 'elite_volt_matriarch') {
+              activeBeams.push({
+                x1: ePos.x - 36, y1: ePos.y, x2: corePos.x + 26, y2: corePos.y,
+                color: '#38e8ff', jagged: true, width: 8, alpha: 1, decay: 0.017,
+              });
+              setTimeout(deliverHit, 160);
+            } else if (tid === 'jammer' || tid === 'elite_abyss_weaver') {
+              activeRings.push({ x: ePos.x, y: ePos.y, r: 22, maxR: 620, color: '#ff4757', alpha: 0.92, decay: 0.018, width: 5 });
+              setTimeout(deliverHit, 220);
+            } else if (tid === 'jelly' || tid === 'elite_bone_swarm') {
+              activeProjectiles.push({
+                sx: ePos.x - 42, sy: ePos.y,
+                tx: corePos.x + 20, ty: corePos.y,
+                t: 0, speed: 0.036, arc: 48, r: 10.5,
+                color: '#52ff9b',
+                onHit: deliverHit,
+              });
+            } else if (tid === 'phantom' || tid === 'elite_void_eye') {
+              activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#c084fc', size: 96, alpha: 1, decay: 0.016, cross: true });
+              setTimeout(deliverHit, 180);
+            } else if (ev.intentKind === 'heavy_attack') {
+              activeRings.push({ x: corePos.x, y: corePos.y, r: 24, maxR: 220, color: '#ff4757', alpha: 0.98, decay: 0.015, width: 8 });
+              setTimeout(() => { triggerShake(true); deliverHit(); }, 250);
+            } else if (isRanged || tid === 'boss_siren' || tid === 'boss_abyss_zero') {
+              activeProjectiles.push({
+                sx: ePos.x - 42, sy: ePos.y,
+                tx: corePos.x + 20, ty: corePos.y,
+                t: 0, speed: 0.036, arc: 36, r: 10,
+                color: ev.intentKind === 'corrupt' ? '#c084fc' : '#ff5c8a',
+                onHit: deliverHit,
+              });
+            } else {
+              setTimeout(deliverHit, 220);
             }
           };
 
-          if (eEl) {
-            eEl.classList.remove('lunge');
-            void eEl.offsetWidth;
-            eEl.classList.add('lunge');
-          }
-
-          // Per-monster & BOSS signature attack choreography!
-          if (ev.intentKind === 'boss_tidal_maw') {
-            showPhaseBanner('🌊 利维坦 · 深海吞噬巨浪！', 'abyss');
-            activeRings.push({ x: ePos.x, y: ePos.y, r: 40, maxR: 760, color: '#38bdf8', alpha: 0.95, decay: 0.014, width: 10 });
-            activeRings.push({ x: ePos.x, y: ePos.y, r: 20, maxR: 620, color: '#ff3b5c', alpha: 0.9, decay: 0.016, width: 7 });
-            setTimeout(() => { triggerShake(true); deliverHit(); }, 300);
-          } else if (ev.intentKind === 'boss_siren_song') {
-            showPhaseBanner('🧜‍♀️ 深渊塞壬 · 深渊歌谣震荡！', 'abyss');
-            for (let w = 0; w < 3; w++) {
-              setTimeout(() => {
-                activeRings.push({ x: ePos.x, y: ePos.y, r: 24, maxR: 720, color: '#e879f9', alpha: 0.9, decay: 0.015, width: 6 });
-              }, w * 110);
-            }
-            triggerEdgeFlash('purple');
-            setTimeout(deliverHit, 280);
-          } else if (tid === 'eel') {
-            activeBeams.push({
-              x1: ePos.x - 36, y1: ePos.y, x2: corePos.x + 26, y2: corePos.y,
-              color: '#38e8ff', jagged: true, width: 8, alpha: 1, decay: 0.017,
-            });
-            setTimeout(deliverHit, 160);
-          } else if (tid === 'jammer') {
-            activeRings.push({ x: ePos.x, y: ePos.y, r: 22, maxR: 620, color: '#ff4757', alpha: 0.92, decay: 0.018, width: 5 });
-            setTimeout(deliverHit, 220);
-          } else if (tid === 'jelly') {
-            activeProjectiles.push({
-              sx: ePos.x - 42, sy: ePos.y,
-              tx: corePos.x + 20, ty: corePos.y,
-              t: 0, speed: 0.032, arc: 52, r: 11,
-              color: '#52ff9b',
-              onHit: deliverHit,
-            });
-          } else if (tid === 'phantom') {
-            activeSlashes.push({ x: corePos.x, y: corePos.y, color: '#c084fc', size: 96, alpha: 1, decay: 0.016, cross: true });
-            setTimeout(deliverHit, 180);
-          } else if (ev.intentKind === 'heavy_attack') {
-            activeRings.push({ x: corePos.x, y: corePos.y, r: 24, maxR: 220, color: '#ff4757', alpha: 0.98, decay: 0.015, width: 8 });
-            setTimeout(() => { triggerShake(true); deliverHit(); }, 250);
-          } else if (isRanged) {
-            activeProjectiles.push({
-              sx: ePos.x - 42, sy: ePos.y,
-              tx: corePos.x + 20, ty: corePos.y,
-              t: 0, speed: 0.034, arc: 38, r: 10.5,
-              color: ev.intentKind === 'corrupt' ? '#c084fc' : '#ff5c8a',
-              onHit: deliverHit,
-            });
-          } else {
-            setTimeout(deliverHit, 230);
+          for (let h = 0; h < hitCount; h++) {
+            const amt = h === hitCount - 1 ? Math.max(1, ev.amount - perHitTotal * (hitCount - 1)) : perHitTotal;
+            setTimeout(() => fireSingleEnemyStrike(amt), h * 200);
           }
         } else if (ev.intentKind === 'charge' || ev.intentKind === 'boss_charge') {
           activeRings.push({ x: ePos.x, y: ePos.y, r: 110, maxR: 24, color: '#ff4757', alpha: 0.95, decay: 0.018, width: 6 });
@@ -1532,7 +1540,9 @@
     }
   }
 
+  let selectedShopIdx = null;
   function openShopModal() {
+    selectedShopIdx = null;
     activeShop = Run.createShopInventory(run, Cards);
     renderShopModal();
     $('shop-modal').hidden = false;
@@ -1550,24 +1560,46 @@
       const def = Cards.getCardDef(slot.id, false);
       if (!def) return;
       const canBuy = !slot.sold && run.wreckage >= slot.price;
+      const isSelected = selectedShopIdx === idx && canBuy;
       const item = document.createElement('div');
-      item.className = 'shop-item';
+      item.className = `shop-item${isSelected ? ' selected' : ''}`;
       const cardEl = createCardElement({ id: slot.id }, def, { playable: canBuy });
+
       const buyAction = () => {
         const res = Run.buyShopCard(run, activeShop, idx);
         if (!res.ok) return;
         run = res.run;
         activeShop = res.shop;
+        selectedShopIdx = null;
         audio?.playUpgrade?.();
         renderShopModal();
       };
-      if (canBuy) cardEl.addEventListener('click', buyAction);
+
+      if (canBuy) {
+        cardEl.addEventListener('click', () => {
+          selectedShopIdx = isSelected ? null : idx;
+          audio?.playUiClick?.();
+          renderShopModal();
+        });
+      }
+
       const priceBtn = document.createElement('button');
       priceBtn.type = 'button';
-      priceBtn.className = 'shop-price-btn';
+      priceBtn.className = `shop-price-btn${isSelected ? ' confirm-buy' : ''}`;
       priceBtn.disabled = !canBuy;
-      priceBtn.textContent = slot.sold ? '已售罄' : `⚙️ ${slot.price} 残骸`;
-      priceBtn.addEventListener('click', buyAction);
+      priceBtn.textContent = slot.sold
+        ? '已售罄'
+        : isSelected
+          ? `✓ 确认购买 · ⚙️ ${slot.price}`
+          : `⚙️ ${slot.price} 残骸`;
+      priceBtn.addEventListener('click', () => {
+        if (isSelected) buyAction();
+        else if (canBuy) {
+          selectedShopIdx = idx;
+          audio?.playUiClick?.();
+          renderShopModal();
+        }
+      });
       item.append(cardEl, priceBtn);
       (slot.isBlackMarket ? bmWrap : stdWrap).append(item);
     });
@@ -1653,12 +1685,54 @@
     weldSacrificeUid = null;
     $('rest-actions').hidden = false;
     $('rest-picker').hidden = true;
+    $('weld-ceremony').hidden = true;
     $('rest-picker-back').onclick = () => {
       weldSacrificeUid = null;
       $('rest-actions').hidden = false;
       $('rest-picker').hidden = true;
     };
     $('rest-modal').hidden = false;
+  }
+
+  function playWeldCeremony(sacCard, targetCardBefore, targetCardAfter, sigil) {
+    $('rest-picker').hidden = true;
+    $('weld-ceremony').hidden = false;
+    $('weld-done-btn').hidden = true;
+    $('weld-ceremony-title').textContent = '🔥 禁忌焊印献祭仪式进行中...';
+
+    const sacSlot = $('weld-sac-slot');
+    const tgtSlot = $('weld-target-slot');
+    const orb = $('weld-sigil-orb');
+    sacSlot.className = 'weld-slot';
+    tgtSlot.className = 'weld-slot';
+    orb.className = 'weld-sigil-orb';
+    orb.textContent = `🔥 ${sigil.label}`;
+
+    sacSlot.replaceChildren(createCardElement(sacCard, resolveCardInst(sacCard), { playable: true }));
+    tgtSlot.replaceChildren(createCardElement(targetCardBefore, resolveCardInst(targetCardBefore), { playable: true }));
+
+    // Beat 1: Burn the sacrifice card
+    requestAnimationFrame(() => {
+      sacSlot.classList.add('burning');
+      audio?.playCoreHit?.();
+      triggerShake(false);
+    });
+
+    // Beat 2: Molten sigil orb flies from burned sacrifice into target card
+    setTimeout(() => {
+      orb.classList.add('flying');
+      audio?.playShoot?.('heavy');
+    }, 460);
+
+    // Beat 3: Stamp permanent welded sigil onto target card!
+    setTimeout(() => {
+      tgtSlot.replaceChildren(createCardElement(targetCardAfter, resolveCardInst(targetCardAfter), { playable: true }));
+      tgtSlot.classList.add('forged');
+      $('weld-ceremony-title').textContent = `✨ 焊印移植成功！永久获得【🔥 ${sigil.label}】`;
+      $('weld-done-btn').hidden = false;
+      triggerShake(true);
+      audio?.playUpgrade?.();
+    }, 1180);
   }
 
   function openRestUpgradePicker() {
@@ -1717,13 +1791,13 @@
         if (!def) continue;
         const el = createCardElement(cardInst, def, { playable: true });
         el.addEventListener('click', () => {
+          const targetBefore = cardInst;
           const res = Run.applyRestWeld(run, weldSacrificeUid, cardInst.uid, Cards);
           if (!res.ok) return;
+          const targetAfter = res.run.deck.find((c) => c.uid === cardInst.uid) || targetBefore;
           run = res.run;
           weldSacrificeUid = null;
-          audio?.playUpgrade?.();
-          $('rest-modal').hidden = true;
-          openMapModal({ peekMode: false });
+          playWeldCeremony(sacCard, targetBefore, targetAfter, sigil);
         });
         grid.append(el);
       }
@@ -1835,6 +1909,11 @@
   });
   $('rest-upgrade-btn').addEventListener('click', openRestUpgradePicker);
   $('rest-weld-btn').addEventListener('click', openRestWeldPicker);
+  $('weld-done-btn').addEventListener('click', () => {
+    $('weld-ceremony').hidden = true;
+    $('rest-modal').hidden = true;
+    openMapModal({ peekMode: false });
+  });
   // ===== V8.2.5 52-Card Codex & Deck Viewer =====
   let codexFilter = 'all';
   function openCodex(initialTab = 'all') {
