@@ -1060,18 +1060,21 @@
       if (canPlay) {
         card.addEventListener('click', () => executeDie(die.instanceId));
       }
+      const rBtn = document.createElement('button');
+      rBtn.type = 'button';
+      rBtn.className = 'die-reroll-btn';
+      rBtn.title = `消耗重投次数（剩余 ${rerolls}）重新投掷此骰`;
+      rBtn.textContent = '↻';
       if (canPlay && rerolls > 0) {
-        const rBtn = document.createElement('button');
-        rBtn.type = 'button';
-        rBtn.className = 'die-reroll-btn';
-        rBtn.title = `消耗重投次数（剩余 ${rerolls}）重新投掷此骰`;
-        rBtn.textContent = '↻';
         rBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           executeRerollDie(die.instanceId);
         });
-        card.append(rBtn);
+      } else {
+        rBtn.disabled = true;
+        rBtn.style.visibility = 'hidden';
       }
+      card.append(rBtn);
       tray.append(card);
     }
   }
