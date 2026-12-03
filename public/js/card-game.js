@@ -371,6 +371,18 @@
                   }
                   activeRings.push({ x: corePos.x, y: corePos.y, r: 14, maxR: 115, color: '#38e8ff', alpha: 0.95, decay: 0.02, width: 4 });
                   spawnSparks(corePos.x, corePos.y, '#7ef6ff', 26, 1.2);
+                } else if (tid === 'elite_furnace_crab') {
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 18, maxR: 160, color: '#ff6a2b', alpha: 1, decay: 0.016, width: 8 });
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 8, maxR: 108, color: '#ffd166', alpha: 0.96, decay: 0.02, width: 4.5 });
+                  spawnSparks(corePos.x, corePos.y, '#ff9848', 36, 1.35);
+                } else if (tid === 'elite_twin_wraiths') {
+                  activeZones.push({ kind: 'vortex', x: corePos.x, y: corePos.y, r: 102, color: '#a855f7', alpha: 0.96, t: 0, dur: 0.95 });
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 14, maxR: 135, color: '#62e8ff', alpha: 0.92, decay: 0.018, width: 4.5 });
+                  spawnSparks(corePos.x, corePos.y, '#c084fc', 30, 1.2);
+                } else if (tid === 'elite_void_maw') {
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 160, maxR: 22, color: '#e879f9', alpha: 0.98, decay: 0.017, width: 7 });
+                  activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 148, color: '#ff3b5c', alpha: 0.95, decay: 0.016, width: 6 });
+                  spawnSparks(corePos.x, corePos.y, '#ff4d8d', 34, 1.3);
                 } else if (tid === 'jelly' || tid === 'splitter' || tid === 'elite_bone_swarm') {
                   activeZones.push({ kind: 'acid', x: corePos.x, y: corePos.y + 32, r: 84, color: '#52ff9b', alpha: 1, t: 0, dur: 1.05 });
                   activeRings.push({ x: corePos.x, y: corePos.y, r: 16, maxR: 118, color: '#52ff9b', alpha: 0.92, decay: 0.019, width: 5 });
@@ -395,8 +407,8 @@
                 }
 
                 spawnFloatNum(coreEl, `-${hpDmg}`, '#ff5c6c');
-                triggerShake(hpDmg >= 12 || tid === 'giant' || tid === 'boss_leviathan' || tid === 'boss_titan');
-                triggerEdgeFlash(tid === 'phantom' || tid === 'boss_siren' || tid === 'boss_abyss_zero' ? 'purple' : 'red');
+                triggerShake(hpDmg >= 12 || tid === 'giant' || tid === 'boss_leviathan' || tid === 'boss_titan' || tid === 'elite_furnace_crab' || tid === 'elite_dreadnought');
+                triggerEdgeFlash(tid === 'phantom' || tid === 'boss_siren' || tid === 'boss_abyss_zero' || tid === 'elite_twin_wraiths' || tid === 'elite_void_maw' ? 'purple' : 'red');
                 audio?.playCoreHit?.();
               }
             };
@@ -421,6 +433,34 @@
               }
               triggerEdgeFlash('purple');
               setTimeout(deliverHit, 280);
+            } else if (tid === 'elite_furnace_crab') {
+              activeProjectiles.push({
+                sx: ePos.x - 42, sy: ePos.y,
+                tx: corePos.x + 20, ty: corePos.y,
+                t: 0, speed: 0.032, arc: 58, r: 13,
+                color: '#ff6a2b',
+                onHit: deliverHit,
+              });
+            } else if (tid === 'elite_twin_wraiths') {
+              activeProjectiles.push({
+                sx: ePos.x - 36, sy: ePos.y - 16,
+                tx: corePos.x + 20, ty: corePos.y,
+                t: 0, speed: 0.034, arc: 42, r: 9.5,
+                color: '#a855f7',
+                onHit: deliverHit,
+              });
+            } else if (tid === 'elite_void_maw') {
+              activeBeams.push({
+                x1: ePos.x - 36, y1: ePos.y, x2: corePos.x + 24, y2: corePos.y,
+                color: '#ff3b5c', jagged: true, width: 11, alpha: 1, decay: 0.016,
+              });
+              setTimeout(deliverHit, 180);
+            } else if (tid === 'elite_dreadnought' && ev.intentKind === 'heavy_attack') {
+              activeBeams.push({
+                x1: ePos.x - 42, y1: ePos.y, x2: corePos.x, y2: corePos.y,
+                color: '#ff4757', jagged: false, width: 20, alpha: 1, decay: 0.014,
+              });
+              setTimeout(() => { triggerShake(true); deliverHit(); }, 180);
             } else if (tid === 'eel' || tid === 'elite_volt_matriarch') {
               activeBeams.push({
                 x1: ePos.x - 36, y1: ePos.y, x2: corePos.x + 26, y2: corePos.y,
