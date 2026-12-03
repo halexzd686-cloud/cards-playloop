@@ -449,7 +449,7 @@
     audio?.unlock?.();
     bgm?.start?.();
     const res = Battle.endPlayerTurn(battle);
-    battle = res.state;
+    battle = res.state || res;
     selectedHandIdx = null;
     emitVfx(res.vfxEvents);
     render();
