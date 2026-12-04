@@ -2,6 +2,7 @@
   'use strict';
 
   const Cards = window.AbyssCards;
+  const Characters = window.AbyssCardCharacters;
   const Battle = window.AbyssCardBattle;
   const Run = window.AbyssCardRun;
   const AudioMod = window.AbyssAudio;
@@ -10,6 +11,40 @@
 
   const audio = AudioMod?.createAudioEngine?.() || null;
   const bgm = BgmMod?.createBgmEngine?.() || null;
+
+  let selectedCharId = 'noah';
+  function getActiveCharDef() {
+    const id = run?.characterId || selectedCharId || 'noah';
+    return Characters?.resolveCharacterDef?.(id) || {
+      id: 'noah', name: '诺亚', title: '领航员', sprite: 'art/sprite/char-noah.png',
+      maxHp: 80, maxPower: 3, rerollsPerTurn: 1, resonanceThreshold: 50, resonanceDamageMult: 1.35,
+      passive: { id: 'balanced_nav', name: '均衡导航', icon: '🧭', desc: '标准净海/深渊双骰与 3 节点' },
+      virtues: Battle.VIRTUE_NODES || [],
+      diceIds: ['prism_die', 'abyss_die'],
+    };
+  }
+
+  function applyCharacterTheme(charDef) {
+    if (!charDef) return;
+    $('deck-app').dataset.character = charDef.id;
+    const img = $('player-char-img');
+    if (img) {
+      img.src = charDef.sprite;
+      img.alt = `${charDef.title} · ${charDef.name}`;
+    }
+    const tag = $('player-char-tag');
+    if (tag) tag.textContent = `${charDef.title} · ${charDef.name}`;
+    const chip = $('player-passive-chip');
+    if (chip && charDef.passive) {
+      chip.textContent = `${charDef.passive.icon} ${charDef.passive.name}`;
+      chip.title = charDef.passive.desc;
+    }
+    const corruptBox = $('corrupt-box');
+    if (corruptBox) {
+      const pct = Math.round(((charDef.resonanceDamageMult || 1.35) - 1) * 100);
+      corruptBox.title = `侵蚀度 ≥${charDef.resonanceThreshold || 50}% 全攻击伤害 +${pct}%；达到 100% 触发深渊反噬 (-12 HP)`;
+    }
+  }
 
   const VFX_ICONS = {
     pulse: '⚡', laser: '🔺', emp: '🌩️', torpedo: '🚀',
@@ -560,11 +595,45 @@
           showPhaseBanner('👯 噬魂双子 · 生死契约复活同伴！', 'abyss');
         }
       } else if (ev.kind === 'virtue_armed') {
-        const node = (Battle.VIRTUE_NODES || []).find((n) => n.id === ev.virtueId);
-        const col = ev.virtueId === 'pure_prism' ? '#62e8ff' : ev.virtueId === 'critical_nova' ? '#ff4d6d' : '#e879f9';
+        const charVirtues = getActiveCharDef().virtues || Battle.VIRTUE_NODES || [];
+        const node = charVirtues.find((n) => n.id === ev.virtueId);
+        const col = node?.threshold === 0 ? '#62e8ff' : node?.threshold >= 80 ? '#ff4d6d' : '#e879f9';
         activeRings.push({ x: corePos.x, y: corePos.y, r: 24, maxR: 210, color: col, alpha: 0.95, decay: 0.016, width: 4.5 });
         spawnFloatNum(coreEl, `${node ? node.icon : '⚡'} ${node ? node.name : '节点'}充能!`, col);
         audio?.playUpgrade?.();
+      } else if (ev.kind === 'phase_invert') {
+        triggerEdgeFlash('purple');
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 26, maxR: 360, color: '#facc15', alpha: 0.98, decay: 0.015, width: 6 });
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 18, maxR: 260, color: '#a855f7', alpha: 0.96, decay: 0.018, width: 5 });
+        spawnSparks(corePos.x, corePos.y, '#facc15', 30, 1.15);
+        showPhaseBanner(`🌀 相位反转 · 侵蚀 ${ev.from}% ⇄ ${ev.to}%！`, 'abyss');
+        audio?.playUpgrade?.();
+      } else if (ev.kind === 'passive_trigger') {
+        if (ev.passiveId === 'bastion_turret' && ev.enemyId) {
+          const targetEl = enemyDomMap.get(ev.enemyId);
+          if (targetEl) {
+            const tPos = getCenterInStage(targetEl);
+            activeBeams.push({ x1: corePos.x + 36, y1: corePos.y - 34, x2: tPos.x, y2: tPos.y, color: '#fbbf24', jagged: false, width: 6, alpha: 1, decay: 0.022 });
+            spawnSparks(tPos.x, tPos.y, '#f59e0b', 16, 0.9);
+            spawnFloatNum(targetEl, ev.label || '🔫 浮游炮反击 -4!', '#fbbf24');
+          }
+        } else if (ev.passiveId === 'bastion_turret') {
+          spawnHexShield(corePos.x, corePos.y, '#f59e0b');
+          spawnFloatNum(coreEl, `🛡️ 堡垒留盾 +${ev.amount || 0}`, '#fbbf24');
+        } else if (ev.passiveId === 'blood_tide' && ev.amount > 0) {
+          triggerEdgeFlash('red');
+          spawnFloatNum(coreEl, ev.label || `🩸 血脉狂潮 -${ev.amount} HP`, '#fb7185');
+          audio?.playCoreHit?.();
+        } else if (ev.passiveId === 'blood_tide') {
+          for (const en of battle.enemies) {
+            if (en.hp <= 0) continue;
+            const eEl = enemyDomMap.get(en.id);
+            if (!eEl) continue;
+            const ePos = getCenterInStage(eEl);
+            activeRings.push({ x: ePos.x, y: ePos.y, r: 12, maxR: 88, color: '#10b981', alpha: 0.9, decay: 0.02, width: 4 });
+            spawnFloatNum(eEl, '☣️ 毒蚀+3', '#34d399');
+          }
+        }
       }
     }
   }
@@ -965,20 +1034,23 @@
     selectedHandIdx = null;
     dragState = null;
     render({ dealAnim: false });
-    const node = (Battle.VIRTUE_NODES || []).find((n) => n.id === virtueId);
+    const charDef = getActiveCharDef();
+    const node = (charDef.virtues || Battle.VIRTUE_NODES || []).find((n) => n.id === virtueId);
     const corePos = getCenterInStage($('player-core-rig'));
-    if (virtueId === 'pure_prism') {
-      spawnHexShield(corePos.x, corePos.y, '#62e8ff');
-      spawnPurifyPillar(corePos.x, corePos.y);
-      showPhaseBanner('💎 纯净棱镜 · 免费护盾 +10 & 抽 1 牌！', 'purify');
-    } else if (virtueId === 'resonant_surge') {
-      showPhaseBanner('⚡ 深渊放电 · 全体 10 伤 & 电力 +1！', 'abyss');
-    } else if (virtueId === 'critical_nova') {
-      triggerEdgeFlash('purple');
-      showPhaseBanner('🟣 禁忌超载 · 全体 18 伤 & 抽 2 牌！', 'abyss');
+    if (node) {
+      const isPure = node.threshold === 0;
+      const accent = charDef.theme?.accent || '#62e8ff';
+      if (isPure) {
+        spawnHexShield(corePos.x, corePos.y, accent);
+        spawnPurifyPillar(corePos.x, corePos.y);
+      } else if (node.threshold >= 80) {
+        triggerEdgeFlash('purple');
+        triggerShake(true);
+      }
+      showPhaseBanner(`${node.icon} ${node.name} · ${node.desc.split('：')[1] || node.desc}`, isPure ? 'purify' : 'abyss');
     }
     emitVfx(res.vfxEvents, {
-      playedDef: { vfx: virtueId === 'pure_prism' ? 'shield' : 'abyss', effects: virtueId === 'resonant_surge' ? [{ kind: 'gain_power' }] : [] },
+      playedDef: { vfx: node?.vfx || 'abyss', effects: node?.effects || [] },
       prevPlayer,
       nextPlayer: battle.player,
     });
@@ -1019,9 +1091,10 @@
 
   function renderVirtueDock() {
     const dock = $('virtue-dock');
-    if (!dock || !battle || !Battle.VIRTUE_NODES) return;
+    const nodes = getActiveCharDef().virtues || Battle.VIRTUE_NODES;
+    if (!dock || !battle || !nodes) return;
     dock.replaceChildren();
-    for (const node of Battle.VIRTUE_NODES) {
+    for (const node of nodes) {
       const state = battle.player.virtues?.[node.id] || { ready: false, usedThisTurn: 0 };
       const canUse = state.ready && battle.phase === 'player' && !busyTurn;
       const btn = document.createElement('button');
@@ -1045,7 +1118,7 @@
     tray.replaceChildren();
     const rerolls = battle.player.rerolls || 0;
     for (const die of battle.dice) {
-      const meta = Battle.DICE_CATALOG?.[die.dieId] || { name: '协议骰', color: '#54e8ff' };
+      const meta = Characters?.getDieDef?.(die.dieId) || Battle.DICE_CATALOG?.[die.dieId] || { name: '协议骰', color: '#54e8ff' };
       const canPlay = !die.used && battle.phase === 'player' && !busyTurn;
       const card = document.createElement('div');
       card.className = `die-card${die.used ? ' used' : ''}${lastRerolledDieId === die.instanceId ? ' rolling' : ''}`;
@@ -1114,9 +1187,23 @@
           pendingActAdvance = true;
           openRewardModal(gainedWreck, 'boss');
         } else {
+          const charDef = getActiveCharDef();
+          let unlockNote = '';
+          if (Characters?.recordCharacterVictory) {
+            const vRes = Characters.recordCharacterVictory(charDef.id);
+            if (vRes.newlyUnlockedIds?.length) {
+              const names = vRes.newlyUnlockedIds
+                .map((uid) => {
+                  const cd = Characters.getCharacterDef(uid);
+                  return cd ? `【${cd.title} · ${cd.name}】` : uid;
+                })
+                .join('、');
+              unlockNote = ` 🎉 解锁新干员：${names}！`;
+            }
+          }
           $('end-emblem').textContent = '🏆';
-          $('end-title').textContent = '深渊潜航令 · 四大海域全征服！';
-          $('end-sub').textContent = `成功击溃初代母巢核心 ABYSS-00！最终牌组 ${run.deck.length} 张协议，剩余残骸 ⚙️ ${run.wreckage}。`;
+          $('end-title').textContent = `${charDef.title} · ${charDef.name} — 四大海域全征服！`;
+          $('end-sub').textContent = `成功击溃初代母巢核心 ABYSS-00！最终牌组 ${run.deck.length} 张协议，剩余残骸 ⚙️ ${run.wreckage}。${unlockNote}`;
           $('end-modal').hidden = false;
         }
       } else {
@@ -1266,15 +1353,18 @@
       bossHud.hidden = true;
     }
 
+    const charDef = getActiveCharDef();
+    const resThresh = charDef.resonanceThreshold || 50;
+    const resPct = Math.round(((charDef.resonanceDamageMult || 1.35) - 1) * 100);
     const corrupt = player.corruption;
-    const isResonant = corrupt >= 50;
+    const isResonant = corrupt >= resThresh;
     const isCritical = corrupt >= 80;
     const tier = isCritical ? 'critical' : isResonant ? 'resonant' : 'normal';
     $('deck-app').dataset.corruptTier = tier;
     $('corrupt-text').textContent = isCritical
       ? `${corrupt}% · 临界危险`
       : isResonant
-        ? `${corrupt}% · 深渊共鸣`
+        ? `${corrupt}% · ${charDef.id === 'selene' ? '血脉狂潮' : '深渊共鸣'}`
         : `${corrupt}% · 净化稳定`;
     $('corrupt-fill').style.width = `${Math.min(100, corrupt)}%`;
     $('corrupt-box').classList.toggle('resonant', isResonant);
@@ -1285,8 +1375,10 @@
     resBadge.textContent = isCritical
       ? `⚠️ 临界过载 ${corrupt}% · 满100%反噬 -12HP`
       : isResonant
-        ? '🟣 深渊共鸣觉醒 · 全攻击伤害 +35%'
-        : '🔵 净化稳定 · 侵蚀 ≥50% 激活攻击 +35%';
+        ? (charDef.id === 'selene'
+          ? `🩸 血脉狂潮觉醒 · 攻击 +${resPct}%（回合末-4HP）`
+          : `🟣 深渊共鸣觉醒 · 全攻击伤害 +${resPct}%`)
+        : `🔵 净化稳定 · 侵蚀 ≥${resThresh}% 激活攻击 +${resPct}%`;
 
     $('power-text').textContent = `${player.power} / ${player.maxPower}`;
     $('draw-count').textContent = String(battle.drawPile.length);
@@ -1858,11 +1950,12 @@
       node.type === 'boss' ? actMeta.bossTemplateId : undefined,
     );
     battle = Battle.createBattleState({
+      characterId: run.characterId || 'noah',
       deck: run.deck,
       enemies,
       hp: run.hp,
       maxHp: run.maxHp,
-      maxPower: 3,
+      maxPower: getActiveCharDef().maxPower || 3,
     });
     if (run.pendingNextBattleBuffs) {
       if (run.pendingNextBattleBuffs.shield > 0) battle.player.shield += run.pendingNextBattleBuffs.shield;
@@ -1880,16 +1973,109 @@
     }
   }
 
-  function startNewRun() {
-    const v83Starter = [
-      'pulse_shot', 'pulse_shot',
-      'void_lance', 'abyss_whisper',
-      'nano_shield', 'nano_shield', 'nano_shield',
-      'sonar_ping', 'purify_beam', 'torpedo_salvo',
-    ].map((id) => ({ id, upgraded: false }));
-    run = Run.createRunState({ deck: v83Starter, hp: 80, maxHp: 80, wreckage: 60, act: 1 });
+  // ===== V8.4 Character Selection & Progressive Unlock Lobby =====
+  function renderCharacterLobby() {
+    if (!Characters) return;
+    const progress = Characters.loadCharacterProgress();
+    const toggle = $('char-unlock-all-toggle');
+    if (toggle) toggle.checked = Boolean(progress.unlockAllPreview);
+
+    const grid = $('char-grid');
+    grid.replaceChildren();
+    for (const id of Characters.CHARACTER_ORDER) {
+      const def = Characters.getCharacterDef(id);
+      if (!def) continue;
+      const unlocked = Characters.isCharacterUnlocked(id, progress);
+      const wins = progress.victoriesByCharacter?.[id] || 0;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `char-card${selectedCharId === id ? ' selected' : ''}${unlocked ? '' : ' locked'}`;
+      card.style.setProperty('--card-char-accent', def.theme?.accent || '#54e8ff');
+      const statusPill = wins > 0
+        ? `<span class="char-status-pill cleared">🏆 已通关 ×${wins}</span>`
+        : unlocked
+          ? '<span class="char-status-pill">✓ 已解锁</span>'
+          : '<span class="char-status-pill locked">🔒 未解锁</span>';
+      const diceChips = def.diceIds.map((dId) => {
+        const d = Characters.getDieDef(dId);
+        return d ? `<span class="char-dice-chip" style="--chip-color:${d.color}">🎲 ${d.name}</span>` : '';
+      }).join('');
+      card.innerHTML = `
+        <div class="char-card-head">
+          <span class="char-diff">${def.difficultyLabel}</span>
+          ${statusPill}
+        </div>
+        <div class="char-portrait-wrap">
+          <img class="char-portrait-img" src="${def.sprite}" alt="${def.title} · ${def.name}">
+        </div>
+        <div class="char-title-row">
+          <strong>${def.title} · ${def.name}</strong>
+          <small>${def.codename}</small>
+        </div>
+        <div class="char-stats-row">
+          <span class="char-stat-pill">❤️ ${def.maxHp} HP</span>
+          <span class="char-stat-pill">🎲 ${def.diceIds.length} 骰</span>
+          <span class="char-stat-pill">↻ ${def.rerollsPerTurn} 重投</span>
+        </div>
+        <div class="char-passive-box">
+          <strong>${def.passive.icon} ${def.passive.name}</strong>
+          ${def.passive.desc}
+        </div>
+        <div class="char-dice-chips">${diceChips}</div>
+        ${unlocked ? '' : `<div class="char-unlock-hint">🔒 ${def.unlock.hint}</div>`}
+      `;
+      card.addEventListener('click', () => {
+        selectedCharId = id;
+        audio?.playUiClick?.();
+        renderCharacterLobby();
+      });
+      grid.append(card);
+    }
+
+    const active = Characters.resolveCharacterDef(selectedCharId);
+    const activeUnlocked = Characters.isCharacterUnlocked(active.id, progress);
+    const info = $('char-detail-info');
+    const virtuesHtml = active.virtues.map((v) => (
+      `<span class="char-virtue-pill" title="${v.desc}"><strong>${v.threshold}%</strong> ${v.icon} ${v.name}</span>`
+    )).join('');
+    info.innerHTML = `
+      <div><strong>${active.title} · ${active.name}</strong> — <span style="color:#94a3b8">${active.summary}</span></div>
+      <div class="char-virtue-preview">${virtuesHtml}</div>
+    `;
+    const launchBtn = $('char-launch-btn');
+    launchBtn.disabled = !activeUnlocked;
+    $('char-launch-sub').textContent = activeUnlocked
+      ? `以 ${active.name} 开启第 1 海域潜航`
+      : active.unlock.hint;
+  }
+
+  function openCharacterSelectModal() {
+    $('reward-modal').hidden = true;
+    $('end-modal').hidden = true;
+    $('shop-modal').hidden = true;
+    $('event-modal').hidden = true;
+    $('rest-modal').hidden = true;
+    $('map-modal').hidden = true;
+    renderCharacterLobby();
+    $('char-select-modal').hidden = false;
+  }
+
+  function launchRunWithCharacter(characterId) {
+    const charDef = Characters?.resolveCharacterDef?.(characterId) || getActiveCharDef();
+    selectedCharId = charDef.id;
+    applyCharacterTheme(charDef);
+    const starterDeck = (charDef.starterDeck || Cards.STARTER_DECK).map((id) => ({ id, upgraded: false }));
+    run = Run.createRunState({
+      characterId: charDef.id,
+      deck: starterDeck,
+      hp: charDef.maxHp,
+      maxHp: charDef.maxHp,
+      wreckage: 60,
+      act: 1,
+    });
     currentNode = null;
     battle = null;
+    $('char-select-modal').hidden = true;
     $('reward-modal').hidden = true;
     $('end-modal').hidden = true;
     $('shop-modal').hidden = true;
@@ -1897,6 +2083,14 @@
     $('rest-modal').hidden = true;
     updateRunHud();
     openMapModal({ peekMode: false });
+  }
+
+  function startNewRun() {
+    if (Characters) {
+      openCharacterSelectModal();
+      return;
+    }
+    launchRunWithCharacter('noah');
   }
 
   $('end-turn-btn').addEventListener('click', () => {
@@ -2024,6 +2218,16 @@
     if (e.target === $('codex-modal')) $('codex-modal').hidden = true;
   });
 
+  $('char-unlock-all-toggle')?.addEventListener('change', (e) => {
+    Characters?.setUnlockAllPreview?.(e.target.checked);
+    renderCharacterLobby();
+  });
+  $('char-launch-btn')?.addEventListener('click', () => {
+    audio?.unlock?.();
+    bgm?.start?.();
+    launchRunWithCharacter(selectedCharId);
+  });
+
   $('new-run-btn').addEventListener('click', startNewRun);
   $('end-restart-btn').addEventListener('click', startNewRun);
   $('bgm-toggle').addEventListener('click', () => {
@@ -2036,7 +2240,7 @@
   });
 
   window.addEventListener('keydown', (e) => {
-    const anyModalOpen = ['reward-modal', 'end-modal', 'map-modal', 'shop-modal', 'event-modal', 'rest-modal', 'codex-modal']
+    const anyModalOpen = ['char-select-modal', 'reward-modal', 'end-modal', 'map-modal', 'shop-modal', 'event-modal', 'rest-modal', 'codex-modal']
       .some((id) => !$(id).hidden);
     if (e.code === 'Space' && !anyModalOpen) {
       e.preventDefault();

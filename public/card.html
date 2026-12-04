@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
-  <title>ABYSS-07 · 深渊潜航令 V8.3（分支海图 · 黑市商店 · 禁忌焊牌）</title>
+  <title>ABYSS-07 · 深渊潜航令 V8.4（四角色机甲 · 专属协议骰 · 阶梯解锁）</title>
   <link rel="stylesheet" href="css/card.css">
 </head>
 <body>
@@ -53,7 +53,7 @@
         <button type="button" class="hud-btn" id="codex-btn" title="查看本局牌组与全部深海协议">📖 图鉴</button>
         <button type="button" class="hud-btn" id="bgm-toggle" title="开关深海动态音乐">🎵 音乐</button>
         <button type="button" class="hud-btn" id="sfx-toggle" title="开关音效">🔊 音效</button>
-        <button type="button" class="hud-btn" id="new-run-btn" title="重新开始远征">🔄 重开</button>
+        <button type="button" class="hud-btn" id="new-run-btn" title="切换潜航角色或重新开始远征">🧑‍🚀 选角/重开</button>
         <a class="hud-btn" href="index.html" title="返回 V7.0 塔防版">← 塔防版</a>
       </div>
     </header>
@@ -81,10 +81,11 @@
       <div class="player-side">
         <div class="core-rig" id="player-core-rig">
           <div class="core-halo"></div>
-          <img class="core-img" src="art/sprite/core.png" alt="ABYSS-07 核心">
+          <img class="core-img" id="player-char-img" src="art/sprite/char-noah.png" alt="领航员 · 诺亚">
           <div class="core-shield-ring" id="core-shield-ring" hidden></div>
-          <span class="core-tag">ABYSS-07 核心</span>
+          <span class="core-tag" id="player-char-tag">领航员 · 诺亚</span>
         </div>
+        <div class="player-passive-chip" id="player-passive-chip">🧭 均衡导航</div>
         <div class="player-debuffs" id="player-debuffs"></div>
         <div class="resonance-badge stable" id="resonance-badge">🔵 净化稳定 · 侵蚀 ≥50% 攻击 +35%</div>
         <!-- V8.2 Deep-Sea Protocol Dice Tray -->
@@ -279,6 +280,33 @@
       </div>
     </section>
 
+    <!-- V8.4 Escalating-Difficulty 4-Character Selection & Unlock Lobby -->
+    <section class="modal-backdrop" id="char-select-modal" hidden>
+      <div class="modal-panel char-lobby-panel">
+        <div class="codex-head">
+          <div>
+            <p class="modal-kicker">🧑‍🚀 ABYSS-07 · 深渊潜航干员编队</p>
+            <h1>选择潜航机甲出征深渊</h1>
+          </div>
+          <div class="codex-controls">
+            <label class="codex-toggle" title="开启后可直接试玩全部 4 位角色，关闭恢复通关递进解锁">
+              <input type="checkbox" id="char-unlock-all-toggle">
+              <span>🔓 试玩全解锁</span>
+            </label>
+          </div>
+        </div>
+        <p class="modal-sub">4 位风格迥异的深潜机甲，各配专属初始牌组、专属协议骰与专属 3 节点技能；通关 4 大海域可递进解锁更高难度干员！</p>
+        <div class="char-grid" id="char-grid"></div>
+        <div class="char-detail-bar" id="char-detail-bar">
+          <div class="char-detail-info" id="char-detail-info"></div>
+          <button type="button" class="end-turn-btn char-launch-btn" id="char-launch-btn">
+            <strong>⚓ 确认出征</strong>
+            <small id="char-launch-sub">开始第 1 海域潜航</small>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Victory / Defeat End Modal -->
     <section class="modal-backdrop" id="end-modal" hidden>
       <div class="modal-panel end-panel">
@@ -293,6 +321,7 @@
   </main>
 
   <script src="../src/cards.js"></script>
+  <script src="../src/card-characters.js"></script>
   <script src="../src/card-battle.js"></script>
   <script src="../src/card-run.js"></script>
   <script src="../src/audio.js"></script>
