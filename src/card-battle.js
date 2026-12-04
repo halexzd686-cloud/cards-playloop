@@ -246,6 +246,66 @@
   }
   Object.freeze(DICE_CATALOG);
 
+  const BUILTIN_NOAH = Object.freeze({
+    id: 'noah',
+    maxHp: 80,
+    maxPower: 3,
+    rerollsPerTurn: 1,
+    resonanceThreshold: RESONANCE_THRESHOLD,
+    resonanceDamageMult: 1.35,
+    passive: Object.freeze({ id: 'balanced_nav' }),
+    diceIds: Object.freeze(['prism_die', 'abyss_die']),
+    virtues: Object.freeze(VIRTUE_NODES.map(node => Object.freeze({
+      ...node,
+      vfx: VIRTUE_EFFECTS[node.id]?.vfx ?? 'shield',
+      effects: Object.freeze(VIRTUE_EFFECTS[node.id]?.effects ?? []),
+    }))),
+  });
+
+  let characterApi;
+  function getCharacterApi() {
+    if (characterApi !== undefined) return characterApi;
+    if (globalThis.AbyssCardCharacters) characterApi = globalThis.AbyssCardCharacters;
+    else if (typeof require === 'function') {
+      try { characterApi = require('./card-characters.js'); } catch { characterApi = null; }
+    } else characterApi = null;
+    return characterApi;
+  }
+
+  function getCharacterDef(characterId) {
+    const api = getCharacterApi();
+    if (!api) return null;
+    if (typeof api.getCharacterDef === 'function') return api.getCharacterDef(characterId);
+    if (api.CHARACTERS && Object.hasOwn(api.CHARACTERS, characterId)) return api.CHARACTERS[characterId];
+    return null;
+  }
+
+  function resolveCharacterDef(characterId) {
+    return getCharacterDef(characterId) ?? getCharacterDef('noah') ?? BUILTIN_NOAH;
+  }
+
+  function getCharacterVirtues(characterId) {
+    return resolveCharacterDef(characterId).virtues;
+  }
+
+  function getDieCatalogEntry(dieId) {
+    const api = getCharacterApi();
+    if (api?.getDieDef) {
+      const die = api.getDieDef(dieId);
+      if (die) return die;
+    } else if (api?.CHARACTER_DICE && Object.hasOwn(api.CHARACTER_DICE, dieId)) {
+      return api.CHARACTER_DICE[dieId];
+    }
+    return DICE_CATALOG[dieId] ?? null;
+  }
+
+  function hasNegativeBloodEffect(def) {
+    if (def?.archetype === 'status') return true;
+    const kinds = new Set((def?.effects ?? []).map(effect => effect.kind));
+    return kinds.has('self_damage') || kinds.has('self_vulnerable') ||
+      kinds.has('self_weak') || kinds.has('add_status_card');
+  }
+
   const LEGACY_BOSS_IDS = ['boss_leviathan', 'boss_siren'];
   const ENEMY_IDS = Object.keys(ENEMY_TEMPLATES).filter(id => !LEGACY_BOSS_IDS.includes(id));
   const ELITE_IDS_BY_ACT = [
@@ -338,20 +398,31 @@
 
   function startPlayerTurn(state, rng) {
     const player = state.player;
-    player.shield = 0;
+    if (state.passiveId === 'bastion_turret' && player.shield > 0) {
+      const retained = Math.floor(player.shield * 0.3);
+      player.shield = retained;
+      if (retained > 0) {
+        state.vfxEvents.push({
+          kind: 'passive_trigger', passiveId: 'bastion_turret', label: '🛡️ 堡垒护盾保留', amount: retained,
+        });
+      }
+    } else {
+      player.shield = 0;
+    }
     player.power = player.maxPower;
     player.cardsPlayedThisTurn = 0;
-    player.virtues = Object.fromEntries(VIRTUE_NODES.map(({ id, threshold }) => {
+    player.virtues = Object.fromEntries(state.virtueNodes.map(({ id, threshold }) => {
       const meetsThreshold = threshold === 0 ? player.corruption === 0 : player.corruption >= threshold;
       return [id, { ready: player.virtues?.[id]?.ready === true || meetsThreshold, usedThisTurn: 0 }];
     }));
-    player.rerolls = 1;
+    player.rerolls = state.rerollsPerTurn;
     for (const enemy of state.enemies) {
       if (enemy.trait?.id === 'regen_swarm') enemy.hitByAoeThisTurn = false;
     }
     drawCards(state, state.drawPerTurn, rng);
     // Keep dice rolls after any shuffle needed to draw the turn's hand.
-    state.dice = Object.values(DICE_CATALOG).map(({ id, faces }, index) => {
+    state.dice = state.diceIds.map((id, index) => {
+      const faces = getDieCatalogEntry(id)?.faces ?? [];
       const faceIndex = randomIndex(faces.length, rng);
       return { instanceId: `die_t${state.turn}_${index}`, dieId: id, faceIndex, face: faces[faceIndex], used: false };
     });
@@ -363,13 +434,24 @@
   }
 
   function createBattleState({
-    deck = [], enemies = [], maxHp = 80, hp = 80, maxPower = 3, drawPerTurn = 5, rng = Math.random,
+    deck = [], enemies = [], characterId = 'noah', maxHp, hp, maxPower, drawPerTurn = 5, rng = Math.random,
   } = {}) {
+    const charDef = resolveCharacterDef(characterId);
+    const resolvedMaxHp = maxHp ?? charDef.maxHp;
+    const resolvedMaxPower = maxPower ?? charDef.maxPower;
     const drawPile = normalizeDeck(deck);
     shuffle(drawPile, rng);
     const state = {
+      characterId: charDef.id,
+      passiveId: charDef.passive?.id,
+      resonanceThreshold: charDef.resonanceThreshold,
+      resonanceDamageMult: charDef.resonanceDamageMult,
+      rerollsPerTurn: charDef.rerollsPerTurn,
+      virtueNodes: getCharacterVirtues(charDef.id),
+      diceIds: charDef.diceIds,
       player: {
-        hp: Math.max(0, Math.min(hp, maxHp)), maxHp, shield: 0, power: maxPower, maxPower,
+        hp: Math.max(0, Math.min(hp ?? resolvedMaxHp, resolvedMaxHp)), maxHp: resolvedMaxHp,
+        shield: 0, power: resolvedMaxPower, maxPower: resolvedMaxPower,
         corruption: 0, vulnerable: 0, weak: 0, cardsPlayedThisTurn: 0,
       },
       enemies: enemies.map((enemy, index) => {
@@ -389,7 +471,7 @@
   }
 
   function copyForAction(state) {
-    const virtues = Object.fromEntries(VIRTUE_NODES.map(({ id }) => [
+    const virtues = Object.fromEntries(state.virtueNodes.map(({ id }) => [
       id, { ready: false, usedThisTurn: 0, ...state.player.virtues?.[id] },
     ]));
     return {
@@ -506,9 +588,9 @@
   }
 
   function attackEnemy(state, enemy, base, vfx, { fromCard, aoe,
-    resonant = state.player.corruption >= RESONANCE_THRESHOLD && state.player.corruption < 100 } = {}) {
+    resonant = state.player.corruption >= (state.resonanceThreshold ?? RESONANCE_THRESHOLD) && state.player.corruption < 100 } = {}) {
     if (!enemy || enemy.hp <= 0) return;
-    const corruptionMult = resonant ? 1.35 : 1;
+    const corruptionMult = resonant ? (state.resonanceDamageMult ?? 1.35) : 1;
     const vulnerableMult = enemy.vulnerable > 0 ? 1.5 : 1;
     const weakMult = state.player.weak > 0 ? 0.75 : 1;
     hitEnemy(state, enemy, Math.round(base * corruptionMult * vulnerableMult * weakMult), vfx, { fromCard, aoe });
@@ -528,7 +610,7 @@
   function armVirtues(state, previousCorruption) {
     const { corruption, virtues } = state.player;
     if (previousCorruption === corruption) return;
-    for (const { id, threshold } of VIRTUE_NODES) {
+    for (const { id, threshold } of state.virtueNodes) {
       const crossed = threshold === 0 ? previousCorruption > 0 && corruption === 0
         : previousCorruption < threshold && corruption >= threshold;
       if (crossed && virtues[id].usedThisTurn < MAX_VIRTUE_USES) {
@@ -646,6 +728,18 @@
       case 'purify':
         player.corruption = Math.max(0, player.corruption - value);
         break;
+      case 'shield_burst_all': {
+        const burstDamage = Math.max(effect.minDamage || 14, player.shield);
+        for (const enemy of [...state.enemies]) {
+          attackEnemy(state, enemy, burstDamage, def.vfx, { fromCard, aoe: true });
+        }
+        if (effect.clearShield) player.shield = 0;
+        break;
+      }
+      case 'phase_invert':
+        player.corruption = Math.max(0, Math.min(95, 100 - player.corruption));
+        state.vfxEvents.push({ kind: 'phase_invert', from: previousCorruption, to: player.corruption });
+        break;
     }
     armVirtues(state, previousCorruption);
   }
@@ -681,20 +775,28 @@
     next.player.power -= cost;
     next.player.cardsPlayedThisTurn++;
     applyEffects(next, def, target, rng, { fromCard: true, resolvingUid: card.uid });
+    if (next.passiveId === 'blood_tide' && hasNegativeBloodEffect(def)) {
+      for (const enemy of next.enemies) {
+        if (enemy.hp > 0) enemy.burn += 3;
+      }
+      next.vfxEvents.push({ kind: 'passive_trigger', passiveId: 'blood_tide', label: '☣️ 毒蚀转化 · 全体+3灼烧' });
+    }
     (def.exhaust ? next.exhaustPile : next.discardPile).push(card);
     updatePhase(next);
     return { ok: true, state: next, vfxEvents: next.vfxEvents };
   }
 
   function activateVirtue(state, virtueId, rng = Math.random) {
-    if (state.phase !== 'player' || !Object.hasOwn(VIRTUE_EFFECTS, virtueId)) return rejectAction(state);
+    if (state.phase !== 'player') return rejectAction(state);
+    const virtueNode = state.virtueNodes?.find(node => node.id === virtueId);
+    if (!virtueNode) return rejectAction(state);
     const virtue = state.player.virtues?.[virtueId];
     if (!virtue?.ready || virtue.usedThisTurn >= MAX_VIRTUE_USES) return rejectAction(state);
 
     const next = copyForAction(state);
     next.player.virtues[virtueId].ready = false;
     next.player.virtues[virtueId].usedThisTurn++;
-    applyEffects(next, VIRTUE_EFFECTS[virtueId], undefined, rng);
+    applyEffects(next, { ...virtueNode, target: 'all' }, undefined, rng);
     breakVoltFilms(next);
     for (const enemy of next.enemies) {
       if (enemy.hp > 0 && enemy.trait?.id === 'abyss_law') hitEnemy(next, enemy, 15, 'sonar', { trueDamage: true });
@@ -729,7 +831,7 @@
     if (dieIndex === -1) return { ok: false, state };
 
     const die = state.dice[dieIndex];
-    const faces = DICE_CATALOG[die.dieId].faces;
+    const faces = getDieCatalogEntry(die.dieId)?.faces ?? [];
     const roll = randomIndex(faces.length - 1, rng);
     const faceIndex = roll < die.faceIndex ? roll : roll + 1;
     const dice = [...state.dice];
@@ -805,6 +907,12 @@
       state.player.shield = Math.floor(state.player.shield / 2);
       state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🦷 吞噬护盾!' });
     }
+    if (state.passiveId === 'bastion_turret' && attackAmount > 0 && state.player.shield > 0) {
+      hitEnemy(state, enemy, 4, 'laser');
+      state.vfxEvents.push({
+        kind: 'passive_trigger', passiveId: 'bastion_turret', enemyId: enemy.id, label: '🔫 浮游炮反击 -4!',
+      });
+    }
     if (attackAmount !== undefined) takeDamage(state.player, attackAmount);
     const amount = attackAmount ?? (intent.kind === 'defend' ? intent.value : 0);
     state.vfxEvents.push({ kind: 'enemy_action', enemyId: enemy.id, intentKind, amount });
@@ -849,6 +957,11 @@
     }
     next.discardPile.push(...next.hand);
     next.hand = [];
+
+    if (next.passiveId === 'blood_tide' && next.player.corruption >= 70) {
+      next.player.hp = Math.max(0, next.player.hp - 4);
+      next.vfxEvents.push({ kind: 'passive_trigger', passiveId: 'blood_tide', amount: 4, label: '🩸 血脉狂潮 -4 HP' });
+    }
 
     for (const enemy of next.enemies.filter(enemy => enemy.hp > 0)) {
       if (next.player.hp <= 0) break;

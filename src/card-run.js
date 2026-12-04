@@ -92,10 +92,38 @@
     return columns.flat();
   }
 
-  function createRunState({ deck, hp = 80, maxHp = 80, wreckage = 60, act = 1, rng = Math.random }) {
+  let characterApi;
+  function getCharacterApi() {
+    if (characterApi !== undefined) return characterApi;
+    if (globalThis.AbyssCardCharacters) characterApi = globalThis.AbyssCardCharacters;
+    else if (typeof require === 'function') {
+      try { characterApi = require('./card-characters.js'); } catch { characterApi = null; }
+    } else characterApi = null;
+    return characterApi;
+  }
+
+  function resolveRunCharacterDef(characterId) {
+    const api = getCharacterApi();
+    if (!api) return null;
+    if (typeof api.resolveCharacterDef === 'function') return api.resolveCharacterDef(characterId);
+    if (typeof api.getCharacterDef === 'function') {
+      return api.getCharacterDef(characterId) ?? api.getCharacterDef('noah');
+    }
+    if (api.CHARACTERS) {
+      return Object.hasOwn(api.CHARACTERS, characterId) ? api.CHARACTERS[characterId] : api.CHARACTERS.noah;
+    }
+    return null;
+  }
+
+  function createRunState({ deck, characterId = 'noah', hp, maxHp, wreckage = 60, act = 1, rng = Math.random }) {
+    const charDef = resolveRunCharacterDef(characterId);
+    const resolvedMaxHp = maxHp ?? charDef?.maxHp ?? 80;
+    const resolvedHp = hp ?? resolvedMaxHp;
+    const resolvedDeck = deck ?? (charDef ? charDef.starterDeck.map(id => ({ id })) : []);
     return {
-      act, hp, maxHp, wreckage, removalCount: 0,
-      deck: deck.map((card, index) => ({
+      characterId: charDef?.id || characterId || 'noah',
+      act, hp: resolvedHp, maxHp: resolvedMaxHp, wreckage, removalCount: 0,
+      deck: resolvedDeck.map((card, index) => ({
         uid: `run_${index}`, id: card.id, upgraded: Boolean(card.upgraded), welded: card.welded || null,
       })),
       map: createRunMap(act, rng),

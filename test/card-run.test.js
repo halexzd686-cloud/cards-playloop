@@ -8,6 +8,7 @@ const { runInNewContext } = require('node:vm');
 const Cards = require('../src/cards.js');
 const Battle = require('../src/card-battle.js');
 const CardRun = require('../src/card-run.js');
+const Characters = require('../src/card-characters.js');
 
 const {
   ACTS, NODE_TYPES, createRunMap, createRunState, getAvailableNodeIds, selectMapNode,
@@ -152,7 +153,7 @@ test('creates run instances with exact defaults and preserves existing upgrades 
   ]);
   const run = createRunState({ deck, rng: first });
   assert.deepEqual(run, {
-    act: 1, hp: 80, maxHp: 80, wreckage: 60, removalCount: 0,
+    act: 1, characterId: 'noah', hp: 80, maxHp: 80, wreckage: 60, removalCount: 0,
     deck: [
       { uid: 'run_0', id: 'pulse_shot', upgraded: true, welded: WELD_SIGILS.shield },
       { uid: 'run_1', id: 'pulse_shot', upgraded: false, welded: null },
@@ -562,4 +563,27 @@ test('welding uses the upgraded sacrifice definition and rejects invalid targets
   ]) {
     assert.deepEqual(applyRestWeld(state, sacrifice, target, catalog), { ok: false, run: state });
   }
+});
+
+test('createRunState applies character defaults for maxHp, hp and starter deck', () => {
+  for (const characterId of ['noah', 'hephaestus', 'selene', 'auris']) {
+    const charDef = Characters.resolveCharacterDef(characterId);
+    const run = createRunState({ characterId, rng: first });
+    assert.equal(run.characterId, characterId);
+    assert.equal(run.maxHp, charDef.maxHp);
+    assert.equal(run.hp, charDef.maxHp);
+    assert.deepEqual(run.deck.map(card => card.id), charDef.starterDeck);
+    assert.ok(run.deck.every(card => card.uid.startsWith('run_') && card.upgraded === false && card.welded === null));
+  }
+  const custom = createRunState({ characterId: 'selene', hp: 40, maxHp: 100, rng: first });
+  assert.deepEqual([custom.characterId, custom.hp, custom.maxHp], ['selene', 40, 100]);
+});
+
+test('createRunState stays backward compatible when characterId is omitted', () => {
+  const deck = freeze([{ id: 'pulse_shot', upgraded: 1 }]);
+  const run = createRunState({ deck, hp: 80, maxHp: 80, rng: first });
+  assert.equal(run.characterId, 'noah');
+  assert.deepEqual([run.hp, run.maxHp], [80, 80]);
+  assert.deepEqual(run.deck.map(card => card.id), ['pulse_shot']);
+  assert.deepEqual(run.deck[0], { uid: 'run_0', id: 'pulse_shot', upgraded: true, welded: null });
 });

@@ -1526,3 +1526,157 @@ test('Abyss Zero takes true damage on a virtue activation and can transition or 
   assert.deepEqual(combined.vfxEvents.filter(event => event.kind === 'hit').map(({ vfx, amount }) => [vfx, amount]),
     [['abyss', 14], ['sonar', 15]]);
 });
+
+test('Hephaestus keeps 30 percent of remaining shield at the start of a later turn', () => {
+  const start = makeBattle([], { characterId: 'hephaestus', drawPerTurn: 0 });
+  assert.equal(start.player.shield, 0);
+  start.player.shield = 30;
+  const next = endPlayerTurn(deepFreeze(start), fixedRng);
+  assert.equal(next.player.shield, 9);
+  assert.ok(next.vfxEvents.some(event =>
+    event.kind === 'passive_trigger' && event.passiveId === 'bastion_turret' &&
+    event.label === '🛡️ 堡垒护盾保留' && event.amount === 9));
+});
+
+test('Hephaestus counterattacks a shielded hit for 4 and skips it when unshielded', () => {
+  const enemy = { id: 'target', hp: 100, intent: { kind: 'attack', value: 10 } };
+  const guarded = makeBattle([], { characterId: 'hephaestus', enemies: [enemy], drawPerTurn: 0 });
+  guarded.player.shield = 20;
+  const after = endPlayerTurn(deepFreeze(guarded), fixedRng);
+  assert.equal(after.enemies[0].hp, 96);
+  assert.equal(after.player.hp, 90);
+  assert.equal(after.player.shield, 3);
+  assert.ok(after.vfxEvents.some(event =>
+    event.kind === 'passive_trigger' && event.passiveId === 'bastion_turret' &&
+    event.enemyId === 'target' && event.label === '🔫 浮游炮反击 -4!'));
+
+  const bare = makeBattle([], { characterId: 'hephaestus', enemies: [enemy], drawPerTurn: 0 });
+  bare.player.shield = 0;
+  const untouched = endPlayerTurn(deepFreeze(bare), fixedRng);
+  assert.equal(untouched.enemies[0].hp, 100);
+  assert.equal(untouched.player.hp, 80);
+  assert.equal(untouched.vfxEvents.some(event =>
+    event.kind === 'passive_trigger' && event.passiveId === 'bastion_turret' && event.label === '🔫 浮游炮反击 -4!'), false);
+});
+
+test('Hephaestus rolls forge and sentry dice and can reroll one per turn', () => {
+  const start = makeBattle([], { characterId: 'hephaestus' });
+  assert.deepEqual(start.dice.map(die => die.dieId), ['forge_die', 'sentry_die']);
+  assert.equal(start.player.rerolls, 1);
+  const rerolled = rerollDie(start, start.dice[0].instanceId, () => 0);
+  assert.equal(rerolled.ok, true);
+  assert.notEqual(rerolled.state.dice[0].faceIndex, start.dice[0].faceIndex);
+  assert.equal(rerolled.state.player.rerolls, 0);
+  assert.equal(rerolled.state.dice[0].dieId, 'forge_die');
+});
+
+test('Hephaestus Shield Overdrive bursts shield into area damage without clearing it', () => {
+  const start = makeBattle([], {
+    characterId: 'hephaestus',
+    enemies: [{ id: 'left', hp: 100 }, { id: 'right', hp: 100 }, { id: 'dead', hp: 0 }],
+  });
+  start.player.shield = 20;
+  start.player.corruption = 20;
+  start.player.virtues.shield_overdrive.ready = true;
+  const result = activateVirtue(deepFreeze(start), 'shield_overdrive');
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.state.enemies.map(enemy => enemy.hp), [80, 80, 0]);
+  assert.equal(result.state.player.shield, 20);
+  assert.ok(result.vfxEvents.some(event => event.kind === 'hit' && event.amount === 20));
+});
+
+test('Selene resonance starts at 70 percent and multiplies attack damage by 1.6', () => {
+  const catalog = { strike };
+  const start = makeBattle(['strike'], { characterId: 'selene' });
+  start.player.corruption = 55;
+  const low = play(start, 'strike', catalog);
+  assert.equal(low.enemies[0].hp, 90);
+
+  const high = makeBattle(['strike'], { characterId: 'selene' });
+  high.player.corruption = 70;
+  const boosted = play(high, 'strike', catalog);
+  assert.equal(boosted.enemies[0].hp, 84);
+});
+
+test('Selene drains 4 HP at 70 percent corruption before enemies act', () => {
+  const start = makeBattle([], { characterId: 'selene', drawPerTurn: 0 });
+  start.player.corruption = 70;
+  const drained = endPlayerTurn(deepFreeze(start), fixedRng);
+  assert.equal(drained.player.hp, 68);
+  assert.ok(drained.vfxEvents.some(event =>
+    event.kind === 'passive_trigger' && event.passiveId === 'blood_tide' &&
+    event.amount === 4 && event.label === '🩸 血脉狂潮 -4 HP'));
+
+  const low = makeBattle([], { characterId: 'selene', drawPerTurn: 0 });
+  low.player.corruption = 69;
+  const kept = endPlayerTurn(deepFreeze(low), fixedRng);
+  assert.equal(kept.player.hp, 72);
+  assert.equal(kept.vfxEvents.some(event =>
+    event.kind === 'passive_trigger' && event.passiveId === 'blood_tide'), false);
+});
+
+test('Selene converts self-damage and status cards into 3 burn on every living enemy', () => {
+  const risk = card('self', [{ kind: 'self_damage', value: 4 }]);
+  const start = makeBattle(['risk'], {
+    characterId: 'selene',
+    enemies: [{ id: 'a', hp: 20 }, { id: 'b', hp: 20 }, { id: 'dead', hp: 0 }],
+  });
+  const converted = play(start, 'risk', { risk });
+  assert.equal(converted.player.hp, 68);
+  assert.deepEqual(converted.enemies.map(enemy => enemy.burn), [3, 3, 0]);
+  assert.ok(converted.vfxEvents.some(event =>
+    event.kind === 'passive_trigger' && event.passiveId === 'blood_tide' &&
+    event.label === '☣️ 毒蚀转化 · 全体+3灼烧'));
+
+  const echo = card('self', [{ kind: 'draw', value: 1 }], { archetype: 'status' });
+  const statusStart = makeBattle(['echo'], { characterId: 'selene', enemies: [{ id: 'target', hp: 20 }] });
+  const statusConverted = play(statusStart, 'echo', { echo });
+  assert.equal(statusConverted.enemies[0].burn, 3);
+});
+
+test('Auris rolls three quantum dice and gets two rerolls per turn', () => {
+  const start = makeBattle([], { characterId: 'auris' });
+  assert.deepEqual(start.dice.map(die => die.dieId), ['quantum_alpha_die', 'quantum_beta_die', 'quantum_omega_die']);
+  assert.equal(start.player.rerolls, 2);
+  const rerolled = rerollDie(start, start.dice[0].instanceId, () => 0);
+  assert.equal(rerolled.state.player.rerolls, 1);
+  const rerolledAgain = rerollDie(rerolled.state, rerolled.state.dice[1].instanceId, () => 0.5);
+  assert.equal(rerolledAgain.state.player.rerolls, 0);
+});
+
+test('Auris phase inversion mirrors corruption and arms both rising thresholds from zero', () => {
+  const invert = card('self', [{ kind: 'phase_invert' }]);
+  const start = makeBattle(['invert'], { characterId: 'auris' });
+  start.player.corruption = 0;
+  const mirrored = play(start, 'invert', { invert });
+  assert.equal(mirrored.player.corruption, 95);
+  assert.deepEqual(mirrored.vfxEvents.filter(event => event.kind === 'phase_invert'),
+    [{ kind: 'phase_invert', from: 0, to: 95 }]);
+  assert.deepEqual(mirrored.vfxEvents.filter(event => event.kind === 'virtue_armed')
+    .map(event => event.virtueId).sort(), ['phase_flip', 'singularity_nova']);
+  assert.equal(mirrored.player.virtues.phase_flip.ready, true);
+  assert.equal(mirrored.player.virtues.singularity_nova.ready, true);
+});
+
+test('Auris phase inversion from 80 to 20 crosses no virtue threshold', () => {
+  const invert = card('self', [{ kind: 'phase_invert' }]);
+  const start = makeBattle(['invert'], { characterId: 'auris' });
+  start.player.corruption = 80;
+  const inverted = play(start, 'invert', { invert });
+  assert.equal(inverted.player.corruption, 20);
+  assert.deepEqual(inverted.vfxEvents.filter(event => event.kind === 'phase_invert'),
+    [{ kind: 'phase_invert', from: 80, to: 20 }]);
+  assert.equal(inverted.vfxEvents.some(event => event.kind === 'virtue_armed'), false);
+});
+
+test('Auris Phase Flip virtue inverts corruption, grants power and hits all enemies', () => {
+  const start = makeBattle([], { characterId: 'auris', enemies: [{ id: 'target', hp: 50 }] });
+  start.player.corruption = 60;
+  start.player.virtues.phase_flip.ready = true;
+  const result = activateVirtue(deepFreeze(start), 'phase_flip');
+  assert.equal(result.ok, true);
+  assert.equal(result.state.player.corruption, 40);
+  assert.equal(result.state.enemies[0].hp, 40);
+  assert.ok(result.vfxEvents.some(event => event.kind === 'phase_invert' &&
+    event.from === 60 && event.to === 40));
+});
