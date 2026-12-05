@@ -102,6 +102,16 @@
     return characterApi;
   }
 
+  let relicApi;
+  function getRelicApi() {
+    if (relicApi !== undefined) return relicApi;
+    if (globalThis.AbyssCardRelics) relicApi = globalThis.AbyssCardRelics;
+    else if (typeof require === 'function') {
+      try { relicApi = require('./card-relics.js'); } catch { relicApi = null; }
+    } else relicApi = null;
+    return relicApi;
+  }
+
   function resolveRunCharacterDef(characterId) {
     const api = getCharacterApi();
     if (!api) return null;
@@ -115,13 +125,19 @@
     return null;
   }
 
-  function createRunState({ deck, characterId = 'noah', hp, maxHp, wreckage = 60, act = 1, rng = Math.random }) {
+  function createRunState({ deck, characterId = 'noah', relicIds, hp, maxHp, wreckage = 60, act = 1, rng = Math.random }) {
     const charDef = resolveRunCharacterDef(characterId);
+    const resolvedCharId = charDef?.id || characterId || 'noah';
     const resolvedMaxHp = maxHp ?? charDef?.maxHp ?? 80;
     const resolvedHp = hp ?? resolvedMaxHp;
     const resolvedDeck = deck ?? (charDef ? charDef.starterDeck.map(id => ({ id })) : []);
+    const starterRelicId = charDef?.starterRelicId || getRelicApi()?.getStarterRelicId?.(resolvedCharId) || null;
+    const resolvedRelics = Array.isArray(relicIds)
+      ? [...new Set(relicIds.filter(Boolean))]
+      : (starterRelicId ? [starterRelicId] : []);
     return {
-      characterId: charDef?.id || characterId || 'noah',
+      characterId: resolvedCharId,
+      relicIds: resolvedRelics,
       act, hp: resolvedHp, maxHp: resolvedMaxHp, wreckage, removalCount: 0,
       deck: resolvedDeck.map((card, index) => ({
         uid: `run_${index}`, id: card.id, upgraded: Boolean(card.upgraded), welded: card.welded || null,
@@ -173,13 +189,53 @@
     };
   }
 
-  function getBattleWreckageReward(nodeType, rng = Math.random) {
+  function getBattleWreckageReward(nodeType, rng = Math.random, runOrRelics = null) {
+    let base = 0;
     switch (nodeType) {
-      case 'combat': return 28 + randomIndex(11, rng);
-      case 'elite': return 60 + randomIndex(19, rng);
-      case 'boss': return 95;
+      case 'combat': base = 28 + randomIndex(11, rng); break;
+      case 'elite': base = 60 + randomIndex(19, rng); break;
+      case 'boss': base = 95; break;
       default: return 0;
     }
+    const relicIds = Array.isArray(runOrRelics) ? runOrRelics : runOrRelics?.relicIds;
+    if (Array.isArray(relicIds) && relicIds.includes('relic_salvage_hook')) {
+      return Math.round(base * 1.25);
+    }
+    return base;
+  }
+
+  function addRunRelic(run, relicId) {
+    if (!relicId) return { ok: false, run };
+    const existing = Array.isArray(run.relicIds) ? run.relicIds : [];
+    if (existing.includes(relicId)) return { ok: false, run };
+    const nextRelics = [...existing, relicId];
+    let nextMaxHp = run.maxHp;
+    let nextHp = run.hp;
+    if (relicId === 'relic_crimson_coral') {
+      nextMaxHp += 10;
+      nextHp = Math.min(nextMaxHp, nextHp + 10);
+    }
+    return {
+      ok: true,
+      run: { ...run, relicIds: nextRelics, maxHp: nextMaxHp, hp: nextHp },
+    };
+  }
+
+  function drawEliteRelicReward(run, relicsApi = getRelicApi(), rng = Math.random) {
+    if (!relicsApi || typeof relicsApi.drawRelicChoices !== 'function') return null;
+    const owned = Array.isArray(run?.relicIds) ? run.relicIds : [];
+    const [picked] = relicsApi.drawRelicChoices(1, rng, owned);
+    return picked ?? null;
+  }
+
+  function applyPostBattleRelicHeal(run) {
+    const relicIds = Array.isArray(run?.relicIds) ? run.relicIds : [];
+    const api = getRelicApi();
+    const heal = api?.getPostBattleHealBonus ? api.getPostBattleHealBonus(relicIds)
+      : (relicIds.includes('relic_selene_vial') ? 5 : 0) + (relicIds.includes('relic_repair_nanites') ? 6 : 0);
+    if (heal <= 0) return { healed: 0, run };
+    const nextHp = changeHp(run, heal);
+    return { healed: nextHp - run.hp, run: { ...run, hp: nextHp } };
   }
 
   function applyEliteBonusUpgrade(run, rng = Math.random) {
@@ -200,17 +256,54 @@
     return 50 + (run.removalCount || 0) * 25;
   }
 
-  function createShopInventory(run, cardsApi, rng = Math.random) {
-    const blackMarket = cardsApi.drawShopChoices(3, rng).map(id => ({
-      id, price: cardsApi.getCardDef(id).price || 65, isBlackMarket: true, sold: false,
-    }));
-    const standard = cardsApi.drawRewardChoices(2, rng).map(id => ({
-      id, price: cardsApi.getCardDef(id).rarity === 'rare' ? 60 : 45, isBlackMarket: false, sold: false,
-    }));
+  function applyShopDiscount(price, run) {
+    const relicIds = Array.isArray(run?.relicIds) ? run.relicIds : [];
+    return relicIds.includes('relic_smuggler_badge') ? Math.round(price * 0.8) : price;
+  }
+
+  function createShopInventory(run, cardsApi, rng = Math.random, relicsApi = getRelicApi()) {
+    const discounted = (base) => applyShopDiscount(base, run);
+    const blackMarket = cardsApi.drawShopChoices(3, rng).map(id => {
+      const originalPrice = cardsApi.getCardDef(id).price || 65;
+      return {
+        id, price: discounted(originalPrice), originalPrice, isBlackMarket: true, sold: false,
+      };
+    });
+    const standard = cardsApi.drawRewardChoices(2, rng, [], { characterId: run?.characterId }).map(id => {
+      const originalPrice = cardsApi.getCardDef(id).rarity === 'rare' ? 60 : 45;
+      return {
+        id, price: discounted(originalPrice), originalPrice, isBlackMarket: false, sold: false,
+      };
+    });
+    const ownedRelics = Array.isArray(run?.relicIds) ? run.relicIds : [];
+    const relicIds = relicsApi?.drawRelicChoices ? relicsApi.drawRelicChoices(2, rng, ownedRelics) : [];
+    const relics = relicIds.map(id => {
+      const def = relicsApi.getRelicDef(id);
+      const originalPrice = def?.price || 85;
+      return { id, price: discounted(originalPrice), originalPrice, sold: false };
+    });
+    const rawHealPrice = 35;
+    const rawRemovalPrice = getRemovalPrice(run);
     return {
       cards: [...blackMarket, ...standard],
-      healPrice: 35, healAmount: 20, healSold: false,
-      removalPrice: getRemovalPrice(run), removalSold: false,
+      relics,
+      healPrice: discounted(rawHealPrice), originalHealPrice: rawHealPrice, healAmount: 20, healSold: false,
+      removalPrice: discounted(rawRemovalPrice), originalRemovalPrice: rawRemovalPrice, removalSold: false,
+    };
+  }
+
+  function buyShopRelic(run, shop, slotIndex) {
+    const relics = Array.isArray(shop?.relics) ? shop.relics : [];
+    const slot = Number.isInteger(slotIndex) ? relics[slotIndex] : undefined;
+    if (!slot || slot.sold || run.wreckage < slot.price) return { ok: false, run, shop };
+    const added = addRunRelic({ ...run, wreckage: run.wreckage - slot.price }, slot.id);
+    if (!added.ok) return { ok: false, run, shop };
+    const nextRelics = [...relics];
+    nextRelics[slotIndex] = { ...slot, sold: true };
+    return {
+      ok: true,
+      run: added.run,
+      shop: { ...shop, relics: nextRelics },
     };
   }
 
@@ -355,7 +448,7 @@
       case 'reward_card':
       case 'shop_card': {
         const drawn = action === 'shop_card' ? cardsApi?.drawShopChoices?.(1, rng) :
-          cardsApi?.drawRewardChoices?.(1, rng);
+          cardsApi?.drawRewardChoices?.(1, rng, [], { characterId: run.characterId });
         gainedCardId = drawn?.[0] ?? null;
         if (!gainedCardId) return reject('没有可获取的卡牌。');
         deck = addCard(deck, gainedCardId);
@@ -445,7 +538,8 @@
   const API = {
     ACTS, NODE_TYPES, createRunMap, createRunState, getAvailableNodeIds, selectMapNode,
     advanceToNextAct, getBattleWreckageReward, applyEliteBonusUpgrade, getRemovalPrice, createShopInventory, buyShopCard,
-    buyShopHeal, buyShopRemoveCard, RUN_EVENTS, drawRunEvent, resolveRunEventChoice,
+    buyShopRelic, buyShopHeal, buyShopRemoveCard, addRunRelic, drawEliteRelicReward, applyPostBattleRelicHeal,
+    RUN_EVENTS, drawRunEvent, resolveRunEventChoice,
     WELD_SIGILS, getWeldSigilFromCard, applyRestHeal, applyRestUpgrade, applyRestWeld, resolveCardWithWeld,
   };
   globalThis.AbyssCardRun = API;

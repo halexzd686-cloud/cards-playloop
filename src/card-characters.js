@@ -215,6 +215,7 @@
       rerollsPerTurn: 1,
       resonanceThreshold: 50,
       resonanceDamageMult: 1.35,
+      starterRelicId: 'relic_noah_compass',
       passive: {
         id: 'balanced_nav', name: '均衡导航', icon: '🧭',
         desc: '标准净海/深渊双骰与 3 节点，四平八稳的入门领航员。',
@@ -262,6 +263,7 @@
       rerollsPerTurn: 1,
       resonanceThreshold: 50,
       resonanceDamageMult: 1.35,
+      starterRelicId: 'relic_hephaestus_anvil',
       passive: {
         id: 'bastion_turret', name: '堡垒炮台', icon: '🔧',
         desc: '回合开始保留 30% 护盾；持有护盾受击时反击 4 点伤害。',
@@ -315,6 +317,7 @@
       rerollsPerTurn: 1,
       resonanceThreshold: 70,
       resonanceDamageMult: 1.6,
+      starterRelicId: 'relic_selene_vial',
       passive: {
         id: 'blood_tide', name: '血脉狂潮', icon: '🩸',
         desc: '70% 侵蚀时攻击伤害 +60% 但每回合末 -4 HP；自损/状态牌效果额外对全体施加 3 灼烧。',
@@ -367,6 +370,7 @@
       rerollsPerTurn: 2,
       resonanceThreshold: 50,
       resonanceDamageMult: 1.35,
+      starterRelicId: 'relic_auris_astrolabe',
       passive: {
         id: 'quantum_observer', name: '量子观测者', icon: '🌀',
         desc: '拥有 3 颗量子骰与每回合 2 次重投；相位反转可把侵蚀度镜像为 0⇄95。',

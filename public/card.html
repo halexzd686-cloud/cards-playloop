@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
-  <title>ABYSS-07 · 深渊潜航令 V8.4（四角色机甲 · 专属协议骰 · 阶梯解锁）</title>
+  <title>ABYSS-07 · 深渊潜航令 V8.4.5a（Q版动态潜航载具 · 24深海遗物 · 分职业卡池）</title>
   <link rel="stylesheet" href="css/card.css">
 </head>
 <body>
@@ -58,6 +58,9 @@
       </div>
     </header>
 
+    <!-- V8.4.5a Persistent Deep-Sea Relic Bar -->
+    <div class="relic-bar" id="relic-bar" aria-label="深海遗物栏"></div>
+
     <section class="battle-stage" id="battle-stage">
       <canvas id="vfx-canvas" class="vfx-canvas" aria-hidden="true"></canvas>
 
@@ -81,7 +84,7 @@
       <div class="player-side">
         <div class="core-rig" id="player-core-rig">
           <div class="core-halo"></div>
-          <img class="core-img" id="player-char-img" src="art/sprite/char-noah.png" alt="领航员 · 诺亚">
+          <div class="core-svg-host" id="player-char-svg-host" aria-label="领航员 · 诺亚"></div>
           <div class="core-shield-ring" id="core-shield-ring" hidden></div>
           <span class="core-tag" id="player-char-tag">领航员 · 诺亚</span>
         </div>
@@ -135,6 +138,7 @@
         <p class="modal-kicker" id="reward-kicker">⚔️ 遭遇清剿 · 战术协议补给</p>
         <h1 id="reward-title">选择 1 张新协议加入牌组</h1>
         <p class="modal-sub" id="reward-sub">点击卡牌即可收编入库，并下潜至下一段航线。</p>
+        <div class="elite-relic-drop" id="elite-relic-drop" hidden></div>
         <div class="reward-cards" id="reward-cards"></div>
         <div class="modal-footer">
           <button type="button" class="hud-btn" id="skip-reward-btn">跳过选牌（+10 核心修复）</button>
@@ -183,8 +187,12 @@
           </div>
         </div>
         <div class="shop-section">
-          <div class="shop-section-title">🏷️ 黑市专属构筑牌（独立于 52 张主卡池 · 仅商店可购）</div>
+          <div class="shop-section-title">🏷️ 黑市专属构筑牌（独立于主卡池 · 仅商店可购）</div>
           <div class="shop-cards-row" id="shop-bm-cards"></div>
+        </div>
+        <div class="shop-section">
+          <div class="shop-section-title">🏺 深海遗物货架（永久生效 · 两步确认购买）</div>
+          <div class="shop-relics-row" id="shop-relics"></div>
         </div>
         <div class="shop-bottom-row">
           <div class="shop-section">
@@ -321,11 +329,13 @@
   </main>
 
   <script src="../src/cards.js"></script>
+  <script src="../src/card-relics.js"></script>
   <script src="../src/card-characters.js"></script>
   <script src="../src/card-battle.js"></script>
   <script src="../src/card-run.js"></script>
   <script src="../src/audio.js"></script>
   <script src="../src/bgm.js"></script>
+  <script src="js/char-svg.js"></script>
   <script type="module" src="js/map-scroll-3d.js"></script>
   <script src="js/card-game.js"></script>
 </body>

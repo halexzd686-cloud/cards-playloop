@@ -1720,3 +1720,382 @@ html, body {
   cursor: not-allowed;
   filter: grayscale(0.5);
 }
+
+
+/* ===== V8.4.5a: Q-Style Animated Layered SVG Characters ===== */
+.core-svg-host {
+  position: relative;
+  z-index: 2;
+  width: 196px;
+  height: 196px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.65));
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
+  animation: charRigBob 3.2s ease-in-out infinite;
+}
+
+.core-svg-host .char-q-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.char-portrait-wrap .char-q-svg {
+  width: 132px;
+  height: 132px;
+  overflow: visible;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.55));
+}
+
+@keyframes charRigBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+
+/* Noah: Sonar radar swing, propeller hum, resonance veins */
+.char-svg-noah .part-radar {
+  transform-origin: 122px 68px;
+  animation: noahRadarSwing 3.4s ease-in-out infinite;
+}
+.char-svg-noah .part-radar-wave {
+  animation: noahWavePulse 1.8s ease-out infinite;
+}
+.char-svg-noah .part-propeller {
+  transform-origin: 28px 125px;
+  animation: noahPropSpin 0.45s linear infinite;
+}
+.char-svg-noah .part-bubbles {
+  animation: bubbleFloat 2.4s ease-in-out infinite;
+}
+@keyframes noahRadarSwing {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes noahWavePulse {
+  0% { opacity: 0.2; transform: translateY(2px); }
+  50% { opacity: 1; transform: translateY(-3px); }
+  100% { opacity: 0.2; transform: translateY(-6px); }
+}
+@keyframes noahPropSpin {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.76); }
+}
+@keyframes bubbleFloat {
+  0%, 100% { transform: translateY(0px); opacity: 0.85; }
+  50% { transform: translateY(-10px); opacity: 0.45; }
+}
+
+/* Hephaestus: Twin hovering turrets + live firing recoil & muzzle flash */
+.char-svg-hephaestus .part-turret-l {
+  transform-origin: 42px 66px;
+  animation: turretHoverL 2.2s ease-in-out infinite;
+}
+.char-svg-hephaestus .part-turret-r {
+  transform-origin: 198px 66px;
+  animation: turretHoverR 2.2s ease-in-out infinite 0.4s;
+}
+.char-svg-hephaestus .part-muzzle-flash {
+  opacity: 0;
+  transform-origin: center;
+  transition: opacity 0.08s ease;
+}
+.core-rig.turret-firing .char-svg-hephaestus .part-turret-l,
+.core-rig.turret-firing .char-svg-hephaestus .part-turret-r {
+  animation: turretRecoil 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) 2;
+}
+.core-rig.turret-firing .char-svg-hephaestus .part-muzzle-flash {
+  opacity: 1;
+  animation: muzzleFlashPop 0.14s ease-in-out 3;
+}
+@keyframes turretHoverL {
+  0%, 100% { transform: translateY(0px) rotate(-3deg); }
+  50% { transform: translateY(-6px) rotate(2deg); }
+}
+@keyframes turretHoverR {
+  0%, 100% { transform: translateY(0px) rotate(3deg); }
+  50% { transform: translateY(-6px) rotate(-2deg); }
+}
+@keyframes turretRecoil {
+  0% { transform: translateX(0px); }
+  35% { transform: translateX(-11px) rotate(-6deg); }
+  100% { transform: translateX(0px); }
+}
+@keyframes muzzleFlashPop {
+  0%, 100% { opacity: 0.95; transform: scale(1.18); }
+  50% { opacity: 0.2; transform: scale(0.85); }
+}
+
+/* Selene: Bio-culture tank emerald -> 70% Bloodtide boiling crimson! */
+.char-svg-selene .liquid-crimson {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+.char-svg-selene .liquid-emerald {
+  opacity: 1;
+  transition: opacity 0.45s ease;
+}
+.char-svg-selene .part-tank-liquid {
+  animation: liquidSlosh 2.8s ease-in-out infinite;
+}
+.char-svg-selene .part-tank-bubbles {
+  animation: specimenFloat 2.4s ease-in-out infinite;
+}
+.char-svg-selene .part-tentacles {
+  transform-origin: 120px 168px;
+  animation: tentacleSway 3.1s ease-in-out infinite;
+}
+.core-rig.blood-boiling .char-svg-selene .liquid-crimson {
+  opacity: 1;
+}
+.core-rig.blood-boiling .char-svg-selene .liquid-emerald {
+  opacity: 0;
+}
+.core-rig.blood-boiling .char-svg-selene .part-tank-liquid {
+  animation: liquidBoil 0.55s ease-in-out infinite;
+}
+.core-rig.blood-boiling .char-svg-selene .part-tank-bubbles {
+  animation: specimenBoil 0.65s ease-in-out infinite;
+}
+.core-rig.blood-boiling .char-svg-selene .part-tentacle-glow,
+.core-rig.blood-boiling .char-svg-selene .part-vial-fluid {
+  stroke: #fb7185;
+  fill: #f43f5e;
+}
+.core-rig.blood-boiling .core-svg-host {
+  filter: drop-shadow(0 0 22px rgba(244, 63, 94, 0.78)) drop-shadow(0 10px 22px rgba(0, 0, 0, 0.7));
+}
+@keyframes liquidSlosh {
+  0%, 100% { transform: translateX(-3px) translateY(0px); }
+  50% { transform: translateX(4px) translateY(-2px); }
+}
+@keyframes liquidBoil {
+  0%, 100% { transform: translateX(-4px) translateY(0px) scaleY(1); }
+  50% { transform: translateX(4px) translateY(-6px) scaleY(1.06); }
+}
+@keyframes specimenFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes specimenBoil {
+  0%, 100% { transform: translateY(2px) scale(1); }
+  50% { transform: translateY(-10px) scale(1.08); }
+}
+@keyframes tentacleSway {
+  0%, 100% { transform: skewX(-3deg); }
+  50% { transform: skewX(3deg); }
+}
+
+/* Auris: Dual gyro rings + 3 orbiting quantum dice + 180-deg phase flip */
+.char-svg-auris .part-gyro-outer {
+  transform-origin: 120px 120px;
+  animation: aurisGyroCW 14s linear infinite;
+}
+.char-svg-auris .part-gyro-inner {
+  transform-origin: 120px 120px;
+  animation: aurisGyroCCW 9s linear infinite;
+}
+.char-svg-auris .part-orbit-dice {
+  transform-origin: 120px 120px;
+  animation: aurisDiceOrbit 7.5s linear infinite;
+}
+.core-rig.phase-flipping .core-svg-host {
+  animation: aurisPhaseFlip 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes aurisGyroCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes aurisGyroCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes aurisDiceOrbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes aurisPhaseFlip {
+  0% { transform: rotateY(0deg) scale(1); filter: drop-shadow(0 0 18px #a855f7); }
+  50% { transform: rotateY(180deg) scale(1.16); filter: drop-shadow(0 0 38px #fde047); }
+  100% { transform: rotateY(360deg) scale(1); filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.65)); }
+}
+
+/* Resonance glow accent across all 4 Q-style rigs */
+.core-rig.resonant .part-resonance-vein {
+  stroke: #e879f9;
+  filter: drop-shadow(0 0 8px #e879f9);
+}
+
+/* ===== V8.4.5a: Persistent Deep-Sea Relic Bar ===== */
+.relic-bar {
+  position: relative;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 18px;
+  min-height: 36px;
+  background: linear-gradient(90deg, rgba(6, 18, 30, 0.88), rgba(10, 26, 44, 0.82), rgba(6, 18, 30, 0.88));
+  border-bottom: 1px solid rgba(98, 232, 255, 0.16);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.relic-bar-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7dd3fc;
+  opacity: 0.85;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.relic-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 34, 54, 0.92);
+  border: 1.5px solid var(--relic-accent, #54e8ff);
+  color: #e2f1ff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: help;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), inset 0 0 8px rgba(255, 255, 255, 0.05);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.relic-chip.is-starter {
+  background: linear-gradient(135deg, rgba(20, 44, 70, 0.96), rgba(32, 24, 58, 0.92));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--relic-accent, #54e8ff) 45%, transparent);
+}
+
+.relic-chip:hover {
+  transform: translateY(-1px) scale(1.04);
+  z-index: 5;
+}
+
+.relic-chip.flashing {
+  animation: relicTriggerFlash 0.78s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes relicTriggerFlash {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.9); }
+  35% { transform: scale(1.24); background: rgba(250, 204, 21, 0.38); border-color: #fef08a; box-shadow: 0 0 24px 6px rgba(250, 204, 21, 0.85); }
+  100% { transform: scale(1); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+}
+
+/* ===== V8.4.5a: Elite Guaranteed Relic Drop Banner ===== */
+.elite-relic-drop {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 auto 14px;
+  padding: 12px 18px;
+  max-width: 620px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(42, 24, 68, 0.92), rgba(14, 34, 54, 0.94));
+  border: 2px solid #fbbf24;
+  box-shadow: 0 0 26px rgba(251, 191, 36, 0.28);
+  text-align: left;
+}
+.elite-relic-drop-icon {
+  font-size: 32px;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(251, 191, 36, 0.16);
+  border: 1.5px solid #fde047;
+  flex-shrink: 0;
+}
+.elite-relic-drop-info strong {
+  display: block;
+  color: #fde047;
+  font-size: 15px;
+  margin-bottom: 3px;
+}
+.elite-relic-drop-info p {
+  margin: 0;
+  color: #dbeafe;
+  font-size: 13px;
+}
+
+/* ===== V8.4.5a: Black Market Relic Shelf ===== */
+.shop-relics-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.shop-relic-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(12, 26, 44, 0.9);
+  border: 1.5px solid rgba(98, 232, 255, 0.28);
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+.shop-relic-card.selected {
+  border-color: #fde047;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.35);
+  transform: translateY(-2px);
+}
+.shop-relic-card.sold {
+  opacity: 0.45;
+}
+.shop-relic-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.shop-relic-icon {
+  font-size: 26px;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid var(--relic-accent, #54e8ff);
+  flex-shrink: 0;
+}
+.shop-relic-text strong {
+  display: block;
+  font-size: 14px;
+  color: #f8fafc;
+}
+.shop-relic-text small {
+  display: block;
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+.shop-price-strike {
+  text-decoration: line-through;
+  opacity: 0.55;
+  margin-right: 4px;
+  font-size: 11px;
+}
+.char-starter-relic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 600;
+}

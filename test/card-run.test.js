@@ -66,9 +66,10 @@ test('exports the same standalone engine to CommonJS and the browser', () => {
   const context = {};
   runInNewContext(readFileSync(join(__dirname, '../src/card-run.js'), 'utf8'), context);
   assert.deepEqual(Object.keys(context.AbyssCardRun).sort(), [
-    'ACTS', 'NODE_TYPES', 'RUN_EVENTS', 'WELD_SIGILS', 'advanceToNextAct', 'applyEliteBonusUpgrade', 'applyRestHeal',
-    'applyRestUpgrade', 'applyRestWeld', 'buyShopCard', 'buyShopHeal', 'buyShopRemoveCard',
-    'createRunMap', 'createRunState', 'createShopInventory', 'drawRunEvent',
+    'ACTS', 'NODE_TYPES', 'RUN_EVENTS', 'WELD_SIGILS', 'addRunRelic', 'advanceToNextAct',
+    'applyEliteBonusUpgrade', 'applyPostBattleRelicHeal', 'applyRestHeal',
+    'applyRestUpgrade', 'applyRestWeld', 'buyShopCard', 'buyShopHeal', 'buyShopRelic', 'buyShopRemoveCard',
+    'createRunMap', 'createRunState', 'createShopInventory', 'drawEliteRelicReward', 'drawRunEvent',
     'getAvailableNodeIds', 'getBattleWreckageReward', 'getRemovalPrice', 'getWeldSigilFromCard',
     'resolveCardWithWeld', 'resolveRunEventChoice', 'selectMapNode',
   ]);
@@ -153,7 +154,7 @@ test('creates run instances with exact defaults and preserves existing upgrades 
   ]);
   const run = createRunState({ deck, rng: first });
   assert.deepEqual(run, {
-    act: 1, characterId: 'noah', hp: 80, maxHp: 80, wreckage: 60, removalCount: 0,
+    act: 1, characterId: 'noah', relicIds: ['relic_noah_compass'], hp: 80, maxHp: 80, wreckage: 60, removalCount: 0,
     deck: [
       { uid: 'run_0', id: 'pulse_shot', upgraded: true, welded: WELD_SIGILS.shield },
       { uid: 'run_1', id: 'pulse_shot', upgraded: false, welded: null },
@@ -277,16 +278,34 @@ test('stocks three Black Market cards and two standard cards with prices and fre
     },
   }, first);
   assert.deepEqual(calls, [['shop', 3, first], ['reward', 2, first]]);
-  assert.deepEqual(inventory, {
-    cards: [
-      { id: marketIds[0], price: 85, isBlackMarket: true, sold: false },
-      { id: marketIds[1], price: 65, isBlackMarket: true, sold: false },
-      { id: marketIds[2], price: 70, isBlackMarket: true, sold: false },
-      { id: rewardIds[0], price: 60, isBlackMarket: false, sold: false },
-      { id: rewardIds[1], price: 45, isBlackMarket: false, sold: false },
-    ],
-    healPrice: 35, healAmount: 20, healSold: false, removalPrice: 100, removalSold: false,
-  });
+  assert.deepEqual(inventory.cards, [
+    { id: marketIds[0], price: 85, originalPrice: 85, isBlackMarket: true, sold: false },
+    { id: marketIds[1], price: 65, originalPrice: 65, isBlackMarket: true, sold: false },
+    { id: marketIds[2], price: 70, originalPrice: 70, isBlackMarket: true, sold: false },
+    { id: rewardIds[0], price: 60, originalPrice: 60, isBlackMarket: false, sold: false },
+    { id: rewardIds[1], price: 45, originalPrice: 45, isBlackMarket: false, sold: false },
+  ]);
+  assert.equal(inventory.relics.length, 2);
+  assert.deepEqual(
+    {
+      healPrice: inventory.healPrice,
+      originalHealPrice: inventory.originalHealPrice,
+      healAmount: inventory.healAmount,
+      healSold: inventory.healSold,
+      removalPrice: inventory.removalPrice,
+      originalRemovalPrice: inventory.originalRemovalPrice,
+      removalSold: inventory.removalSold,
+    },
+    {
+      healPrice: 35,
+      originalHealPrice: 35,
+      healAmount: 20,
+      healSold: false,
+      removalPrice: 100,
+      originalRemovalPrice: 100,
+      removalSold: false,
+    }
+  );
   assert.equal(getRemovalPrice({}), 50);
   assert.equal(getRemovalPrice(makeRun()), 50);
 });

@@ -396,8 +396,64 @@
     }
   }
 
+  function hasRelic(state, relicId) {
+    return Array.isArray(state?.relicIds) && state.relicIds.includes(relicId);
+  }
+
+  function emitRelic(state, relicId, label, extra = null) {
+    state.vfxEvents.push({ kind: 'relic_trigger', relicId, label, ...(extra || {}) });
+  }
+
+  function checkEmergencyBeacon(state) {
+    if (!hasRelic(state, 'relic_emergency_beacon')) return;
+    if (state.relicState?.beaconUsed) return;
+    const { hp, maxHp } = state.player;
+    if (hp > 0 && hp <= Math.floor(maxHp * 0.5)) {
+      state.relicState.beaconUsed = true;
+      state.player.shield += 18;
+      emitRelic(state, 'relic_emergency_beacon', '🚨 紧急浮标 +18 护盾', { amount: 18 });
+    }
+  }
+
+  function applyBattleStartRelics(state, rng) {
+    if (hasRelic(state, 'relic_noah_compass')) {
+      state.player.shield += 4;
+      drawCards(state, 1, rng);
+      emitRelic(state, 'relic_noah_compass', '🧭 深潜声呐罗盘 +1抽/+4盾');
+    }
+    if (hasRelic(state, 'relic_hephaestus_anvil')) {
+      state.player.shield += 8;
+      emitRelic(state, 'relic_hephaestus_anvil', '🔨 钛金锻造核心 +8 护盾');
+    }
+    if (hasRelic(state, 'relic_auris_astrolabe')) {
+      state.player.rerolls += 1;
+      emitRelic(state, 'relic_auris_astrolabe', '🕰️ 量子星盘怀表 重投+1');
+    }
+    if (hasRelic(state, 'relic_titanium_plating')) {
+      state.player.shield += 10;
+      emitRelic(state, 'relic_titanium_plating', '🛡️ 钛合金外板 +10 护盾');
+    }
+    if (hasRelic(state, 'relic_capacitor_bank')) {
+      state.player.power += 1;
+      emitRelic(state, 'relic_capacitor_bank', '🔋 备用电容组 +1 电力');
+    }
+    if (hasRelic(state, 'relic_thermal_vent')) {
+      for (const enemy of state.enemies) {
+        if (enemy.hp > 0) enemy.burn += 3;
+      }
+      emitRelic(state, 'relic_thermal_vent', '🌋 热液喷口 全体+3灼烧');
+    }
+    if (hasRelic(state, 'relic_sonar_amplifier')) {
+      for (const enemy of state.enemies) {
+        if (enemy.hp > 0) enemy.vulnerable += 1;
+      }
+      emitRelic(state, 'relic_sonar_amplifier', '📡 声呐增幅器 全体+1易伤');
+    }
+  }
+
   function startPlayerTurn(state, rng) {
     const player = state.player;
+    if (state.relicState) state.relicState.firstDieUsedThisTurn = false;
     if (state.passiveId === 'bastion_turret' && player.shield > 0) {
       const retained = Math.floor(player.shield * 0.3);
       player.shield = retained;
@@ -411,15 +467,35 @@
     }
     player.power = player.maxPower;
     player.cardsPlayedThisTurn = 0;
+    const prevCorruption = player.corruption;
+    if (hasRelic(state, 'relic_purifier_filter') && player.corruption > 0) {
+      player.corruption = Math.max(0, player.corruption - 5);
+      emitRelic(state, 'relic_purifier_filter', '💧 净海滤芯 -5% 侵蚀');
+    }
+    if (hasRelic(state, 'relic_void_battery')) {
+      addCorruption(state, 10);
+      player.power += 1;
+      emitRelic(state, 'relic_void_battery', '🟣 虚空蓄电池 +1电力/+10%侵蚀');
+    }
     player.virtues = Object.fromEntries(state.virtueNodes.map(({ id, threshold }) => {
       const meetsThreshold = threshold === 0 ? player.corruption === 0 : player.corruption >= threshold;
       return [id, { ready: player.virtues?.[id]?.ready === true || meetsThreshold, usedThisTurn: 0 }];
     }));
+    if (prevCorruption !== player.corruption) armVirtues(state, prevCorruption);
     player.rerolls = state.rerollsPerTurn;
+    if (hasRelic(state, 'relic_loaded_prism')) {
+      player.rerolls += 1;
+      emitRelic(state, 'relic_loaded_prism', '🎲 灌铅棱镜骰 重投+1');
+    }
     for (const enemy of state.enemies) {
       if (enemy.trait?.id === 'regen_swarm') enemy.hitByAoeThisTurn = false;
     }
-    drawCards(state, state.drawPerTurn, rng);
+    let drawCount = state.drawPerTurn;
+    if (hasRelic(state, 'relic_abyss_heart') && player.corruption >= RESONANCE_THRESHOLD) {
+      drawCount += 1;
+      emitRelic(state, 'relic_abyss_heart', '🖤 深渊之心 额外抽1牌');
+    }
+    drawCards(state, drawCount, rng);
     // Keep dice rolls after any shuffle needed to draw the turn's hand.
     state.dice = state.diceIds.map((id, index) => {
       const faces = getDieCatalogEntry(id)?.faces ?? [];
@@ -434,7 +510,7 @@
   }
 
   function createBattleState({
-    deck = [], enemies = [], characterId = 'noah', maxHp, hp, maxPower, drawPerTurn = 5, rng = Math.random,
+    deck = [], enemies = [], characterId = 'noah', relicIds = [], maxHp, hp, maxPower, drawPerTurn = 5, rng = Math.random,
   } = {}) {
     const charDef = resolveCharacterDef(characterId);
     const resolvedMaxHp = maxHp ?? charDef.maxHp;
@@ -444,6 +520,8 @@
     const state = {
       characterId: charDef.id,
       passiveId: charDef.passive?.id,
+      relicIds: Array.isArray(relicIds) ? [...new Set(relicIds.filter(Boolean))] : [],
+      relicState: { beaconUsed: false, seleneVialUsed: false, firstDieUsedThisTurn: false },
       resonanceThreshold: charDef.resonanceThreshold,
       resonanceDamageMult: charDef.resonanceDamageMult,
       rerollsPerTurn: charDef.rerollsPerTurn,
@@ -466,6 +544,7 @@
       drawPile, hand: [], discardPile: [], exhaustPile: [], vfxEvents: [],
     };
     startPlayerTurn(state, rng);
+    applyBattleStartRelics(state, rng);
     updatePhase(state);
     return state;
   }
@@ -476,6 +555,8 @@
     ]));
     return {
       ...state,
+      relicIds: Array.isArray(state.relicIds) ? [...state.relicIds] : [],
+      relicState: { beaconUsed: false, seleneVialUsed: false, firstDieUsedThisTurn: false, ...(state.relicState || {}) },
       player: { ...state.player, virtues },
       enemies: state.enemies.map(enemy => ({ ...enemy })),
       hand: [...state.hand],
@@ -590,20 +671,32 @@
   function attackEnemy(state, enemy, base, vfx, { fromCard, aoe,
     resonant = state.player.corruption >= (state.resonanceThreshold ?? RESONANCE_THRESHOLD) && state.player.corruption < 100 } = {}) {
     if (!enemy || enemy.hp <= 0) return;
+    let adjustedBase = base;
+    if (fromCard && hasRelic(state, 'relic_abyssal_lens')) {
+      adjustedBase += 2;
+    }
     const corruptionMult = resonant ? (state.resonanceDamageMult ?? 1.35) : 1;
     const vulnerableMult = enemy.vulnerable > 0 ? 1.5 : 1;
     const weakMult = state.player.weak > 0 ? 0.75 : 1;
-    hitEnemy(state, enemy, Math.round(base * corruptionMult * vulnerableMult * weakMult), vfx, { fromCard, aoe });
+    hitEnemy(state, enemy, Math.round(adjustedBase * corruptionMult * vulnerableMult * weakMult), vfx, { fromCard, aoe });
   }
 
   function addCorruption(state, amount) {
     const player = state.player;
     player.corruption += amount;
     if (player.corruption >= 100) {
-      const damage = 12;
+      const hasValve = hasRelic(state, 'relic_pressure_valve');
+      const damage = hasValve ? 6 : 12;
       player.hp = Math.max(0, player.hp - damage);
       player.corruption = 30;
       state.vfxEvents.push({ kind: 'backlash', amount: damage });
+      if (hasValve) {
+        for (const enemy of [...state.enemies]) {
+          if (enemy.hp > 0) hitEnemy(state, enemy, 12, 'emp');
+        }
+        emitRelic(state, 'relic_pressure_valve', '⚙️ 泄压安全阀 反噬减半 & 全体12伤');
+      }
+      checkEmergencyBeacon(state);
     }
   }
 
@@ -699,6 +792,14 @@
       case 'self_damage':
         player.hp = Math.max(0, player.hp - value);
         state.vfxEvents.push({ kind: 'self_damage', amount: value });
+        if (hasRelic(state, 'relic_selene_vial') && !state.relicState?.seleneVialUsed) {
+          state.relicState.seleneVialUsed = true;
+          for (const enemy of state.enemies) {
+            if (enemy.hp > 0) enemy.burn += 3;
+          }
+          emitRelic(state, 'relic_selene_vial', '🧪 活体萃取安瓿 全体+3灼烧');
+        }
+        checkEmergencyBeacon(state);
         break;
       case 'self_vulnerable':
         player.vulnerable = (player.vulnerable ?? 0) + value;
@@ -781,6 +882,10 @@
       }
       next.vfxEvents.push({ kind: 'passive_trigger', passiveId: 'blood_tide', label: '☣️ 毒蚀转化 · 全体+3灼烧' });
     }
+    if (hasRelic(next, 'relic_overclock_coil') && next.player.cardsPlayedThisTurn === 3) {
+      drawCards(next, 1, rng);
+      emitRelic(next, 'relic_overclock_coil', '⚡ 超频线圈 额外抽1牌');
+    }
     (def.exhaust ? next.exhaustPile : next.discardPile).push(card);
     updatePhase(next);
     return { ok: true, state: next, vfxEvents: next.vfxEvents };
@@ -801,6 +906,11 @@
     for (const enemy of next.enemies) {
       if (enemy.hp > 0 && enemy.trait?.id === 'abyss_law') hitEnemy(next, enemy, 15, 'sonar', { trueDamage: true });
     }
+    if (hasRelic(next, 'relic_echo_chamber')) {
+      next.player.shield += 6;
+      drawCards(next, 1, rng);
+      emitRelic(next, 'relic_echo_chamber', '🔔 回声共振腔 +6盾/+1抽');
+    }
     next.vfxEvents.push({ kind: 'virtue_triggered', virtueId });
     updatePhase(next);
     return { ok: true, state: next, vfxEvents: next.vfxEvents };
@@ -820,6 +930,11 @@
     next.dice = [...state.dice];
     next.dice[dieIndex] = { ...die, used: true };
     applyEffects(next, { ...die.face, target: 'all' }, undefined, rng);
+    if (hasRelic(next, 'relic_auris_astrolabe') && !next.relicState?.firstDieUsedThisTurn) {
+      next.relicState.firstDieUsedThisTurn = true;
+      next.player.shield += 4;
+      emitRelic(next, 'relic_auris_astrolabe', '🕰️ 量子星盘怀表 +4 护盾');
+    }
     breakVoltFilms(next);
     updatePhase(next);
     return { ok: true, state: next, vfxEvents: next.vfxEvents };
@@ -913,7 +1028,14 @@
         kind: 'passive_trigger', passiveId: 'bastion_turret', enemyId: enemy.id, label: '🔫 浮游炮反击 -4!',
       });
     }
-    if (attackAmount !== undefined) takeDamage(state.player, attackAmount);
+    if (attackAmount > 0 && hasRelic(state, 'relic_barbed_hull') && enemy.hp > 0) {
+      hitEnemy(state, enemy, 3, 'pulse');
+      emitRelic(state, 'relic_barbed_hull', '🐡 倒刺装甲壳 反击-3', { enemyId: enemy.id });
+    }
+    if (attackAmount !== undefined) {
+      takeDamage(state.player, attackAmount);
+      checkEmergencyBeacon(state);
+    }
     const amount = attackAmount ?? (intent.kind === 'defend' ? intent.value : 0);
     state.vfxEvents.push({ kind: 'enemy_action', enemyId: enemy.id, intentKind, amount });
     const sirenSong = intent.kind === 'boss_siren_song';
@@ -961,6 +1083,20 @@
     if (next.passiveId === 'blood_tide' && next.player.corruption >= 70) {
       next.player.hp = Math.max(0, next.player.hp - 4);
       next.vfxEvents.push({ kind: 'passive_trigger', passiveId: 'blood_tide', amount: 4, label: '🩸 血脉狂潮 -4 HP' });
+      checkEmergencyBeacon(next);
+    }
+
+    if (hasRelic(next, 'relic_hephaestus_anvil') && next.player.shield > 0) {
+      const living = next.enemies.filter(e => e.hp > 0);
+      if (living.length > 0) {
+        const picked = living[randomIndex(living.length, rng)];
+        hitEnemy(next, picked, 3, 'laser');
+        emitRelic(next, 'relic_hephaestus_anvil', '🔨 钛金锻造核心 炮台-3', { enemyId: picked.id });
+      }
+    }
+    if (hasRelic(next, 'relic_cryo_core') && next.player.shield === 0) {
+      next.player.shield += 4;
+      emitRelic(next, 'relic_cryo_core', '❄️ 低温护盾核 +4 护盾');
     }
 
     for (const enemy of next.enemies.filter(enemy => enemy.hp > 0)) {
@@ -968,7 +1104,11 @@
       if (enemy.hp <= 0) continue;
       const burn = enemy.burn;
       if (burn > 0) {
-        hitEnemy(next, enemy, burn, 'acid');
+        const burnDmg = hasRelic(next, 'relic_toxic_gland') ? burn + 2 : burn;
+        if (hasRelic(next, 'relic_toxic_gland')) {
+          emitRelic(next, 'relic_toxic_gland', '☣️ 深渊毒腺 灼烧+2', { enemyId: enemy.id });
+        }
+        hitEnemy(next, enemy, burnDmg, 'acid');
         enemy.burn = 0;
         if (next.player.hp <= 0) break;
         if (enemy.hp <= 0) continue;

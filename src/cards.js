@@ -1702,6 +1702,87 @@
 
   const BLACK_MARKET_ORDER = deepFreeze(Object.keys(BLACK_MARKET_CARDS));
   const CARD_ORDER = deepFreeze(Object.keys(CARDS));
+  const CARD_OWNERS = deepFreeze({
+    noah: { id: 'noah', name: '领航员 · 诺亚', color: '#54e8ff', icon: '🧭' },
+    hephaestus: { id: 'hephaestus', name: '铸盾师 · 赫菲斯', color: '#f59e0b', icon: '🔧' },
+    selene: { id: 'selene', name: '潜渊医 · 塞勒涅', color: '#10b981', icon: '🩸' },
+    auris: { id: 'auris', name: '观测者 · 奥瑞斯', color: '#a855f7', icon: '🌀' },
+    shared: { id: 'shared', name: '深潜通用', color: '#94a3b8', icon: '⚓' },
+    colorless: { id: 'colorless', name: '黑市无色', color: '#fbbf24', icon: '🏷️' },
+    status: { id: 'status', name: '负面状态', color: '#f43f5e', icon: '⚠️' },
+  });
+
+  // V8.4.5a class-pool ownership map for the baseline 52-card catalog.
+  // Cards without an explicit card.owner fall back here so existing card objects remain unchanged.
+  const CARD_OWNER_MAP = deepFreeze({
+    // Noah (overload + sonar/orbital hybrid)
+    arc_chain: 'noah',
+    rapid_gatling: 'noah',
+    overclock_surge: 'noah',
+    combo_discharge: 'noah',
+    emp_storm: 'noah',
+    volt_jolt: 'noah',
+    surge_capacitor: 'noah',
+    overload_vent: 'noah',
+    static_ground: 'noah',
+    plasma_overdrive: 'noah',
+    prism_laser: 'noah',
+    heavy_railgun: 'noah',
+    orbital_strike: 'noah',
+    // Hephaestus (bastion shield + siege cannon)
+    cryo_barrier: 'hephaestus',
+    frost_wave: 'hephaestus',
+    aegis_wall: 'hephaestus',
+    shield_ram: 'hephaestus',
+    aegis_pulse: 'hephaestus',
+    bulwark_lock: 'hephaestus',
+    resonant_shell: 'hephaestus',
+    cataclysm_bomb: 'hephaestus',
+    purge_shell: 'hephaestus',
+    siege_mortar: 'hephaestus',
+    thermite_barrage: 'hephaestus',
+    depth_charge: 'hephaestus',
+    // Selene (venom/burn + bloodtide/heal + abyss siphon)
+    acid_spray: 'selene',
+    corrosive_bomb: 'selene',
+    nano_repair: 'selene',
+    abyss_whisper: 'selene',
+    abyss_harvest: 'selene',
+    blood_contract: 'selene',
+    dark_mend: 'selene',
+    tainted_surge: 'selene',
+    // Auris (phase/resonance + purify/cycle + quantum void)
+    void_lance: 'auris',
+    gravity_crush: 'auris',
+    purify_beam: 'auris',
+    abyss_nova: 'auris',
+    resonance_arc: 'auris',
+    echo_purifier: 'auris',
+    deep_cycle: 'auris',
+    void_rift: 'auris',
+    abyssal_tide: 'auris',
+    purify_nova: 'auris',
+    sonar_sweep: 'auris',
+    crystal_barrier: 'auris',
+    // Shared utility & starter core cards remain accessible across all 4 classes
+    pulse_shot: 'shared',
+    nano_shield: 'shared',
+    sonar_ping: 'shared',
+    torpedo_salvo: 'shared',
+    tactical_salvo: 'shared',
+    hull_patch: 'shared',
+    energy_cell: 'shared',
+    flux_vent: 'shared',
+    sonar_lock: 'shared',
+    abyss_siphon: 'shared',
+    emergency_vent: 'shared',
+    deep_scan: 'shared',
+    pressure_equalize: 'shared',
+    overdrive_core: 'shared',
+    tactical_reload: 'shared',
+    void_anchor: 'shared',
+  });
+
   const STARTER_DECK = deepFreeze([
     'pulse_shot',
     'pulse_shot',
@@ -1714,6 +1795,35 @@
     'sonar_ping',
     'torpedo_salvo',
   ]);
+
+  function getCardOwner(cardOrId) {
+    const id = typeof cardOrId === 'string' ? cardOrId : cardOrId?.id;
+    const def = typeof cardOrId === 'object' && cardOrId ? cardOrId : getCardDef(id);
+    if (!def) return null;
+    if (typeof def.owner === 'string' && Object.hasOwn(CARD_OWNERS, def.owner)) {
+      return def.owner;
+    }
+    if (Object.hasOwn(BLACK_MARKET_CARDS, def.id)) return 'colorless';
+    if (Object.hasOwn(STATUS_CARDS, def.id)) return 'status';
+    if (Object.hasOwn(CARD_OWNER_MAP, def.id)) return CARD_OWNER_MAP[def.id];
+    return 'shared';
+  }
+
+  function getRewardPool(options = null) {
+    const owner = options && typeof options === 'object'
+      ? (options.owner || options.characterId || null)
+      : (typeof options === 'string' ? options : null);
+    const strict = Boolean(options && typeof options === 'object' && options.strict);
+    const includeShared = !(options && typeof options === 'object' && options.includeShared === false) && !strict;
+
+    return CARD_ORDER.filter((id) => {
+      if (CARDS[id].rarity === 'starter') return false;
+      if (!owner || !Object.hasOwn(CARD_OWNERS, owner)) return true;
+      const cardOwner = getCardOwner(id);
+      if (cardOwner === owner) return true;
+      return includeShared && cardOwner === 'shared';
+    });
+  }
 
   function getCardDef(id, upgraded = false) {
     let card = null;
@@ -1740,9 +1850,9 @@
     });
   }
 
-  function drawRewardChoices(count = 3, rng = Math.random, excludeIds = []) {
+  function drawRewardChoices(count = 3, rng = Math.random, excludeIds = [], options = null) {
     const excluded = new Set(Array.isArray(excludeIds) ? excludeIds : []);
-    const pool = CARD_ORDER.filter((id) => CARDS[id].rarity !== 'starter' && !excluded.has(id));
+    const pool = getRewardPool(options).filter((id) => !excluded.has(id));
     const safeCount = Number.isFinite(count) ? count : 3;
     const n = Math.max(0, Math.min(pool.length, Math.floor(safeCount)));
     const shuffled = pool.slice();
@@ -1789,7 +1899,11 @@
     BLACK_MARKET_CARDS,
     BLACK_MARKET_ORDER,
     CARD_ORDER,
+    CARD_OWNERS,
+    CARD_OWNER_MAP,
     STARTER_DECK,
+    getCardOwner,
+    getRewardPool,
     getCardDef,
     drawRewardChoices,
     drawShopChoices,

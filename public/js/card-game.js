@@ -2,7 +2,9 @@
   'use strict';
 
   const Cards = window.AbyssCards;
+  const Relics = window.AbyssCardRelics;
   const Characters = window.AbyssCardCharacters;
+  const CharSvg = window.AbyssCharSvg;
   const Battle = window.AbyssCardBattle;
   const Run = window.AbyssCardRun;
   const AudioMod = window.AbyssAudio;
@@ -27,10 +29,14 @@
   function applyCharacterTheme(charDef) {
     if (!charDef) return;
     $('deck-app').dataset.character = charDef.id;
-    const img = $('player-char-img');
-    if (img) {
-      img.src = charDef.sprite;
-      img.alt = `${charDef.title} · ${charDef.name}`;
+    const svgHost = $('player-char-svg-host');
+    if (svgHost) {
+      svgHost.setAttribute('aria-label', `${charDef.title} · ${charDef.name}`);
+      if (CharSvg?.getCharacterRigSvg) {
+        svgHost.innerHTML = CharSvg.getCharacterRigSvg(charDef.id, 'stage');
+      } else {
+        svgHost.innerHTML = `<img class="core-img" src="${charDef.sprite}" alt="${charDef.title} · ${charDef.name}">`;
+      }
     }
     const tag = $('player-char-tag');
     if (tag) tag.textContent = `${charDef.title} · ${charDef.name}`;
@@ -43,6 +49,52 @@
     if (corruptBox) {
       const pct = Math.round(((charDef.resonanceDamageMult || 1.35) - 1) * 100);
       corruptBox.title = `侵蚀度 ≥${charDef.resonanceThreshold || 50}% 全攻击伤害 +${pct}%；达到 100% 触发深渊反噬 (-12 HP)`;
+    }
+  }
+
+  function triggerRigPartAnim(className, durationMs = 650) {
+    const rig = $('player-core-rig');
+    if (!rig) return;
+    rig.classList.remove(className);
+    void rig.offsetWidth;
+    rig.classList.add(className);
+    setTimeout(() => rig.classList.remove(className), durationMs);
+  }
+
+  function renderRelicBar() {
+    const bar = $('relic-bar');
+    if (!bar || !Relics) return;
+    const owned = Array.isArray(run?.relicIds) ? run.relicIds : [];
+    bar.replaceChildren();
+    const label = document.createElement('span');
+    label.className = 'relic-bar-label';
+    label.textContent = `🏺 深海遗物 (${owned.length})`;
+    bar.append(label);
+    for (const id of owned) {
+      const def = Relics.getRelicDef(id);
+      if (!def) continue;
+      const chip = document.createElement('span');
+      chip.className = `relic-chip${def.rarity === 'starter' ? ' is-starter' : ''}`;
+      chip.dataset.relicId = id;
+      chip.style.setProperty('--relic-accent', def.accent || '#54e8ff');
+      chip.title = `【${def.name}】${def.rarity === 'starter' ? '（职业初始遗物）' : ''}\n${def.desc}`;
+      chip.innerHTML = `<span>${def.icon}</span><span>${def.name}</span>`;
+      bar.append(chip);
+    }
+  }
+
+  function flashRelicChip(relicId, labelText = '') {
+    const bar = $('relic-bar');
+    const chip = bar?.querySelector(`.relic-chip[data-relic-id="${relicId}"]`);
+    if (chip) {
+      chip.classList.remove('flashing');
+      void chip.offsetWidth;
+      chip.classList.add('flashing');
+      setTimeout(() => chip.classList.remove('flashing'), 820);
+    }
+    const coreEl = $('player-core-rig');
+    if (labelText && coreEl) {
+      spawnFloatNum(coreEl, labelText, '#fde047');
     }
   }
 
@@ -293,11 +345,27 @@
       }
     }
 
-    // 2. 3-Beat Attack Card Spectacle (Charge -> Travel/Sustain -> Impact Burst)
+    // 2. 3-Beat Attack Card Spectacle + V8.4.5a Character-Exclusive VFX Signature
+    const activeCharId = getActiveCharDef().id;
     const hits = (events || []).filter((e) => e.kind === 'hit');
     if (hits.length > 0) {
-      const leadCol = colorMap[hits[0].vfx] || '#3fe0c4';
-      spawnCoreCharge(corePos.x + 36, corePos.y, leadCol);
+      const charSigColor = activeCharId === 'hephaestus' ? '#fbbf24'
+        : activeCharId === 'selene' ? ((battle?.player?.corruption || 0) >= 70 ? '#f43f5e' : '#34d399')
+        : activeCharId === 'auris' ? '#c084fc'
+        : (colorMap[hits[0].vfx] || '#54e8ff');
+      spawnCoreCharge(corePos.x + 36, corePos.y, charSigColor);
+      if (activeCharId === 'hephaestus') {
+        triggerRigPartAnim('turret-firing', 620);
+        activeRings.push({ x: corePos.x + 18, y: corePos.y - 24, r: 10, maxR: 84, color: '#fbbf24', alpha: 0.9, decay: 0.025, width: 4 });
+      } else if (activeCharId === 'noah') {
+        activeRings.push({ x: corePos.x + 24, y: corePos.y, r: 14, maxR: 120, color: '#54e8ff', alpha: 0.85, decay: 0.022, width: 3.5 });
+      } else if (activeCharId === 'selene') {
+        const sCol = (battle?.player?.corruption || 0) >= 70 ? '#f43f5e' : '#10b981';
+        spawnSparks(corePos.x + 28, corePos.y, sCol, 14, 0.85);
+      } else if (activeCharId === 'auris') {
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 18, maxR: 110, color: '#facc15', alpha: 0.9, decay: 0.024, width: 3 });
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 145, color: '#a855f7', alpha: 0.85, decay: 0.02, width: 3.5 });
+      }
     }
 
     hits.forEach((ev, idx) => {
@@ -308,6 +376,28 @@
         const tPos = getCenterInStage(targetEl);
         const col = colorMap[ev.vfx] || '#3fe0c4';
         audio?.playShoot?.(ev.vfx === 'torpedo' ? 'heavy' : 'plasma');
+
+        // Character signature overlay trail
+        if (activeCharId === 'hephaestus') {
+          activeBeams.push({
+            x1: corePos.x + 34, y1: corePos.y - 38, x2: tPos.x, y2: tPos.y,
+            color: '#fbbf24', jagged: false, width: 4.5, alpha: 0.92, decay: 0.026,
+          });
+        } else if (activeCharId === 'auris') {
+          activeBeams.push({
+            x1: corePos.x + 24, y1: corePos.y, x2: tPos.x, y2: tPos.y,
+            color: '#facc15', jagged: true, width: 3.5, alpha: 0.9, decay: 0.028,
+          });
+        } else if (activeCharId === 'selene') {
+          const sCol = (battle?.player?.corruption || 0) >= 70 ? '#fb7185' : '#34d399';
+          activeProjectiles.push({
+            sx: corePos.x + 42, sy: corePos.y - 16, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.048, arc: -48, r: 6, color: sCol,
+            onHit: () => spawnSparks(tPos.x, tPos.y, sCol, 12, 0.8),
+          });
+        } else if (activeCharId === 'noah') {
+          activeRings.push({ x: tPos.x, y: tPos.y, r: 10, maxR: 72, color: '#54e8ff', alpha: 0.85, decay: 0.028, width: 2.5 });
+        }
 
         if (ev.vfx === 'laser') {
           // Thin aiming lock beam -> thick blinding welding laser!
@@ -602,14 +692,27 @@
         spawnFloatNum(coreEl, `${node ? node.icon : '⚡'} ${node ? node.name : '节点'}充能!`, col);
         audio?.playUpgrade?.();
       } else if (ev.kind === 'phase_invert') {
+        triggerRigPartAnim('phase-flipping', 760);
         triggerEdgeFlash('purple');
         activeRings.push({ x: corePos.x, y: corePos.y, r: 26, maxR: 360, color: '#facc15', alpha: 0.98, decay: 0.015, width: 6 });
         activeRings.push({ x: corePos.x, y: corePos.y, r: 18, maxR: 260, color: '#a855f7', alpha: 0.96, decay: 0.018, width: 5 });
         spawnSparks(corePos.x, corePos.y, '#facc15', 30, 1.15);
         showPhaseBanner(`🌀 相位反转 · 侵蚀 ${ev.from}% ⇄ ${ev.to}%！`, 'abyss');
         audio?.playUpgrade?.();
+      } else if (ev.kind === 'relic_trigger') {
+        flashRelicChip(ev.relicId, ev.label || '🏺 遗物触发!');
+        if (ev.relicId === 'relic_hephaestus_anvil' && ev.enemyId) {
+          triggerRigPartAnim('turret-firing', 620);
+          const tEl = enemyDomMap.get(ev.enemyId);
+          if (tEl) {
+            const tPos = getCenterInStage(tEl);
+            activeBeams.push({ x1: corePos.x + 34, y1: corePos.y - 36, x2: tPos.x, y2: tPos.y, color: '#fbbf24', jagged: false, width: 5, alpha: 1, decay: 0.025 });
+          }
+        }
+        audio?.playUpgrade?.();
       } else if (ev.kind === 'passive_trigger') {
         if (ev.passiveId === 'bastion_turret' && ev.enemyId) {
+          triggerRigPartAnim('turret-firing', 620);
           const targetEl = enemyDomMap.get(ev.enemyId);
           if (targetEl) {
             const tPos = getCenterInStage(targetEl);
@@ -1179,13 +1282,19 @@
   function checkBattleEnd() {
     if (!battle || !run) return;
     if (battle.phase === 'victory') {
-      const gainedWreck = Run.getBattleWreckageReward(currentNode?.type || 'combat');
+      const gainedWreck = Run.getBattleWreckageReward(currentNode?.type || 'combat', Math.random, run);
       run = { ...run, hp: battle.player.hp, wreckage: run.wreckage + gainedWreck };
+      let postHealNote = '';
+      if (Run.applyPostBattleRelicHeal) {
+        const healRes = Run.applyPostBattleRelicHeal(run);
+        run = healRes.run;
+        if (healRes.healed > 0) postHealNote = ` · 💚 遗物战后修复 +${healRes.healed} HP`;
+      }
       updateRunHud();
       if (currentNode?.type === 'boss') {
         if (run.act < Run.ACTS.length) {
           pendingActAdvance = true;
-          openRewardModal(gainedWreck, 'boss');
+          openRewardModal(gainedWreck, 'boss', postHealNote);
         } else {
           const charDef = getActiveCharDef();
           let unlockNote = '';
@@ -1203,21 +1312,35 @@
           }
           $('end-emblem').textContent = '🏆';
           $('end-title').textContent = `${charDef.title} · ${charDef.name} — 四大海域全征服！`;
-          $('end-sub').textContent = `成功击溃初代母巢核心 ABYSS-00！最终牌组 ${run.deck.length} 张协议，剩余残骸 ⚙️ ${run.wreckage}。${unlockNote}`;
+          $('end-sub').textContent = `成功击溃初代母巢核心 ABYSS-00！最终牌组 ${run.deck.length} 张协议，持有 ${run.relicIds?.length || 0} 件深海遗物，剩余残骸 ⚙️ ${run.wreckage}。${unlockNote}`;
           $('end-modal').hidden = false;
         }
       } else {
         pendingActAdvance = false;
-        let bonusNote = '';
-        if (currentNode?.type === 'elite' && Run.applyEliteBonusUpgrade) {
-          const upRes = Run.applyEliteBonusUpgrade(run);
-          if (upRes.ok) {
-            run = upRes.run;
-            const upName = Cards.getCardDef(upRes.upgradedCardId, true)?.name || upRes.upgradedCardId;
-            bonusNote = ` · 🎁 精英奖励：《${upName}》免费升级！`;
+        let bonusNote = postHealNote;
+        let droppedRelicId = null;
+        if (currentNode?.type === 'elite') {
+          if (Run.drawEliteRelicReward && Relics) {
+            const pickedRelic = Run.drawEliteRelicReward(run, Relics);
+            if (pickedRelic) {
+              const addRes = Run.addRunRelic(run, pickedRelic);
+              if (addRes.ok) {
+                run = addRes.run;
+                droppedRelicId = pickedRelic;
+                updateRunHud();
+              }
+            }
+          }
+          if (Run.applyEliteBonusUpgrade) {
+            const upRes = Run.applyEliteBonusUpgrade(run);
+            if (upRes.ok) {
+              run = upRes.run;
+              const upName = Cards.getCardDef(upRes.upgradedCardId, true)?.name || upRes.upgradedCardId;
+              bonusNote += ` · 🎁 精英奖励：《${upName}》免费升级！`;
+            }
           }
         }
-        openRewardModal(gainedWreck, currentNode?.type || 'combat', bonusNote);
+        openRewardModal(gainedWreck, currentNode?.type || 'combat', bonusNote, droppedRelicId);
       }
     } else if (battle.phase === 'defeat') {
       $('end-emblem').textContent = '💥';
@@ -1238,24 +1361,45 @@
     openMapModal({ peekMode: false });
   }
 
-  function openRewardModal(gainedWreck = 30, mode = 'combat', bonusNote = '') {
+  function openRewardModal(gainedWreck = 30, mode = 'combat', bonusNote = '', droppedRelicId = null) {
     const isBoss = mode === 'boss';
     const isElite = mode === 'elite';
+    const charId = run?.characterId || 'noah';
     $('reward-kicker').textContent = isBoss
       ? `👑 海域主宰击溃 · 获得 ⚙️ +${gainedWreck} 残骸`
       : isElite
-        ? `☠️ 精英强敌击溃 · 获得 ⚙️ +${gainedWreck} 残骸（保底稀有协议）`
+        ? `☠️ 精英强敌击溃 · 获得 ⚙️ +${gainedWreck} 残骸（必掉深海遗物 + 稀有协议）`
         : `⚔️ 遭遇清剿 · 获得 ⚙️ +${gainedWreck} 残骸`;
-    $('reward-sub').textContent = `点击卡牌收编入库，随后返回 3D 全息海图选择下一段航线。${bonusNote}`;
-    let choices = Cards.drawRewardChoices(3);
+    $('reward-sub').textContent = `点击卡牌收编入库（已按当前职业卡池过滤），随后返回 3D 全息海图选择下一段航线。${bonusNote}`;
+
+    const relicBanner = $('elite-relic-drop');
+    if (relicBanner) {
+      const rDef = droppedRelicId && Relics?.getRelicDef?.(droppedRelicId);
+      if (rDef) {
+        relicBanner.hidden = false;
+        relicBanner.innerHTML = `
+          <div class="elite-relic-drop-icon">${rDef.icon}</div>
+          <div class="elite-relic-drop-info">
+            <strong>🏺 精英战利品已自动入库：【${rDef.name}】</strong>
+            <p>${rDef.desc}</p>
+          </div>
+        `;
+      } else {
+        relicBanner.hidden = true;
+        relicBanner.replaceChildren();
+      }
+    }
+
+    let choices = Cards.drawRewardChoices(3, Math.random, [], { characterId: charId });
     if (isElite || isBoss) {
-      const rarePool = Cards.CARD_ORDER.filter((id) => {
+      const ownerPool = Cards.getRewardPool ? Cards.getRewardPool({ characterId: charId }) : Cards.CARD_ORDER;
+      const rarePool = ownerPool.filter((id) => {
         const d = Cards.getCardDef(id);
         return d && (d.rarity === 'rare' || d.ultVfx);
       });
       if (rarePool.length > 0 && !choices.some((id) => rarePool.includes(id))) {
         const rareId = rarePool[Math.floor(Math.random() * rarePool.length)];
-        choices = [rareId, ...Cards.drawRewardChoices(2, Math.random, [rareId])];
+        choices = [rareId, ...Cards.drawRewardChoices(2, Math.random, [rareId], { characterId: charId })];
       }
     }
     const wrap = $('reward-cards');
@@ -1318,6 +1462,7 @@
     $('wreckage-text').textContent = String(run.wreckage);
     $('map-wreckage-text').textContent = String(run.wreckage);
     $('shop-wreckage-text').textContent = String(run.wreckage);
+    renderRelicBar();
   }
 
   function render({ dealAnim = false } = {}) {
@@ -1369,6 +1514,11 @@
     $('corrupt-fill').style.width = `${Math.min(100, corrupt)}%`;
     $('corrupt-box').classList.toggle('resonant', isResonant);
     $('corrupt-box').classList.toggle('critical', isCritical);
+    const coreRig = $('player-core-rig');
+    if (coreRig) {
+      coreRig.classList.toggle('resonant', isResonant);
+      coreRig.classList.toggle('blood-boiling', charDef.id === 'selene' && corrupt >= 70);
+    }
     const resBadge = $('resonance-badge');
     resBadge.hidden = false;
     resBadge.className = `resonance-badge${isCritical ? ' critical' : isResonant ? '' : ' stable'}`;
@@ -1676,9 +1826,11 @@
   }
 
   let selectedShopIdx = null;
+  let selectedShopRelicIdx = null;
   function openShopModal() {
     selectedShopIdx = null;
-    activeShop = Run.createShopInventory(run, Cards);
+    selectedShopRelicIdx = null;
+    activeShop = Run.createShopInventory(run, Cards, Math.random, Relics);
     renderShopModal();
     $('shop-modal').hidden = false;
   }
@@ -1688,8 +1840,16 @@
     updateRunHud();
     const bmWrap = $('shop-bm-cards');
     const stdWrap = $('shop-std-cards');
+    const relicWrap = $('shop-relics');
     bmWrap.replaceChildren();
     stdWrap.replaceChildren();
+    if (relicWrap) relicWrap.replaceChildren();
+
+    const fmtPrice = (price, orig) => (
+      orig && orig > price
+        ? `<span class="shop-price-strike">${orig}</span>⚙️ ${price}`
+        : `⚙️ ${price}`
+    );
 
     activeShop.cards.forEach((slot, idx) => {
       const def = Cards.getCardDef(slot.id, false);
@@ -1712,6 +1872,7 @@
 
       if (canBuy) {
         cardEl.addEventListener('click', () => {
+          selectedShopRelicIdx = null;
           selectedShopIdx = isSelected ? null : idx;
           audio?.playUiClick?.();
           renderShopModal();
@@ -1722,14 +1883,15 @@
       priceBtn.type = 'button';
       priceBtn.className = `shop-price-btn${isSelected ? ' confirm-buy' : ''}`;
       priceBtn.disabled = !canBuy;
-      priceBtn.textContent = slot.sold
+      priceBtn.innerHTML = slot.sold
         ? '已售罄'
         : isSelected
           ? `✓ 确认购买 · ⚙️ ${slot.price}`
-          : `⚙️ ${slot.price} 残骸`;
+          : `${fmtPrice(slot.price, slot.originalPrice)} 残骸`;
       priceBtn.addEventListener('click', () => {
         if (isSelected) buyAction();
         else if (canBuy) {
+          selectedShopRelicIdx = null;
           selectedShopIdx = idx;
           audio?.playUiClick?.();
           renderShopModal();
@@ -1738,6 +1900,53 @@
       item.append(cardEl, priceBtn);
       (slot.isBlackMarket ? bmWrap : stdWrap).append(item);
     });
+
+    if (relicWrap && Relics) {
+      (activeShop.relics || []).forEach((slot, idx) => {
+        const def = Relics.getRelicDef(slot.id);
+        if (!def) return;
+        const canBuy = !slot.sold && run.wreckage >= slot.price;
+        const isSelected = selectedShopRelicIdx === idx && canBuy;
+        const card = document.createElement('div');
+        card.className = `shop-relic-card${isSelected ? ' selected' : ''}${slot.sold ? ' sold' : ''}`;
+        card.innerHTML = `
+          <div class="shop-relic-meta">
+            <div class="shop-relic-icon" style="--relic-accent:${def.accent || '#54e8ff'}">${def.icon}</div>
+            <div class="shop-relic-text">
+              <strong>${def.name}</strong>
+              <small>${def.desc}</small>
+            </div>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `shop-price-btn${isSelected ? ' confirm-buy' : ''}`;
+        btn.disabled = !canBuy;
+        btn.innerHTML = slot.sold
+          ? '已售罄'
+          : isSelected
+            ? `✓ 确认购买 · ⚙️ ${slot.price}`
+            : `${fmtPrice(slot.price, slot.originalPrice)} 残骸`;
+        btn.addEventListener('click', () => {
+          if (isSelected) {
+            const res = Run.buyShopRelic(run, activeShop, idx);
+            if (!res.ok) return;
+            run = res.run;
+            activeShop = res.shop;
+            selectedShopRelicIdx = null;
+            audio?.playUpgrade?.();
+            renderShopModal();
+          } else if (canBuy) {
+            selectedShopIdx = null;
+            selectedShopRelicIdx = idx;
+            audio?.playUiClick?.();
+            renderShopModal();
+          }
+        });
+        card.append(btn);
+        relicWrap.append(card);
+      });
+    }
 
     const healBtn = $('shop-heal-btn');
     healBtn.disabled = activeShop.healSold || run.wreckage < activeShop.healPrice || run.hp >= run.maxHp;
@@ -1951,6 +2160,7 @@
     );
     battle = Battle.createBattleState({
       characterId: run.characterId || 'noah',
+      relicIds: run.relicIds || [],
       deck: run.deck,
       enemies,
       hp: run.hp,
@@ -1967,6 +2177,10 @@
     busyTurn = false;
     mountEnemies();
     render({ dealAnim: true });
+    if (battle.vfxEvents?.length) {
+      const startEvents = [...battle.vfxEvents];
+      setTimeout(() => emitVfx(startEvents), 220);
+    }
     if (enemies.some((en) => en.isBoss)) {
       const bName = enemies.find((en) => en.isBoss)?.name || '海域主宰';
       showPhaseBanner(`👑 警告：${bName} 降临！`, 'abyss');
@@ -2000,13 +2214,20 @@
         const d = Characters.getDieDef(dId);
         return d ? `<span class="char-dice-chip" style="--chip-color:${d.color}">🎲 ${d.name}</span>` : '';
       }).join('');
+      const portraitHtml = CharSvg?.getCharacterRigSvg
+        ? CharSvg.getCharacterRigSvg(id, 'lobby')
+        : `<img class="char-portrait-img" src="${def.sprite}" alt="${def.title} · ${def.name}">`;
+      const starterRelic = def.starterRelicId && Relics?.getRelicDef?.(def.starterRelicId);
+      const relicPillHtml = starterRelic
+        ? `<div class="char-starter-relic-pill" title="${starterRelic.desc}">🏺 初始遗物：${starterRelic.icon} ${starterRelic.name}</div>`
+        : '';
       card.innerHTML = `
         <div class="char-card-head">
           <span class="char-diff">${def.difficultyLabel}</span>
           ${statusPill}
         </div>
         <div class="char-portrait-wrap">
-          <img class="char-portrait-img" src="${def.sprite}" alt="${def.title} · ${def.name}">
+          ${portraitHtml}
         </div>
         <div class="char-title-row">
           <strong>${def.title} · ${def.name}</strong>
@@ -2020,6 +2241,7 @@
         <div class="char-passive-box">
           <strong>${def.passive.icon} ${def.passive.name}</strong>
           ${def.passive.desc}
+          ${relicPillHtml}
         </div>
         <div class="char-dice-chips">${diceChips}</div>
         ${unlocked ? '' : `<div class="char-unlock-hint">🔒 ${def.unlock.hint}</div>`}
