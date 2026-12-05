@@ -176,6 +176,7 @@
 
   const RESONANCE_THRESHOLD = 50;
   const MAX_VIRTUE_USES = 2;
+  const MAX_TURRETS = 12;
   const VIRTUE_NODES = Object.freeze([
     Object.freeze({
       id: 'pure_prism', name: '纯净棱镜', threshold: 0, icon: '💎',
@@ -536,6 +537,7 @@
         hp: Math.max(0, Math.min(hp ?? resolvedMaxHp, resolvedMaxHp)), maxHp: resolvedMaxHp,
         shield: 0, power: resolvedMaxPower, maxPower: resolvedMaxPower,
         corruption: 0, vulnerable: 0, weak: 0, cardsPlayedThisTurn: 0,
+        turrets: 0, thorns: 0,
       },
       enemies: enemies.map((enemy, index) => {
         const intents = (enemy.intents ?? (enemy.intent ? [enemy.intent] : [])).map(intent => ({ ...intent }));
@@ -690,6 +692,24 @@
     hitEnemy(state, enemy, Math.round(adjustedBase * corruptionMult * vulnerableMult * weakMult), vfx, { fromCard, aoe });
   }
 
+  function fireTurrets(state, damage, rng, { target, auto } = {}) {
+    let shots = 0;
+    for (; shots < state.player.turrets; shots++) {
+      let enemy = target;
+      if (!(enemy?.hp > 0)) {
+        const living = state.enemies.filter(enemy => enemy.hp > 0);
+        if (living.length === 0) break;
+        enemy = living[randomIndex(living.length, rng)];
+      }
+      hitEnemy(state, enemy, damage, 'laser');
+    }
+    if (shots > 0) {
+      const event = { kind: 'turret_fire', shots, damage };
+      if (auto) event.auto = true;
+      state.vfxEvents.push(event);
+    }
+  }
+
   function addCorruption(state, amount) {
     const player = state.player;
     player.corruption += amount;
@@ -774,11 +794,41 @@
       case 'combo_damage':
         attackEnemy(state, target, effect.base + effect.perCard * player.cardsPlayedThisTurn, def.vfx, { fromCard });
         break;
+      case 'damage_per_card_played': {
+        const damage = (effect.base || 0) + (effect.perCard || 3) * (player.cardsPlayedThisTurn || 0);
+        if (def.target === 'enemy') {
+          attackEnemy(state, target, damage, def.vfx, { fromCard });
+        } else if (def.target === 'all') {
+          for (const enemy of [...state.enemies]) attackEnemy(state, enemy, damage, def.vfx, { fromCard, aoe: true });
+        }
+        break;
+      }
       case 'shield_slam':
         attackEnemy(state, target, Math.round(player.shield * effect.mult), def.vfx, { fromCard });
         break;
       case 'shield':
         player.shield += value;
+        break;
+      case 'gain_turrets':
+        player.turrets = Math.min(MAX_TURRETS, (player.turrets || 0) + value);
+        state.vfxEvents.push({ kind: 'turret_deploy', amount: value, total: player.turrets });
+        break;
+      case 'turret_salvo':
+        fireTurrets(state, value || 4, rng, { target: def.target === 'enemy' ? target : undefined });
+        break;
+      case 'shield_per_turret':
+        player.shield += value * (player.turrets || 0);
+        break;
+      case 'gain_thorns':
+        player.thorns = (player.thorns || 0) + value;
+        state.vfxEvents.push({ kind: 'thorns_gain', amount: value, total: player.thorns });
+        break;
+      case 'double_shield':
+        player.shield *= 2;
+        if (effect.cap !== undefined) player.shield = Math.min(player.shield, effect.cap);
+        break;
+      case 'shield_per_card_played':
+        player.shield += (effect.base || 0) + (effect.perCard || 2) * (player.cardsPlayedThisTurn || 0);
         break;
       case 'shield_if_pure':
         player.shield += player.corruption < RESONANCE_THRESHOLD ? effect.pure : effect.base;
@@ -834,6 +884,9 @@
       }
       case 'add_corruption':
         addCorruption(state, value);
+        break;
+      case 'set_corruption':
+        player.corruption = Math.max(0, Math.min(95, Math.round(value)));
         break;
       case 'purify':
         player.corruption = Math.max(0, player.corruption - value);
@@ -1047,6 +1100,10 @@
     }
     const amount = attackAmount ?? (intent.kind === 'defend' ? intent.value : 0);
     state.vfxEvents.push({ kind: 'enemy_action', enemyId: enemy.id, intentKind, amount });
+    if (attackAmount > 0 && state.player.thorns > 0 && enemy.hp > 0) {
+      hitEnemy(state, enemy, state.player.thorns, 'pulse');
+      state.vfxEvents.push({ kind: 'player_thorns', enemyId: enemy.id, amount: state.player.thorns });
+    }
     const sirenSong = intent.kind === 'boss_siren_song';
     if (intent.kind === 'corrupt' || sirenSong) addCorruption(state, intent.corruption);
     else if (trait === 'abyss_web') addCorruption(state, 22);
@@ -1112,6 +1169,7 @@
       next.player.shield += 4;
       emitRelic(next, 'relic_cryo_core', '❄️ 低温护盾核 +4 护盾');
     }
+    fireTurrets(next, 3, rng, { auto: true });
 
     for (const enemy of next.enemies.filter(enemy => enemy.hp > 0)) {
       if (next.player.hp <= 0) break;

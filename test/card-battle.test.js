@@ -169,7 +169,7 @@ test('battle starts on turn one with a five-card hand, unique instances and a te
   assert.equal(state.phase, 'player');
   assert.deepEqual(state.player, {
     hp: 80, maxHp: 80, shield: 0, power: 3, maxPower: 3, corruption: 0, cardsPlayedThisTurn: 0,
-    vulnerable: 0, weak: 0, rerolls: 1,
+    vulnerable: 0, weak: 0, rerolls: 1, turrets: 0, thorns: 0,
     virtues: {
       pure_prism: { ready: true, usedThisTurn: 0 },
       resonant_surge: { ready: false, usedThisTurn: 0 },
@@ -341,6 +341,196 @@ test('combo damage includes the current card and shield slam uses rounded shield
   assert.equal(final.player.cardsPlayedThisTurn, 4);
 });
 
+test('turret deployment caps stacks at twelve and shield scales with the capped count', () => {
+  const deploy = card('self', [{ kind: 'gain_turrets', value: 7 }, { kind: 'shield_per_turret', value: 2 }]);
+  const start = makeBattle(['deploy', 'deploy']);
+  delete start.player.turrets;
+  const first = play(deepFreeze(start), 'deploy', { deploy });
+  const second = play(deepFreeze(first), 'deploy', { deploy });
+  assert.deepEqual([first.player.turrets, first.player.shield], [7, 14]);
+  assert.deepEqual(first.vfxEvents, [{ kind: 'turret_deploy', amount: 7, total: 7 }]);
+  assert.deepEqual([second.player.turrets, second.player.shield], [12, 38]);
+  assert.deepEqual(second.vfxEvents, [{ kind: 'turret_deploy', amount: 7, total: 12 }]);
+});
+
+test('salvo keeps its target through armor and retargets living enemies after a kill', () => {
+  const start = makeBattle(['salvo'], { enemies: [
+    { id: 'target', hp: 4, shield: 3 }, { id: 'reserve', hp: 10 }, { id: 'fallback', hp: 10 },
+  ] });
+  start.player.turrets = 3;
+  const salvo = card('enemy', [{ kind: 'turret_salvo' }]);
+  let rolls = 0;
+  const next = play(deepFreeze(start), 'salvo', { salvo }, 'target', () => {
+    rolls++;
+    return 0.99;
+  });
+  assert.equal(rolls, 1);
+  assert.equal(next.player.turrets, 3);
+  assert.deepEqual(next.enemies.map(({ hp, shield }) => [hp, shield]), [[0, 0], [10, 0], [6, 0]]);
+  assert.deepEqual(next.vfxEvents.map(event => event.targetId ?? event.kind), ['target', 'target', 'fallback', 'turret_fire']);
+  assert.deepEqual(next.vfxEvents.at(-1), { kind: 'turret_fire', shots: 3, damage: 4 });
+});
+
+test('salvo without an enemy target rolls each shot and reports only the shots fired', () => {
+  const start = makeBattle(['salvo'], { enemies: [{ id: 'left', hp: 5 }, { id: 'right', hp: 5 }] });
+  const salvo = card('all', [{ kind: 'turret_salvo', value: 5 }, { kind: 'shield_per_turret', value: 2 }]);
+  const empty = play(start, 'salvo', { salvo });
+  assert.equal(empty.player.shield, 0);
+  assert.deepEqual(empty.vfxEvents, []);
+
+  start.player.turrets = 4;
+  const samples = [0.99, 0];
+  const next = play(start, 'salvo', { salvo }, null, () => samples.shift());
+  assert.deepEqual(samples, []);
+  assert.equal(next.phase, 'victory');
+  assert.deepEqual(next.vfxEvents, [
+    { kind: 'hit', vfx: 'laser', targetId: 'right', amount: 5, shieldBroken: false, killed: true },
+    { kind: 'hit', vfx: 'laser', targetId: 'left', amount: 5, shieldBroken: false, killed: true },
+    { kind: 'turret_fire', shots: 2, damage: 5 },
+  ]);
+});
+
+test('salvo respects the boss phase transition and the shield it grants between shots', () => {
+  const boss = encounterEnemy('boss_leviathan');
+  const start = makeBattle(['salvo'], { enemies: [{ ...boss, hp: 55 }] });
+  start.player.turrets = 2;
+  const salvo = card('enemy', [{ kind: 'turret_salvo', value: 10 }]);
+  const next = play(start, 'salvo', { salvo }, boss.id);
+  const [enemy] = next.enemies;
+  assert.deepEqual([enemy.phase, enemy.hp, enemy.shield], [2, Math.floor(boss.maxHp / 2), 6]);
+  assert.deepEqual(next.vfxEvents.map(({ kind }) => kind), ['hit', 'boss_phase2', 'hit', 'turret_fire']);
+});
+
+test('automatic turrets fire after hand status effects and before surviving enemies act', () => {
+  const intent = { kind: 'attack', value: 7 };
+  const start = makeBattle(['deploy', 'hazard'], { enemies: [
+    { id: 'attacker', hp: 10, intent, shield: 2 }, { id: 'fragile', hp: 3, intent },
+  ] });
+  const deploy = card('self', [{ kind: 'gain_turrets', value: 2 }]);
+  const ready = play(start, 'deploy', { deploy });
+  const next = endPlayerTurn(deepFreeze(ready), fixedRng, id => id === 'hazard' ? { endTurnSelfDamage: 1 } : null);
+  assert.equal(next.turn, 2);
+  assert.equal(next.player.hp, 72);
+  assert.equal(next.player.turrets, 2);
+  assert.deepEqual(next.enemies.map(({ hp, shield }) => [hp, shield]), [[9, 0], [0, 0]]);
+  assert.deepEqual(next.vfxEvents, [
+    { kind: 'status_trigger', cardId: 'hazard', effect: 'damage', amount: 1 },
+    { kind: 'hit', vfx: 'laser', targetId: 'fragile', amount: 3, shieldBroken: false, killed: true },
+    { kind: 'hit', vfx: 'laser', targetId: 'attacker', amount: 3, shieldBroken: true, killed: false },
+    { kind: 'turret_fire', shots: 2, damage: 3, auto: true },
+    { kind: 'enemy_action', enemyId: 'attacker', intentKind: 'attack', amount: 7 },
+  ]);
+  const final = endPlayerTurn(next, fixedRng);
+  assert.equal(final.enemies[0].hp, 3);
+});
+
+test('automatic turrets stop once all enemies die and discard the hand before victory', () => {
+  const start = makeBattle(['strike'], { enemies: [{ id: 'target', hp: 3, intent: { kind: 'attack', value: 7 } }] });
+  start.player.turrets = 3;
+  const next = endPlayerTurn(start, fixedRng);
+  assert.equal(next.phase, 'victory');
+  assert.equal(next.player.hp, 80);
+  assert.deepEqual(next.hand, []);
+  assert.deepEqual(next.discardPile, start.hand);
+  assert.deepEqual(next.vfxEvents.map(({ kind }) => kind), ['hit', 'turret_fire']);
+  assert.deepEqual(next.vfxEvents.at(-1), { kind: 'turret_fire', shots: 1, damage: 3, auto: true });
+});
+
+test('thorns stack and counter positive attacks once per action through player and enemy shield', () => {
+  const start = makeBattle(['barbs', 'barbs'], { enemies: [
+    { id: 'multi', hp: 20, shield: 3, intent: { kind: 'multi_attack', value: 2, hits: 3 } },
+    { id: 'fragile', hp: 2, intent: { kind: 'attack', value: 2 } },
+    { id: 'defender', hp: 20, intent: { kind: 'defend', value: 4 } },
+    { id: 'harmless', hp: 20, intent: { kind: 'attack', value: 0 } },
+  ] });
+  delete start.player.thorns;
+  const barbs = card('self', [{ kind: 'gain_thorns', value: 2 }, { kind: 'shield', value: 4 }]);
+  const first = play(deepFreeze(start), 'barbs', { barbs });
+  const ready = play(deepFreeze(first), 'barbs', { barbs });
+  assert.deepEqual(first.vfxEvents, [{ kind: 'thorns_gain', amount: 2, total: 2 }]);
+  assert.deepEqual(ready.vfxEvents, [{ kind: 'thorns_gain', amount: 2, total: 4 }]);
+  const next = endPlayerTurn(deepFreeze(ready), fixedRng);
+  assert.deepEqual([next.player.hp, next.player.thorns], [80, 4]);
+  assert.deepEqual(next.enemies.map(({ hp, shield }) => [hp, shield]), [[19, 0], [0, 0], [20, 4], [20, 0]]);
+  assert.deepEqual(next.vfxEvents.filter(({ kind }) => kind === 'player_thorns'), [
+    { kind: 'player_thorns', enemyId: 'multi', amount: 4 }, { kind: 'player_thorns', enemyId: 'fragile', amount: 4 },
+  ]);
+  assert.deepEqual(next.vfxEvents.filter(({ kind }) => kind === 'hit').map(({ vfx }) => vfx), ['pulse', 'pulse']);
+});
+
+test('thorns skip an attacker already killed by the barbed hull relic', () => {
+  const start = makeBattle([], { relicIds: ['relic_barbed_hull'], enemies: [
+    { id: 'target', hp: 3, intent: { kind: 'attack', value: 2 } },
+  ] });
+  start.player.thorns = 4;
+  const next = endPlayerTurn(start, fixedRng);
+  assert.equal(next.phase, 'victory');
+  assert.equal(next.player.hp, 78);
+  assert.equal(next.vfxEvents.some(({ kind }) => kind === 'player_thorns'), false);
+});
+
+test('double shield supports uncapped growth and explicit caps including zero', () => {
+  const start = makeBattle(['grow', 'limit', 'clear']);
+  start.player.shield = 250;
+  const catalog = {
+    grow: card('self', [{ kind: 'double_shield' }]),
+    limit: card('self', [{ kind: 'double_shield', cap: 600 }]),
+    clear: card('self', [{ kind: 'double_shield', cap: 0 }]),
+  };
+  const grown = play(deepFreeze(start), 'grow', catalog);
+  const limited = play(grown, 'limit', catalog);
+  const cleared = play(limited, 'clear', catalog);
+  assert.deepEqual([grown.player.shield, limited.player.shield, cleared.player.shield], [500, 600, 0]);
+});
+
+test('per-card damage and shield count the current play and reset their scaling next turn', () => {
+  const start = makeBattle(['guard', 'focus', 'sweep'], { enemies: [
+    { id: 'target', hp: 100, shield: 2, vulnerable: 1 }, { id: 'other', hp: 100 }, { id: 'dead', hp: 0 },
+  ] });
+  const catalog = {
+    guard: card('self', [{ kind: 'shield_per_card_played', base: 4, perCard: 5 }], { cost: 0 }),
+    focus: card('enemy', [{ kind: 'damage_per_card_played', base: 2, perCard: 4 }]),
+    sweep: card('all', [{ kind: 'damage_per_card_played' }, { kind: 'shield_per_card_played' }]),
+  };
+  const guarded = play(start, 'guard', catalog);
+  const focused = play(guarded, 'focus', catalog);
+  const swept = play(focused, 'sweep', catalog);
+  assert.equal(guarded.player.shield, 9);
+  assert.deepEqual(focused.enemies.map(({ hp }) => hp), [87, 100, 0]);
+  assert.deepEqual(swept.enemies.map(({ hp }) => hp), [73, 91, 0]);
+  assert.equal(swept.player.shield, 15);
+  assert.deepEqual(swept.vfxEvents.map(({ targetId }) => targetId), ['target', 'other']);
+
+  const next = endPlayerTurn(swept, fixedRng);
+  const sweptAgain = play(next, 'sweep', catalog);
+  assert.equal(sweptAgain.player.cardsPlayedThisTurn, 1);
+  assert.equal(sweptAgain.player.shield, 2);
+  assert.deepEqual(sweptAgain.enemies.map(({ hp }) => hp), [70, 88, 0]);
+});
+
+test('set corruption rounds and clamps values while arming the Noah virtues it crosses', () => {
+  for (const [previous, value, expected, armed] of [
+    [23, -4, 0, ['pure_prism']],
+    [23, 0.49, 0, ['pure_prism']],
+    [0, 49.49, 49, []],
+    [49, 49.5, 50, ['resonant_surge']],
+    [50, 79.5, 80, ['critical_nova']],
+    [0, 120, 95, ['resonant_surge', 'critical_nova']],
+    [95, 50, 50, []],
+    [80, 80, 80, []],
+  ]) {
+    const start = makeBattle(['precision']);
+    start.player.corruption = previous;
+    for (const virtue of Object.values(start.player.virtues)) virtue.ready = false;
+    const precision = card('self', [{ kind: 'set_corruption', value }]);
+    const next = play(deepFreeze(start), 'precision', { precision });
+    assert.equal(next.player.corruption, expected);
+    assert.equal(next.player.hp, 80);
+    assert.deepEqual(next.vfxEvents, armed.map(virtueId => ({ kind: 'virtue_armed', virtueId })));
+    assert.deepEqual(Object.keys(next.player.virtues).filter(id => next.player.virtues[id].ready), armed);
+  }
+});
+
 test('self effects can raise power above its turn baseline and clamp healing and purification', () => {
   const state = makeBattle(['charge', 'cleanse'], { maxHp: 50, hp: 48 });
   const catalog = {
@@ -461,7 +651,7 @@ test('end turn ticks burn before enemy actions and resolves every intent kind in
   assert.equal(end.turn, 2);
   assert.deepEqual(end.player, {
     hp: 67, maxHp: 80, shield: 0, power: 3, maxPower: 3, corruption: 27, cardsPlayedThisTurn: 0,
-    vulnerable: 0, weak: 0, rerolls: 1,
+    vulnerable: 0, weak: 0, rerolls: 1, turrets: 0, thorns: 0,
     virtues: ready.player.virtues,
   });
   assert.deepEqual(end.hand.map(entry => entry.id), ['unused', 'block']);
