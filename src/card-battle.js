@@ -759,6 +759,10 @@
     state.vfxEvents.push({ kind: 'status_added', cardId, count });
   }
 
+  function isStatusCard(card) {
+    return typeof card.id === 'string' && card.id.startsWith('status_');
+  }
+
   function applyEffect(state, effect, def, target, rng, { fromCard, resolvingUid }) {
     const player = state.player;
     const { value } = effect;
@@ -800,6 +804,24 @@
           attackEnemy(state, target, damage, def.vfx, { fromCard });
         } else if (def.target === 'all') {
           for (const enemy of [...state.enemies]) attackEnemy(state, enemy, damage, def.vfx, { fromCard, aoe: true });
+        }
+        break;
+      }
+      case 'damage_per_dice_used': {
+        const usedCount = (state.dice ?? []).filter(die => die.used).length;
+        const damage = (effect.base || 0) + (effect.perDie || 6) * usedCount;
+        if (def.target === 'enemy') {
+          attackEnemy(state, target, damage, def.vfx, { fromCard });
+        } else if (def.target === 'all') {
+          for (const enemy of [...state.enemies]) attackEnemy(state, enemy, damage, def.vfx, { fromCard, aoe: true });
+        }
+        break;
+      }
+      case 'execute_below_hp': {
+        attackEnemy(state, target, value, def.vfx, { fromCard });
+        if (target?.hp > 0) {
+          const cutoff = effect.percent ? Math.floor(target.maxHp * effect.percent / 100) : (effect.threshold || 20);
+          if (target.hp <= cutoff) hitEnemy(state, target, target.hp, 'abyss', { trueDamage: true });
         }
         break;
       }
@@ -845,9 +867,48 @@
       case 'gain_power':
         player.power += value;
         break;
+      case 'gain_rerolls':
+        player.rerolls = (player.rerolls || 0) + value;
+        break;
+      case 'refresh_dice': {
+        const dice = state.dice ?? [];
+        const limit = effect.count ?? dice.length;
+        let refreshedCount = 0;
+        state.dice = dice.map(die => {
+          if (die.used !== true || refreshedCount >= limit) return die;
+          refreshedCount++;
+          const faces = getDieCatalogEntry(die.dieId)?.faces;
+          if (!faces?.length) return { ...die, used: false };
+          const faceIndex = randomIndex(faces.length, rng);
+          return { ...die, used: false, faceIndex, face: faces[faceIndex] };
+        });
+        if (refreshedCount > 0) state.vfxEvents.push({ kind: 'dice_refresh', count: refreshedCount });
+        break;
+      }
+      case 'trigger_all_dice': {
+        state.dice = (state.dice ?? []).map(die => ({ ...die }));
+        const unusedDice = state.dice.filter(die => !die.used);
+        for (const die of unusedDice) {
+          if (!effect.keepUnused) die.used = true;
+          applyEffects(state, { ...die.face, target: 'all' }, undefined, rng);
+        }
+        if (unusedDice.length > 0) state.vfxEvents.push({ kind: 'dice_burst', count: unusedDice.length });
+        // Each face effect has already checked for virtue crossings.
+        return;
+      }
       case 'heal':
         player.hp = Math.min(player.maxHp, player.hp + value);
         break;
+      case 'blood_leech': {
+        if (def.target === 'enemy') {
+          attackEnemy(state, target, value, def.vfx, { fromCard });
+        } else if (def.target === 'all') {
+          for (const enemy of [...state.enemies]) attackEnemy(state, enemy, value, def.vfx, { fromCard, aoe: true });
+        }
+        const heal = effect.heal ?? Math.max(1, Math.floor(value / 2));
+        player.hp = Math.min(player.maxHp, player.hp + heal);
+        break;
+      }
       case 'self_damage':
         player.hp = Math.max(0, player.hp - value);
         state.vfxEvents.push({ kind: 'self_damage', amount: value });
@@ -872,6 +933,30 @@
       case 'add_status_card':
         addStatusCards(state, effect.cardId, effect.pile, effect.count || 1, resolvingUid);
         break;
+      case 'devour_status_cards': {
+        const piles = ['hand', 'discardPile'];
+        if (effect.includeDrawPile) piles.push('drawPile');
+        const previousExhaustCount = state.exhaustPile.length;
+        for (const pile of piles) {
+          state[pile] = state[pile].filter(card => {
+            if (!isStatusCard(card)) return true;
+            state.exhaustPile.push(card);
+            return false;
+          });
+        }
+        const count = state.exhaustPile.length - previousExhaustCount;
+        if (count === 0) break;
+        if (effect.shieldPer > 0) player.shield += count * effect.shieldPer;
+        if (effect.healPer > 0) player.hp = Math.min(player.maxHp, player.hp + count * effect.healPer);
+        if (effect.damageAllPer > 0) {
+          for (const enemy of [...state.enemies]) {
+            if (enemy.hp > 0) hitEnemy(state, enemy, count * effect.damageAllPer, 'acid', { aoe: true });
+          }
+        }
+        if (effect.drawPer > 0) drawCards(state, count * effect.drawPer, rng);
+        state.vfxEvents.push({ kind: 'status_devour', count });
+        break;
+      }
       case 'apply_vulnerable':
       case 'apply_weak':
       case 'apply_burn': {
@@ -879,6 +964,22 @@
         const targets = def.target === 'all' ? state.enemies : target ? [target] : [];
         for (const enemy of targets) {
           if (enemy.hp > 0) enemy[status] += value;
+        }
+        break;
+      }
+      case 'detonate_burn':
+      case 'double_burn': {
+        const targets = def.target === 'all' ? [...state.enemies] : [target];
+        for (const enemy of targets) {
+          if (!(enemy?.hp > 0 && enemy.burn > 0)) continue;
+          if (effect.kind === 'double_burn') {
+            enemy.burn *= 2;
+          } else {
+            const damage = Math.round(enemy.burn * (effect.mult || 2));
+            hitEnemy(state, enemy, damage, 'acid');
+            if (!effect.keepBurn) enemy.burn = 0;
+            state.vfxEvents.push({ kind: 'burn_detonate', enemyId: enemy.id, amount: damage });
+          }
         }
         break;
       }
