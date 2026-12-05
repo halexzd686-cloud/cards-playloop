@@ -784,6 +784,30 @@
           spawnSparks(tPos.x, tPos.y, '#fb923c', 14, 0.95);
           spawnFloatNum(tEl, `🌵 反刺 -${ev.amount}`, '#fb923c');
         }
+      } else if (ev.kind === 'burn_detonate') {
+        const tEl = enemyDomMap.get(ev.enemyId);
+        if (tEl) {
+          const tPos = getCenterInStage(tEl);
+          activeZones.push({ kind: 'acid', x: tPos.x, y: tPos.y + 30, r: 78, color: '#34d399', t: 0, dur: 0.72 });
+          activeRings.push({ x: tPos.x, y: tPos.y, r: 16, maxR: 155, color: '#84cc16', alpha: 0.98, decay: 0.022, width: 6 });
+          spawnSparks(tPos.x, tPos.y, '#a3e635', 22, 1.25);
+          spawnFloatNum(tEl, `☣️ 剧毒引爆 -${ev.amount}!`, '#a3e635');
+          audio?.playShoot?.('heavy');
+        }
+      } else if (ev.kind === 'status_devour') {
+        spawnHealHelix(corePos.x, corePos.y);
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 120, maxR: 14, color: '#10b981', alpha: 0.95, decay: 0.024, width: 5.5 });
+        spawnFloatNum(coreEl, `🧪 炼金吞噬 ×${ev.count} 张负面牌!`, '#34d399');
+        audio?.playUpgrade?.();
+      } else if (ev.kind === 'dice_refresh') {
+        activeZones.push({ kind: 'quantum_astrolabe', x: corePos.x, y: corePos.y, r: 86, color: '#c084fc', gold: '#facc15', t: 0, dur: 0.58 });
+        spawnFloatNum(coreEl, `🎲 量子骰重铸 ×${ev.count}!`, '#fde047');
+        audio?.playUpgrade?.();
+      } else if (ev.kind === 'dice_burst') {
+        triggerRigPartAnim('phase-flipping', 720);
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 22, maxR: 280, color: '#c084fc', alpha: 0.96, decay: 0.02, width: 5.5 });
+        spawnFloatNum(coreEl, `🌌 量子齐发 ×${ev.count} 骰!`, '#e879f9');
+        audio?.playUpgrade?.();
       } else if (ev.kind === 'passive_trigger') {
         if (ev.passiveId === 'bastion_turret' && ev.enemyId) {
           triggerRigPartAnim('turret-firing', 620);
@@ -932,6 +956,74 @@
       activeZones.push({ kind: 'anvil_hex', x: corePos.x, y: corePos.y, r: 155, color: '#f59e0b', t: 0, dur: 0.75 });
       activeRings.push({ x: corePos.x, y: corePos.y, r: 28, maxR: 680, color: '#fbbf24', alpha: 0.98, decay: 0.016, width: 8 });
       spawnSparks(corePos.x, corePos.y, '#fde047', 34, 1.35);
+    } else if (ultVfx === 'selene_plague_burst') {
+      // Selene Ult: Toxic emerald spore detonation across all enemies
+      for (const en of (battle?.enemies || [])) {
+        if (en.hp <= 0) continue;
+        const eEl = enemyDomMap.get(en.id);
+        if (!eEl) continue;
+        const ePos = getCenterInStage(eEl);
+        activeZones.push({ kind: 'acid', x: ePos.x, y: ePos.y + 38, r: 88, color: '#10b981', t: 0, dur: 0.92 });
+        activeRings.push({ x: ePos.x, y: ePos.y, r: 16, maxR: 168, color: '#84cc16', alpha: 0.98, decay: 0.02, width: 6 });
+        spawnSparks(ePos.x, ePos.y, '#a3e635', 22, 1.25);
+      }
+      audio?.playShoot?.('heavy');
+    } else if (ultVfx === 'selene_crimson_tide') {
+      // Selene Ult: High-pressure crimson bloodtide wave + twin scarlet tendril whips
+      triggerEdgeFlash('red');
+      activeRings.push({ x: corePos.x, y: corePos.y, r: 26, maxR: 760, color: '#f43f5e', alpha: 0.98, decay: 0.015, width: 8 });
+      activeZones.push({
+        kind: 'bio_tendril', x1: corePos.x + 20, y1: corePos.y + 34, x2: cx + 80, y2: cy - 16,
+        color: '#f43f5e', coreColor: '#fda4af', amp: 46, t: 0, dur: 0.68,
+      });
+      activeZones.push({
+        kind: 'bio_tendril', x1: corePos.x + 20, y1: corePos.y + 20, x2: cx + 60, y2: cy + 24,
+        color: '#e11d48', coreColor: '#fecdd3', amp: -42, t: 0, dur: 0.72,
+      });
+      spawnSparks(cx, cy, '#fb7185', 38, 1.4);
+    } else if (ultVfx === 'selene_alchemy_devour') {
+      // Selene Special: Imploding alchemy vortex into bio-tank -> emerald heal pillar
+      activeRings.push({ x: corePos.x, y: corePos.y, r: 240, maxR: 18, color: '#f43f5e', alpha: 0.95, decay: 0.022, width: 6 });
+      setTimeout(() => {
+        spawnPurifyPillar(corePos.x, corePos.y);
+        spawnHealHelix(corePos.x, corePos.y);
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 22, maxR: 420, color: '#10b981', alpha: 0.96, decay: 0.018, width: 6 });
+      }, 160);
+    } else if (ultVfx === 'auris_quantum_storm') {
+      // Auris Ult: 3 materialized rotating geometric astrolabe sigils + violet-gold rift slashes
+      triggerEdgeFlash('purple');
+      for (let k = 0; k < 3; k++) {
+        setTimeout(() => {
+          const tx = cx + (k - 1) * 110;
+          const ty = cy + (k % 2 === 0 ? -24 : 26);
+          activeZones.push({ kind: 'quantum_astrolabe', x: tx, y: ty, r: 86, color: '#c084fc', gold: '#facc15', t: 0, dur: 0.72 });
+          activeSlashes.push({ x: tx, y: ty, size: 74, color: '#fde047', cross: true, alpha: 1, decay: 0.026 });
+          spawnSparks(tx, ty, '#e879f9', 20, 1.25);
+          audio?.playUpgrade?.();
+        }, k * 120);
+      }
+    } else if (ultVfx === 'auris_phase_cataclysm') {
+      // Auris Ult: Whole-stage twin counter-rotating phase inversion rings
+      triggerEdgeFlash('purple');
+      triggerRigPartAnim('phase-flipping', 760);
+      activeRings.push({ x: corePos.x, y: corePos.y, r: 26, maxR: 840, color: '#a855f7', alpha: 0.98, decay: 0.015, width: 8 });
+      activeRings.push({ x: cx, y: cy, r: 320, maxR: 20, color: '#facc15', alpha: 0.96, decay: 0.018, width: 6.5 });
+      activeZones.push({ kind: 'quantum_astrolabe', x: cx, y: cy, r: 140, color: '#a855f7', gold: '#fde047', t: 0, dur: 0.85 });
+      spawnSparks(cx, cy, '#facc15', 36, 1.4);
+    } else if (ultVfx === 'auris_void_execute') {
+      // Auris Ult: Giant astrolabe lock -> imploding singularity -> double void cross-execution slash
+      const targetHit = hits?.[0];
+      const tEl = targetHit ? enemyDomMap.get(targetHit.targetId) : null;
+      const pos = tEl ? getCenterInStage(tEl) : { x: cx, y: cy };
+      activeZones.push({ kind: 'quantum_astrolabe', x: pos.x, y: pos.y, r: 125, color: '#e879f9', gold: '#facc15', t: 0, dur: 0.82 });
+      activeZones.push({ kind: 'vortex', x: pos.x, y: pos.y, r: 115, color: '#7e22ce', t: 0, dur: 0.72 });
+      setTimeout(() => {
+        activeSlashes.push({ x: pos.x, y: pos.y, size: 112, color: '#e879f9', cross: true, alpha: 1, decay: 0.022 });
+        activeSlashes.push({ x: pos.x, y: pos.y, size: 84, color: '#fde047', cross: true, alpha: 1, decay: 0.028 });
+        spawnSparks(pos.x, pos.y, '#fde047', 40, 1.5);
+        triggerShake(true);
+        audio?.playShoot?.('heavy');
+      }, 170);
     }
   }
 
@@ -2789,6 +2881,8 @@
       { id: 'utility', label: '🔧 通用辅助' },
       { id: 'owner:noah', label: `🧭 诺亚专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'noah').length})` },
       { id: 'owner:hephaestus', label: `🔧 赫菲斯专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'hephaestus').length})` },
+      { id: 'owner:selene', label: `🩸 塞勒涅专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'selene').length})` },
+      { id: 'owner:auris', label: `🌀 奥瑞斯专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'auris').length})` },
       { id: 'status', label: '⚠️ 负面状态 (3)' },
     ];
     const tabWrap = $('codex-tabs');

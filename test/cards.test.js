@@ -23,6 +23,8 @@ const VALID_ULT_VFX = new Set([
   'supernova', 'blackhole', 'depth_barrage', 'emp_storm', 'railgun_pierce', 'purify_cataclysm',
   'noah_sonar_array', 'noah_orbital_barrage', 'noah_overclock_blitz',
   'heph_turret_matrix', 'heph_anvil_drop', 'heph_fortress_nova',
+  'selene_plague_burst', 'selene_crimson_tide', 'selene_alchemy_devour',
+  'auris_quantum_storm', 'auris_phase_cataclysm', 'auris_void_execute',
 ]);
 const STATUS_CARD_IDS = ['status_overheat', 'status_siren_echo', 'status_jam'];
 const VALID_STATUS_PILES = new Set(['discard', 'hand']);
@@ -32,6 +34,16 @@ const VALID_EFFECT_KINDS = new Set([
   'multi_damage',
   'combo_damage',
   'damage_per_card_played',
+  'damage_per_dice_used',
+  'blood_leech',
+  'execute_below_hp',
+  'detonate_burn',
+  'double_burn',
+  'devour_status_cards',
+  'phase_invert',
+  'gain_rerolls',
+  'refresh_dice',
+  'trigger_all_dice',
   'shield_slam',
   'shield_burst_all',
   'shield',
@@ -748,9 +760,9 @@ test('ARCHETYPES is a frozen map of the five required archetypes', () => {
   }
 });
 
-test('CARDS is a frozen map of 106 deeply frozen card objects (52 baseline + Noah 36 + Hephaestus 36)', () => {
+test('CARDS is a frozen map of 166 deeply frozen card objects (all 4 classes have 36 exclusive cards each)', () => {
   assert.equal(Object.isFrozen(Cards.CARDS), true);
-  assert.equal(Object.keys(Cards.CARDS).length, 106);
+  assert.equal(Object.keys(Cards.CARDS).length, 166);
 
   for (const [id, card] of Object.entries(Cards.CARDS)) {
     assert.equal(Object.isFrozen(card), true, id);
@@ -798,23 +810,23 @@ test('CARDS is a frozen map of 106 deeply frozen card objects (52 baseline + Noa
   }
 });
 
-test('baseline 52 cards preserve 10/10/10/10/12 archetype distribution and Noah/Hephaestus reach 36 class cards each', () => {
+test('baseline 52 cards preserve 10/10/10/10/12 archetype distribution and all 4 classes reach 36 class cards each', () => {
   const baselineCounts = { overload: 0, siege: 0, sonar: 0, abyss: 0, utility: 0 };
   for (const id of Cards.CARD_ORDER.slice(0, 52)) {
     baselineCounts[Cards.CARDS[id].archetype] += 1;
   }
   assert.deepEqual(baselineCounts, EXPECTED_ARCHETYPE_COUNTS);
 
-  const noahCards = Cards.CARD_ORDER.filter((id) => Cards.getCardOwner(id) === 'noah');
-  const hephCards = Cards.CARD_ORDER.filter((id) => Cards.getCardOwner(id) === 'hephaestus');
-  assert.equal(noahCards.length, 36, `expected 36 Noah cards, got ${noahCards.length}`);
-  assert.equal(hephCards.length, 36, `expected 36 Hephaestus cards, got ${hephCards.length}`);
+  for (const owner of ['noah', 'hephaestus', 'selene', 'auris']) {
+    const ownedCards = Cards.CARD_ORDER.filter((id) => Cards.getCardOwner(id) === owner);
+    assert.equal(ownedCards.length, 36, `expected 36 ${owner} cards, got ${ownedCards.length}`);
+  }
 });
 
-test('CARD_ORDER is frozen, has 106 unique ids, and matches CARDS keys', () => {
+test('CARD_ORDER is frozen, has 166 unique ids, and matches CARDS keys', () => {
   assert.equal(Object.isFrozen(Cards.CARD_ORDER), true);
-  assert.equal(Cards.CARD_ORDER.length, 106);
-  assert.equal(new Set(Cards.CARD_ORDER).size, 106);
+  assert.equal(Cards.CARD_ORDER.length, 166);
+  assert.equal(new Set(Cards.CARD_ORDER).size, 166);
   assert.deepEqual(Cards.CARD_ORDER, Object.keys(Cards.CARDS));
 });
 
@@ -1016,13 +1028,13 @@ test('drawRewardChoices sanitizes count and defaults to 3', () => {
   assert.equal(Cards.drawRewardChoices(0, makeRng(1)).length, 0);
   assert.equal(Cards.drawRewardChoices(-5, makeRng(1)).length, 0);
   assert.equal(Cards.drawRewardChoices(1.9, makeRng(1)).length, 1);
-  assert.equal(Cards.drawRewardChoices(200, makeRng(1)).length, 102);
+  assert.equal(Cards.drawRewardChoices(300, makeRng(1)).length, 162);
 });
 
 test('drawRewardChoices depletes to empty when every non-starter card is excluded', () => {
   const nonStarters = Cards.CARD_ORDER.filter((id) => Cards.CARDS[id].rarity !== 'starter');
 
-  assert.equal(nonStarters.length, 102);
+  assert.equal(nonStarters.length, 162);
   assert.deepEqual(Cards.drawRewardChoices(3, makeRng(5), nonStarters), []);
 });
 
@@ -1126,9 +1138,9 @@ test('the five V8.2.5 self-debuff effect kinds are present with exact shapes', (
   }
 });
 
-test('ultVfx signature tags appear on 18-24 cards and survive getCardDef upgrades', () => {
+test('ultVfx signature tags appear on 30-40 cards and survive getCardDef upgrades', () => {
   const tagged = Cards.CARD_ORDER.filter((id) => Object.hasOwn(Cards.CARDS[id], 'ultVfx'));
-  assert.ok(tagged.length >= 18 && tagged.length <= 24, `expected 18-24 ultVfx cards, got ${tagged.length}`);
+  assert.ok(tagged.length >= 30 && tagged.length <= 40, `expected 30-40 ultVfx cards, got ${tagged.length}`);
 
   for (const id of tagged) {
     const card = Cards.CARDS[id];

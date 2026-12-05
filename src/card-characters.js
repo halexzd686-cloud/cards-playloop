@@ -323,9 +323,9 @@
         desc: '70% 侵蚀时攻击伤害 +60% 但每回合末 -4 HP；自损/状态牌效果额外对全体施加 3 灼烧。',
       },
       starterDeck: [
-        'pulse_shot', 'pulse_shot', 'pulse_shot',
-        'nano_shield', 'nano_shield',
-        'acid_spray', 'acid_spray', 'abyss_whisper', 'nano_repair', 'abyss_harvest',
+        'pulse_shot', 'pulse_shot', 'nano_shield', 'nano_shield',
+        'acid_spray', 'selene_venom_dart', 'selene_toxin_surge',
+        'selene_blood_let', 'selene_taint_brew', 'selene_alchemy_devour',
       ],
       diceIds: ['extract_die', 'venom_die'],
       virtues: [
@@ -377,8 +377,8 @@
       },
       starterDeck: [
         'pulse_shot', 'pulse_shot', 'nano_shield', 'nano_shield',
-        'sonar_ping', 'purify_beam', 'abyss_whisper', 'resonance_arc',
-        'echo_purifier', 'deep_cycle',
+        'auris_phase_flick', 'auris_mirror_shift', 'auris_dice_recast',
+        'auris_quantum_cascade', 'auris_void_slice', 'deep_cycle',
       ],
       diceIds: ['quantum_alpha_die', 'quantum_beta_die', 'quantum_omega_die'],
       virtues: [
