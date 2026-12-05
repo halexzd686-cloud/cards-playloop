@@ -281,11 +281,25 @@
           </div>
         </div>
         <div class="weld-ceremony" id="weld-ceremony" hidden>
-          <p class="weld-ceremony-title" id="weld-ceremony-title">🔥 禁忌焊印献祭仪式...</p>
+          <p class="weld-ceremony-title" id="weld-ceremony-title">⚒️ 禁忌熔炉铸造仪式...</p>
           <div class="weld-stage">
-            <div class="weld-slot" id="weld-sac-slot"></div>
+            <div class="weld-slot weld-sac-wrap" id="weld-sac-slot"></div>
             <div class="weld-sigil-orb" id="weld-sigil-orb">🔥</div>
-            <div class="weld-slot" id="weld-target-slot"></div>
+            <div class="weld-anvil-station" id="weld-anvil-station">
+              <div class="weld-forge-hammer" id="weld-forge-hammer" aria-hidden="true">
+                <svg viewBox="0 0 120 120" width="96" height="96">
+                  <rect x="54" y="42" width="12" height="72" rx="4" fill="#64748b" stroke="#0a111a" stroke-width="4"/>
+                  <path d="M18 18 H102 L108 38 L96 48 H24 L12 38 Z" fill="#f59e0b" stroke="#0a111a" stroke-width="5" stroke-linejoin="round"/>
+                  <rect x="26" y="25" width="68" height="8" rx="3" fill="#fde68a" opacity="0.85"/>
+                </svg>
+              </div>
+              <div class="weld-slot" id="weld-target-slot"></div>
+              <div class="weld-sparks" id="weld-sparks" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <div class="weld-anvil-base" aria-hidden="true"><span>⚒️ 深海铸造铁砧</span></div>
+            </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="end-turn-btn" id="weld-done-btn" hidden><strong>继续潜航 →</strong></button>

@@ -384,65 +384,90 @@
     }
 
     hits.forEach((ev, idx) => {
-      const delay = 150 + idx * 180;
+      const delay = 140 + idx * 170;
       setTimeout(() => {
         const targetEl = enemyDomMap.get(ev.targetId);
         if (!targetEl) return;
         const tPos = getCenterInStage(targetEl);
         const col = colorMap[ev.vfx] || '#3fe0c4';
-        audio?.playShoot?.(ev.vfx === 'torpedo' ? 'heavy' : 'plasma');
+        const isBloodTide = activeCharId === 'selene' && (battle?.player?.corruption || 0) >= 70;
 
-        // Character signature overlay trail
-        if (activeCharId === 'hephaestus') {
-          activeBeams.push({
-            x1: corePos.x + 34, y1: corePos.y - 38, x2: tPos.x, y2: tPos.y,
-            color: '#fbbf24', jagged: false, width: 4.5, alpha: 0.92, decay: 0.026,
-          });
-        } else if (activeCharId === 'auris') {
-          activeBeams.push({
-            x1: corePos.x + 24, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-            color: '#facc15', jagged: true, width: 3.5, alpha: 0.9, decay: 0.028,
-          });
-        } else if (activeCharId === 'selene') {
-          const sCol = (battle?.player?.corruption || 0) >= 70 ? '#fb7185' : '#34d399';
+        if (activeCharId === 'noah') {
+          // Noah (Nautilus): Sonar Lock Crosshair -> Twin Intertwined Spiral Micro-Torpedoes -> Hydro-Sonic Ripples
+          audio?.playShoot?.('plasma');
+          activeZones.push({ kind: 'sonar_lock', x: tPos.x, y: tPos.y, r: 54, color: '#54e8ff', t: 0, dur: 0.42 });
           activeProjectiles.push({
-            sx: corePos.x + 42, sy: corePos.y - 16, tx: tPos.x, ty: tPos.y,
-            t: 0, speed: 0.048, arc: -48, r: 6, color: sCol,
-            onHit: () => spawnSparks(tPos.x, tPos.y, sCol, 12, 0.8),
+            sx: corePos.x + 56, sy: corePos.y - 14, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.044, arc: 18, waveAmp: 26, wavePhase: 0, r: 8, color: '#54e8ff',
+            onHit: () => {
+              activeRings.push({ x: tPos.x, y: tPos.y, r: 8, maxR: 86, color: '#54e8ff', alpha: 0.95, decay: 0.025, width: 3.5 });
+              activeRings.push({ x: tPos.x, y: tPos.y, r: 16, maxR: 122, color: '#bae6fd', alpha: 0.78, decay: 0.022, width: 2 });
+              triggerImpact(targetEl, tPos, '#54e8ff', ev);
+            },
           });
-        } else if (activeCharId === 'noah') {
-          activeRings.push({ x: tPos.x, y: tPos.y, r: 10, maxR: 72, color: '#54e8ff', alpha: 0.85, decay: 0.028, width: 2.5 });
-        }
-
-        if (ev.vfx === 'laser') {
-          // Thin aiming lock beam -> thick blinding welding laser!
-          activeBeams.push({
-            x1: corePos.x + 52, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-            color: '#ff9eb8', jagged: false, width: 2.5, alpha: 0.95, decay: 0.048,
+          activeProjectiles.push({
+            sx: corePos.x + 56, sy: corePos.y + 14, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.044, arc: -18, waveAmp: -26, wavePhase: 0, r: 7, color: '#fde68a',
+            onHit: () => spawnSparks(tPos.x, tPos.y, '#54e8ff', 10, 0.85),
+          });
+        } else if (activeCharId === 'hephaestus') {
+          // Hephaestus (Anvil Crab): Twin Shoulder Cannon Molten Lob + Secondary Tracer -> Hex Anvil Shock Grid + Sparks
+          audio?.playShoot?.('heavy');
+          triggerRigPartAnim('turret-firing', 560);
+          activeProjectiles.push({
+            sx: corePos.x + 36, sy: corePos.y - 44, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.036, arc: 86, r: 12, color: '#f59e0b',
+            onHit: () => {
+              activeZones.push({ kind: 'anvil_hex', x: tPos.x, y: tPos.y, r: 58, color: '#fbbf24', t: 0, dur: 0.52 });
+              spawnSparks(tPos.x, tPos.y, '#fbbf24', 22, 1.25);
+              triggerImpact(targetEl, tPos, '#f59e0b', ev);
+            },
           });
           setTimeout(() => {
-            activeBeams.push({
-              x1: corePos.x + 52, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-              color: col, jagged: false, width: 18, alpha: 1, decay: 0.015,
+            activeProjectiles.push({
+              sx: corePos.x + 24, sy: corePos.y + 18, tx: tPos.x, ty: tPos.y,
+              t: 0, speed: 0.052, arc: 14, r: 7, color: '#fde047',
+              onHit: () => spawnSparks(tPos.x, tPos.y, '#fb923c', 10, 0.9),
             });
-            triggerImpact(targetEl, tPos, col, ev);
-          }, 190);
-        } else if (ev.vfx === 'emp' || ev.vfx === 'abyss') {
-          activeBeams.push({
-            x1: corePos.x + 52, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-            color: col, jagged: true, width: 9, alpha: 1, decay: 0.016,
+          }, 80);
+        } else if (activeCharId === 'selene') {
+          // Selene (Crimson Jelly): Writhing Bio-Venom / Bloodtide Tendril Whips -> Bubbling Acid/Blood Pool
+          audio?.playShoot?.('plasma');
+          const whipCol = isBloodTide ? '#f43f5e' : '#10b981';
+          const whipCore = isBloodTide ? '#fda4af' : '#a7f3d0';
+          activeZones.push({
+            kind: 'bio_tendril',
+            x1: corePos.x + 18, y1: corePos.y + 42,
+            x2: tPos.x, y2: tPos.y,
+            color: whipCol, coreColor: whipCore, amp: 34, t: 0, dur: 0.44,
           });
-          triggerImpact(targetEl, tPos, col, ev);
+          activeZones.push({
+            kind: 'bio_tendril',
+            x1: corePos.x + 30, y1: corePos.y + 28,
+            x2: tPos.x, y2: tPos.y,
+            color: whipCol, coreColor: whipCore, amp: -28, t: 0, dur: 0.48,
+          });
+          setTimeout(() => {
+            activeZones.push({ kind: 'acid', x: tPos.x, y: tPos.y + 42, r: 58, color: whipCol, t: 0, dur: 0.72 });
+            spawnSparks(tPos.x, tPos.y, whipCol, 18, 1.0);
+            triggerImpact(targetEl, tPos, whipCol, ev);
+          }, 150);
+        } else if (activeCharId === 'auris') {
+          // Auris (Quantum Astrolabe): Zero projectile! Instant Geometric Astrolabe Sigil on Target -> Spatial Rift Cross-Slash
+          audio?.playUpgrade?.();
+          activeZones.push({ kind: 'quantum_astrolabe', x: tPos.x, y: tPos.y, r: 68, color: '#c084fc', gold: '#facc15', t: 0, dur: 0.62 });
+          activeRings.push({ x: tPos.x, y: tPos.y, r: 118, maxR: 12, color: '#facc15', alpha: 0.92, decay: 0.036, width: 4 });
+          setTimeout(() => {
+            activeSlashes.push({ x: tPos.x, y: tPos.y, size: 78, color: '#e879f9', cross: true, alpha: 1, decay: 0.032 });
+            activeSlashes.push({ x: tPos.x, y: tPos.y, size: 52, color: '#fde047', cross: true, alpha: 0.95, decay: 0.038 });
+            spawnSparks(tPos.x, tPos.y, '#facc15', 18, 1.15);
+            triggerImpact(targetEl, tPos, '#c084fc', ev);
+          }, 170);
         } else {
-          // Slower, dramatic, clearly readable flying projectile (~400-550ms flight!)
+          audio?.playShoot?.(ev.vfx === 'torpedo' ? 'heavy' : 'plasma');
           activeProjectiles.push({
-            sx: corePos.x + 52, sy: corePos.y,
-            tx: tPos.x, ty: tPos.y,
-            t: 0,
-            speed: ev.vfx === 'torpedo' ? 0.030 : ev.vfx === 'acid' || ev.vfx === 'gravity' ? 0.034 : 0.042,
-            arc: ev.vfx === 'torpedo' ? 76 : ev.vfx === 'acid' ? 56 : 22,
-            r: ev.vfx === 'torpedo' ? 12 : ev.vfx === 'gravity' ? 11 : 8,
-            color: col,
+            sx: corePos.x + 52, sy: corePos.y, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.042, arc: 22, r: 8, color: col,
             onHit: () => triggerImpact(targetEl, tPos, col, ev),
           });
         }
@@ -935,6 +960,109 @@
         vfxCtx.globalAlpha = fade * 0.95;
         vfxCtx.lineWidth = 5;
         vfxCtx.stroke();
+      } else if (z.kind === 'sonar_lock') {
+        // Noah: Rotating shrinking sonar crosshair lock-on reticle
+        const rad = z.r * (1.25 - p * 0.52);
+        vfxCtx.translate(z.x, z.y);
+        vfxCtx.rotate(p * 2.8);
+        vfxCtx.strokeStyle = z.color;
+        vfxCtx.lineWidth = 3;
+        vfxCtx.beginPath();
+        vfxCtx.arc(0, 0, rad, 0, Math.PI * 2);
+        vfxCtx.stroke();
+        vfxCtx.beginPath();
+        vfxCtx.moveTo(-rad - 12, 0); vfxCtx.lineTo(-rad + 10, 0);
+        vfxCtx.moveTo(rad - 10, 0); vfxCtx.lineTo(rad + 12, 0);
+        vfxCtx.moveTo(0, -rad - 12); vfxCtx.lineTo(0, -rad + 10);
+        vfxCtx.moveTo(0, rad - 10); vfxCtx.lineTo(0, rad + 12);
+        vfxCtx.stroke();
+      } else if (z.kind === 'anvil_hex') {
+        // Hephaestus: Expanding hexagonal anvil impact shockwave grid
+        const rad = z.r * (0.45 + p * 0.85);
+        vfxCtx.translate(z.x, z.y);
+        vfxCtx.strokeStyle = z.color;
+        for (const mult of [0.62, 1.0]) {
+          vfxCtx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI / 3) * k + Math.PI / 6;
+            const px = Math.cos(a) * rad * mult;
+            const py = Math.sin(a) * rad * mult;
+            if (k === 0) vfxCtx.moveTo(px, py);
+            else vfxCtx.lineTo(px, py);
+          }
+          vfxCtx.closePath();
+          vfxCtx.globalAlpha = fade * 0.35;
+          vfxCtx.lineWidth = 10;
+          vfxCtx.stroke();
+          vfxCtx.globalAlpha = fade * 0.95;
+          vfxCtx.lineWidth = 3.2;
+          vfxCtx.stroke();
+        }
+      } else if (z.kind === 'bio_tendril') {
+        // Selene: Writhing sinusoidal biomechanical tendril whip
+        const reach = Math.min(1, p * 2.4);
+        const dx = z.x2 - z.x1;
+        const dy = z.y2 - z.y1;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len;
+        const ny = dx / len;
+        vfxCtx.lineCap = 'round';
+        vfxCtx.beginPath();
+        const segs = 14;
+        for (let s = 0; s <= segs; s++) {
+          const frac = (s / segs) * reach;
+          const wave = Math.sin(frac * Math.PI * 3.2 - p * 14) * z.amp * Math.sin(frac * Math.PI);
+          const wx = z.x1 + dx * frac + nx * wave;
+          const wy = z.y1 + dy * frac + ny * wave;
+          if (s === 0) vfxCtx.moveTo(wx, wy);
+          else vfxCtx.lineTo(wx, wy);
+        }
+        vfxCtx.strokeStyle = z.color;
+        vfxCtx.globalAlpha = fade * 0.38;
+        vfxCtx.lineWidth = 15;
+        vfxCtx.stroke();
+        vfxCtx.globalAlpha = fade * 0.95;
+        vfxCtx.lineWidth = 5.5;
+        vfxCtx.stroke();
+        vfxCtx.strokeStyle = z.coreColor || '#ffffff';
+        vfxCtx.lineWidth = 2;
+        vfxCtx.stroke();
+      } else if (z.kind === 'quantum_astrolabe') {
+        // Auris: Dual counter-rotating geometric astrolabe sigil materialized directly on target
+        const rad = z.r * (0.85 + Math.sin(p * Math.PI) * 0.22);
+        vfxCtx.translate(z.x, z.y);
+        // Outer rotating octagon
+        vfxCtx.save();
+        vfxCtx.rotate(p * 3.4);
+        vfxCtx.strokeStyle = z.color;
+        vfxCtx.lineWidth = 3.5;
+        vfxCtx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (Math.PI / 4) * k;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (k === 0) vfxCtx.moveTo(px, py);
+          else vfxCtx.lineTo(px, py);
+        }
+        vfxCtx.closePath();
+        vfxCtx.stroke();
+        vfxCtx.restore();
+        // Inner counter-rotating star diamond
+        vfxCtx.save();
+        vfxCtx.rotate(-p * 5.2);
+        vfxCtx.strokeStyle = z.gold || '#facc15';
+        vfxCtx.lineWidth = 2.6;
+        vfxCtx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const a = (Math.PI / 2) * k;
+          const px = Math.cos(a) * (rad * 0.72);
+          const py = Math.sin(a) * (rad * 0.72);
+          if (k === 0) vfxCtx.moveTo(px, py);
+          else vfxCtx.lineTo(px, py);
+        }
+        vfxCtx.closePath();
+        vfxCtx.stroke();
+        vfxCtx.restore();
       }
       vfxCtx.restore();
       if (z.t >= z.dur) activeZones.splice(i, 1);
@@ -975,11 +1103,13 @@
       const p = activeProjectiles[i];
       p.t = Math.min(1, p.t + p.speed);
       const arcH = p.arc ?? 36;
+      const waveOffset = p.waveAmp ? Math.sin(p.t * Math.PI * 3.5 + (p.wavePhase || 0)) * p.waveAmp * Math.sin(p.t * Math.PI) : 0;
       const px = p.sx + (p.tx - p.sx) * p.t;
-      const py = p.sy + (p.ty - p.sy) * p.t - Math.sin(p.t * Math.PI) * arcH;
+      const py = p.sy + (p.ty - p.sy) * p.t - Math.sin(p.t * Math.PI) * arcH + waveOffset;
       const prevT = Math.max(0, p.t - 0.18);
+      const prevWave = p.waveAmp ? Math.sin(prevT * Math.PI * 3.5 + (p.wavePhase || 0)) * p.waveAmp * Math.sin(prevT * Math.PI) : 0;
       const ox = p.sx + (p.tx - p.sx) * prevT;
-      const oy = p.sy + (p.ty - p.sy) * prevT - Math.sin(prevT * Math.PI) * arcH;
+      const oy = p.sy + (p.ty - p.sy) * prevT - Math.sin(prevT * Math.PI) * arcH + prevWave;
 
       vfxCtx.save();
       vfxCtx.globalCompositeOperation = 'lighter';
@@ -2154,39 +2284,52 @@
     $('rest-upgrade-preview').hidden = true;
     $('weld-ceremony').hidden = false;
     $('weld-done-btn').hidden = true;
-    $('weld-ceremony-title').textContent = '🔥 禁忌焊印献祭仪式进行中...';
+    $('weld-ceremony-title').textContent = '🔥 熔炉提炼中：正在将祭品牌熔入铁砧...';
 
     const sacSlot = $('weld-sac-slot');
     const tgtSlot = $('weld-target-slot');
     const orb = $('weld-sigil-orb');
-    sacSlot.className = 'weld-slot';
+    const hammer = $('weld-forge-hammer');
+    const anvilStation = $('weld-anvil-station');
+    const sparks = $('weld-sparks');
+    sacSlot.className = 'weld-slot weld-sac-wrap';
     tgtSlot.className = 'weld-slot';
     orb.className = 'weld-sigil-orb';
+    if (hammer) hammer.className = 'weld-forge-hammer';
+    if (anvilStation) anvilStation.className = 'weld-anvil-station';
+    if (sparks) sparks.className = 'weld-sparks';
     orb.textContent = `🔥 ${sigil.label}`;
 
     sacSlot.replaceChildren(createCardElement(sacCard, resolveCardInst(sacCard), { playable: true }));
     tgtSlot.replaceChildren(createCardElement(targetCardBefore, resolveCardInst(targetCardBefore), { playable: true }));
 
-    // Beat 1: Burn the sacrifice card
+    // Beat 1: Melt sacrifice card & stream molten sigil onto anvil
     requestAnimationFrame(() => {
       sacSlot.classList.add('burning');
       audio?.playCoreHit?.();
     });
 
-    // Beat 2: Molten sigil orb flies from burned sacrifice into target card
     setTimeout(() => {
       orb.classList.add('flying');
       audio?.playShoot?.('heavy');
-    }, 380);
+    }, 320);
 
-    // Beat 3: Stamp permanent welded sigil onto target card!
+    // Beat 2: Heavy forge hammer smashes onto the target card resting on the anvil!
     setTimeout(() => {
+      $('weld-ceremony-title').textContent = '⚒️ 重锤锻打烙印！';
+      if (hammer) hammer.classList.add('striking');
+    }, 640);
+
+    // Beat 3: Impact sparks burst, anvil recoils, molten sigil cools into permanent forge stamp!
+    setTimeout(() => {
+      if (anvilStation) anvilStation.classList.add('anvil-hit');
+      if (sparks) sparks.classList.add('burst');
       tgtSlot.replaceChildren(createCardElement(targetCardAfter, resolveCardInst(targetCardAfter), { playable: true }));
       tgtSlot.classList.add('forged');
-      $('weld-ceremony-title').textContent = `✨ 焊印移植成功！永久获得【🔥 ${sigil.label}】`;
+      $('weld-ceremony-title').textContent = `⚒️ 锻造烙印成功！永久焊死【🔥 ${sigil.label}】`;
       $('weld-done-btn').hidden = false;
       audio?.playUpgrade?.();
-    }, 980);
+    }, 920);
   }
 
   function renderUpgradeComparePreview(cardInst) {
