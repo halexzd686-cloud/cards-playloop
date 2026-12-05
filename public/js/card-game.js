@@ -56,15 +56,20 @@
     const rig = $('player-core-rig');
     if (!rig) return;
     rig.classList.remove(className);
-    void rig.offsetWidth;
-    rig.classList.add(className);
-    setTimeout(() => rig.classList.remove(className), durationMs);
+    requestAnimationFrame(() => {
+      rig.classList.add(className);
+      setTimeout(() => rig.classList.remove(className), durationMs);
+    });
   }
 
+  let lastRelicBarKey = '';
   function renderRelicBar() {
     const bar = $('relic-bar');
     if (!bar || !Relics) return;
     const owned = Array.isArray(run?.relicIds) ? run.relicIds : [];
+    const key = owned.join(',');
+    if (key === lastRelicBarKey && bar.childElementCount > 0) return;
+    lastRelicBarKey = key;
     bar.replaceChildren();
     const label = document.createElement('span');
     label.className = 'relic-bar-label';
@@ -88,9 +93,10 @@
     const chip = bar?.querySelector(`.relic-chip[data-relic-id="${relicId}"]`);
     if (chip) {
       chip.classList.remove('flashing');
-      void chip.offsetWidth;
-      chip.classList.add('flashing');
-      setTimeout(() => chip.classList.remove('flashing'), 820);
+      requestAnimationFrame(() => {
+        chip.classList.add('flashing');
+        setTimeout(() => chip.classList.remove('flashing'), 820);
+      });
     }
     const coreEl = $('player-core-rig');
     if (labelText && coreEl) {
@@ -179,7 +185,6 @@
     el.textContent = text;
     el.className = `phase-banner${variant === 'purify' ? ' purify' : ''}`;
     el.hidden = false;
-    void el.offsetWidth;
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => { el.hidden = true; }, 1680);
   }
@@ -188,17 +193,17 @@
     const app = $('deck-app');
     const cls = heavy ? 'heavy-shaking' : 'shaking';
     app.classList.remove('shaking', 'heavy-shaking');
-    void app.offsetWidth;
-    app.classList.add(cls);
+    requestAnimationFrame(() => app.classList.add(cls));
   }
 
   function triggerEdgeFlash(type = 'red') {
     const app = $('deck-app');
     const cls = type === 'purple' ? 'purple-flash' : 'red-flash';
     app.classList.remove('red-flash', 'purple-flash');
-    void app.offsetWidth;
-    app.classList.add(cls);
-    setTimeout(() => app.classList.remove(cls), 500);
+    requestAnimationFrame(() => {
+      app.classList.add(cls);
+      setTimeout(() => app.classList.remove(cls), 500);
+    });
   }
 
   function spawnSparks(x, y, color, count = 18, speedScale = 1) {
