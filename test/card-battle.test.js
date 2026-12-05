@@ -1956,3 +1956,249 @@ test('Auris Phase Flip virtue inverts corruption, grants power and hits all enem
   assert.ok(result.vfxEvents.some(event => event.kind === 'phase_invert' &&
     event.from === 60 && event.to === 40));
 });
+
+test('burn detonation consumes a single target’s burn and respects shields without attack modifiers', () => {
+  const start = makeBattle(['detonate'], {
+    enemies: [{ id: 'target', hp: 20, shield: 4, burn: 5, vulnerable: 2 }, { id: 'other', hp: 20, burn: 3 }],
+  });
+  start.player.corruption = 60;
+  start.player.weak = 1;
+  const detonate = card('enemy', [{ kind: 'detonate_burn' }]);
+  const next = play(deepFreeze(start), 'detonate', { detonate });
+  assert.deepEqual(next.enemies.map(({ hp, shield, burn }) => [hp, shield, burn]), [[14, 0, 0], [20, 0, 3]]);
+  assert.deepEqual(next.vfxEvents, [
+    { kind: 'hit', vfx: 'acid', targetId: 'target', amount: 10, shieldBroken: true, killed: false },
+    { kind: 'burn_detonate', enemyId: 'target', amount: 10 },
+  ]);
+});
+
+test('all-target burn detonation rounds damage, retains burn on request and skips dead or unburned enemies', () => {
+  const start = makeBattle(['detonate'], {
+    enemies: [
+      { id: 'target', hp: 20, burn: 3 }, { id: 'other', hp: 4, burn: 4 },
+      { id: 'clean', hp: 20 }, { id: 'dead', hp: 0, burn: 9 },
+    ],
+  });
+  const detonate = card('all', [{ kind: 'detonate_burn', mult: 1.5, keepBurn: true }]);
+  const next = play(deepFreeze(start), 'detonate', { detonate });
+  assert.deepEqual(next.enemies.map(({ hp, burn }) => [hp, burn]), [[15, 3], [0, 4], [20, 0], [0, 9]]);
+  assert.deepEqual(next.vfxEvents.filter(event => event.kind === 'burn_detonate'), [
+    { kind: 'burn_detonate', enemyId: 'target', amount: 5 },
+    { kind: 'burn_detonate', enemyId: 'other', amount: 6 },
+  ]);
+});
+
+test('doubling burn respects single and all target modes and only affects living burned enemies', () => {
+  const start = makeBattle(['single', 'spread'], {
+    enemies: [
+      { id: 'target', hp: 20, burn: 2 }, { id: 'other', hp: 20, burn: 3 },
+      { id: 'clean', hp: 20 }, { id: 'dead', hp: 0, burn: 4 },
+    ],
+  });
+  const effects = [{ kind: 'double_burn' }];
+  const catalog = { single: card('enemy', effects), spread: card('all', effects) };
+  const single = play(deepFreeze(start), 'single', catalog);
+  const spread = play(deepFreeze(single), 'spread', catalog);
+  assert.deepEqual(single.enemies.map(enemy => enemy.burn), [4, 3, 0, 4]);
+  assert.deepEqual(spread.enemies.map(enemy => enemy.burn), [8, 6, 0, 4]);
+  assert.deepEqual(spread.vfxEvents, []);
+});
+
+test('status devour exhausts each matching instance before drawing and scales each reward', () => {
+  for (const includeDrawPile of [false, true]) {
+    const start = makeBattle(['devour', 'status_burn', 'status_burn', 'normal', { id: 7 }], {
+      hp: 75,
+      enemies: [
+        { id: 'target', hp: 100, shield: 4, trait: { id: 'regen_swarm' } },
+        { id: 'dead', hp: 0 },
+      ],
+    });
+    start.drawPile = [{ uid: 'draw-status', id: 'status_ink' }, { uid: 'draw-normal', id: 'drawn' }];
+    start.discardPile = [{ uid: 'discard-status', id: 'status_shock' }, { uid: 'discard-normal', id: 'recycled' }];
+    start.exhaustPile = [{ uid: 'exhaust-status', id: 'status_old' }];
+    start.player.shield = 3;
+    const expectedUids = [
+      'exhaust-status', ...start.hand.filter(entry => entry.id === 'status_burn').map(entry => entry.uid), 'discard-status',
+    ];
+    if (includeDrawPile) expectedUids.push('draw-status');
+    const count = includeDrawPile ? 4 : 3;
+    const devour = card('self', [
+      { kind: 'devour_status_cards', includeDrawPile, shieldPer: 2, healPer: 2, damageAllPer: 3, drawPer: 1 },
+    ]);
+    const next = play(deepFreeze(start), 'devour', { devour });
+    assert.deepEqual(next.exhaustPile.map(entry => entry.uid), expectedUids);
+    const expectedHand = includeDrawPile ? [7, 'normal', 'drawn', 'recycled']
+      : [7, 'normal', 'drawn', 'status_ink', 'recycled'];
+    assert.deepEqual(next.hand.map(entry => entry.id), expectedHand);
+    assert.deepEqual(next.discardPile.map(entry => entry.id), ['devour']);
+    assert.deepEqual(next.drawPile, []);
+    assert.deepEqual([next.player.hp, next.player.shield], [80, 3 + 2 * count]);
+    assert.deepEqual([next.enemies[0].hp, next.enemies[0].hitByAoeThisTurn], [104 - count * 3, true]);
+    assert.deepEqual(next.vfxEvents, [
+      { kind: 'hit', vfx: 'acid', targetId: 'target', amount: count * 3, shieldBroken: true, killed: false },
+      { kind: 'status_devour', count },
+    ]);
+  }
+});
+
+test('status devour is a safe no-op when no eligible cards are in the selected piles', () => {
+  const start = makeBattle(['devour', 'ordinary'], { hp: 50 });
+  start.drawPile = [{ uid: 'draw-status', id: 'status_hidden' }];
+  start.exhaustPile = [{ uid: 'exhaust-status', id: 'status_old' }];
+  const devour = card('self', [{ kind: 'devour_status_cards', shieldPer: 2, healPer: 2, damageAllPer: 3, drawPer: 1 }]);
+  const next = play(deepFreeze(start), 'devour', { devour });
+  assert.deepEqual([next.player.hp, next.player.shield, next.enemies[0].hp], [50, 0, 100]);
+  assert.deepEqual(next.drawPile, start.drawPile);
+  assert.deepEqual(next.exhaustPile, start.exhaustPile);
+  assert.deepEqual(next.hand.map(entry => entry.id), ['ordinary']);
+  assert.deepEqual(next.vfxEvents, []);
+});
+
+test('blood leech uses card attack damage and heals independently of damage dealt', () => {
+  const start = makeBattle(['leech', 'drain', 'noHeal'], {
+    hp: 70, relicIds: ['relic_abyssal_lens'],
+    enemies: [
+      { id: 'target', hp: 30, shield: 20, vulnerable: 1 },
+      { id: 'other', hp: 30, trait: { id: 'regen_swarm' } }, { id: 'dead', hp: 0 },
+    ],
+  });
+  const catalog = {
+    noHeal: card('enemy', [{ kind: 'blood_leech', value: 1, heal: 0 }]),
+    leech: card('enemy', [{ kind: 'blood_leech', value: 1 }]),
+    drain: card('all', [{ kind: 'blood_leech', value: 5, heal: 20 }]),
+  };
+  const unhealed = play(deepFreeze(start), 'noHeal', catalog);
+  assert.equal(unhealed.player.hp, 70);
+  const leeched = play(deepFreeze(unhealed), 'leech', catalog);
+  assert.deepEqual(leeched.enemies.map(({ hp, shield }) => [hp, shield]), [[30, 10], [30, 0], [0, 0]]);
+  assert.equal(leeched.player.hp, 71);
+  const drained = play(deepFreeze(leeched), 'drain', catalog);
+  assert.equal(drained.player.hp, 80);
+  assert.deepEqual(drained.enemies.map(enemy => enemy.hp), [29, 23, 0]);
+  assert.equal(drained.enemies[1].hitByAoeThisTurn, true);
+});
+
+test('gained rerolls add to the current budget and can be spent through rerollDie', () => {
+  const gain = card('self', [{ kind: 'gain_rerolls', value: 3 }]);
+  for (const initial of [undefined, 2]) {
+    const start = makeBattle(['gain'], { characterId: 'auris' });
+    start.player.rerolls = initial;
+    const next = play(deepFreeze(start), 'gain', { gain });
+    const budget = (initial ?? 0) + 3;
+    assert.equal(next.player.rerolls, budget);
+    const result = rerollDie(deepFreeze(next), next.dice[0].instanceId, () => 0);
+    assert.equal(result.ok, true);
+    assert.equal(result.state.player.rerolls, budget - 1);
+  }
+});
+
+test('dice refresh rerolls only used dice in order, honors zero and capped counts, and leaves the reroll budget intact', () => {
+  const { getDieDef } = require('../src/card-characters.js');
+  for (const [count, expected] of [[0, 0], [1, 1], [undefined, 2], [4, 2]]) {
+    const start = makeBattle(['refresh'], { characterId: 'auris' });
+    start.dice[0].used = true;
+    start.dice[2].used = true;
+    const refresh = card('self', [{ kind: 'refresh_dice', count }]);
+    const samples = [0, 0.5];
+    let rolls = 0;
+    const next = play(deepFreeze(start), 'refresh', { refresh }, undefined, () => samples[rolls++]);
+    assert.equal(rolls, expected);
+    for (const [order, index] of [0, 2].entries()) {
+      const original = start.dice[index];
+      const faceIndex = order * 3;
+      assert.deepEqual(next.dice[index], order < expected
+        ? { ...original, used: false, faceIndex, face: getDieDef(original.dieId).faces[faceIndex] } : original);
+    }
+    assert.deepEqual(next.dice[1], start.dice[1]);
+    assert.equal(next.player.rerolls, start.player.rerolls);
+    assert.deepEqual(next.vfxEvents, expected ? [{ kind: 'dice_refresh', count: expected }] : []);
+    if (expected > 0) assert.equal(playDie(next, next.dice[0].instanceId).ok, true);
+  }
+});
+
+test('dice burst applies unused faces in order to all living enemies and arms a crossed virtue once', () => {
+  for (const keepUnused of [false, true]) {
+    const start = makeBattle(['burst'], {
+      characterId: 'auris',
+      rng: () => 0.2,
+      enemies: [{ id: 'target', hp: 100 }, { id: 'other', hp: 100 }, { id: 'dead', hp: 0 }],
+    });
+    start.dice[0].used = true;
+    start.player.corruption = 45;
+    start.discardPile = [{ uid: 'first', id: 'first' }, { uid: 'second', id: 'second' }];
+    const burst = card('self', [{ kind: 'trigger_all_dice', keepUnused }]);
+    const next = play(deepFreeze(start), 'burst', { burst }, undefined, () => 0);
+    assert.deepEqual(next.dice.map(die => die.used), [true, !keepUnused, !keepUnused]);
+    assert.deepEqual(next.enemies.map(enemy => enemy.vulnerable), [2, 2, 0]);
+    assert.deepEqual(next.hand.map(entry => entry.id), ['first', 'second']);
+    assert.deepEqual([next.player.corruption, next.player.power, next.player.cardsPlayedThisTurn], [75, 3, 1]);
+    assert.deepEqual(next.vfxEvents, [
+      { kind: 'virtue_armed', virtueId: 'phase_flip' }, { kind: 'dice_burst', count: 2 },
+    ]);
+    assert.equal(next.player.virtues.phase_flip.ready, true);
+  }
+});
+
+test('dice burst with all dice used is a no-op', () => {
+  const start = makeBattle(['burst']);
+  start.dice.forEach(die => { die.used = true; });
+  const burst = card('self', [{ kind: 'trigger_all_dice' }]);
+  const next = play(deepFreeze(start), 'burst', { burst });
+  assert.deepEqual(next.dice, start.dice);
+  assert.deepEqual(next.vfxEvents, []);
+});
+
+test('damage per used die supports default scaling, missing dice and all-target attack modifiers', () => {
+  const start = makeBattle(['single', 'wave'], {
+    characterId: 'auris', relicIds: ['relic_abyssal_lens'],
+    enemies: [{ id: 'target', hp: 100 }, { id: 'other', hp: 100, vulnerable: 1, trait: { id: 'regen_swarm' } }],
+  });
+  start.dice[0].used = true;
+  start.dice[2].used = true;
+  const catalog = {
+    single: card('enemy', [{ kind: 'damage_per_dice_used' }]),
+    wave: card('all', [{ kind: 'damage_per_dice_used', base: 3, perDie: 4 }]),
+  };
+  const single = play(deepFreeze(start), 'single', catalog);
+  assert.deepEqual(single.enemies.map(enemy => enemy.hp), [86, 100]);
+  const wave = play(deepFreeze(single), 'wave', catalog);
+  assert.deepEqual(wave.enemies.map(enemy => enemy.hp), [73, 80]);
+  assert.equal(wave.enemies[1].hitByAoeThisTurn, true);
+  const noDice = play(deepFreeze({ ...start, dice: undefined }), 'wave', catalog);
+  assert.deepEqual(noDice.enemies.map(enemy => enemy.hp), [95, 92]);
+});
+
+test('execution checks post-hit HP against inclusive flat or floored percentage cutoffs', () => {
+  for (const [hp, maxHp, shield, cutoff, executed, remainingHp] of [
+    [22, 100, 4, {}, true, 0],
+    [23, 100, 4, {}, false, 21],
+    [33, 103, 4, { percent: 30, threshold: 50 }, false, 31],
+    [32, 103, 4, { percent: 30 }, true, 0],
+    [26, 100, 4, { threshold: 24 }, true, 0],
+    [20, 100, 12, {}, true, 0],
+    [3, 100, 0, {}, false, 0],
+  ]) {
+    const start = makeBattle(['execution'], { enemies: [{ id: 'target', hp, maxHp, shield }] });
+    const execution = card('enemy', [{ kind: 'execute_below_hp', value: 6, ...cutoff }]);
+    const next = play(deepFreeze(start), 'execution', { execution });
+    assert.equal(next.enemies[0].hp, remainingHp);
+    assert.equal(next.enemies[0].shield, Math.max(0, shield - 6));
+    assert.deepEqual(next.vfxEvents.map(event => event.vfx), executed ? ['pulse', 'abyss'] : ['pulse']);
+    assert.equal(next.phase, remainingHp === 0 ? 'victory' : 'player');
+  }
+});
+
+test('execution’s true damage triggers the phase-two lock on a phase-one boss', () => {
+  const boss = encounterEnemy('boss_leviathan');
+  const halfHp = Math.floor(boss.maxHp / 2);
+  const start = makeBattle(['execution', 'execution'], {
+    enemies: [{ ...boss, hp: halfHp + 2, shield: 5 }],
+  });
+  const execution = card('enemy', [{ kind: 'execute_below_hp', value: 2, threshold: halfHp + 2 }]);
+  const phase2 = play(deepFreeze(start), 'execution', { execution }, boss.id);
+  assert.deepEqual([phase2.enemies[0].phase, phase2.enemies[0].hp, phase2.enemies[0].shield], [2, halfHp, 19]);
+  assert.deepEqual(phase2.vfxEvents.map(event => event.kind), ['hit', 'hit', 'boss_phase2']);
+  assert.equal(phase2.vfxEvents[1].killed, false);
+  const finished = play(deepFreeze(phase2), 'execution', { execution }, boss.id);
+  assert.deepEqual([finished.enemies[0].hp, finished.enemies[0].shield, finished.phase], [0, 17, 'victory']);
+});
