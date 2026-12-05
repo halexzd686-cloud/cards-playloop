@@ -301,7 +301,7 @@
   }
 
   function hasNegativeBloodEffect(def) {
-    if (def?.archetype === 'status') return true;
+    if (def?.type === 'status' || def?.archetype === 'status') return true;
     const kinds = new Set((def?.effects ?? []).map(effect => effect.kind));
     return kinds.has('self_damage') || kinds.has('self_vulnerable') ||
       kinds.has('self_weak') || kinds.has('add_status_card');
@@ -379,7 +379,12 @@
         } while (reservedUids.has(uid));
       }
       usedUids.add(uid);
-      return { uid, id: card.id, upgraded: card.upgraded === true };
+      return {
+        uid,
+        id: card.id,
+        upgraded: card.upgraded === true,
+        ...(card.welded ? { welded: card.welded } : {}),
+      };
     });
   }
 
@@ -976,7 +981,7 @@
             enemy.burn *= 2;
           } else {
             const damage = Math.round(enemy.burn * (effect.mult || 2));
-            hitEnemy(state, enemy, damage, 'acid');
+            hitEnemy(state, enemy, damage, 'acid', { aoe: def.target === 'all' });
             if (!effect.keepBurn) enemy.burn = 0;
             state.vfxEvents.push({ kind: 'burn_detonate', enemyId: enemy.id, amount: damage });
           }
@@ -1242,6 +1247,7 @@
         const amount = def.endTurnSelfDamage;
         next.player.hp = Math.max(0, next.player.hp - amount);
         next.vfxEvents.push({ kind: 'status_trigger', cardId: card.id, effect: 'damage', amount });
+        checkEmergencyBeacon(next);
       }
       if (def?.endTurnCorruption > 0) {
         const amount = def.endTurnCorruption;
@@ -1301,6 +1307,7 @@
     if (next.phase === 'player') {
       next.turn++;
       startPlayerTurn(next, rng);
+      updatePhase(next);
     }
     return next;
   }

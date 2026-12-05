@@ -2345,3 +2345,57 @@ html, body {
   border: 1px solid #fb923c;
   color: #fed7aa;
 }
+
+/* ===== V8.4.5d: 24-Relic Codex Gallery ===== */
+.codex-grid.is-relic-codex {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+.codex-relic-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(10, 24, 40, 0.9);
+  border: 1.5px solid color-mix(in srgb, var(--relic-accent, #54e8ff) 45%, rgba(255, 255, 255, 0.1));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.codex-relic-card.owned {
+  border-color: #fde047;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.25);
+  background: linear-gradient(145deg, rgba(16, 36, 56, 0.96), rgba(34, 24, 52, 0.92));
+}
+.codex-relic-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.codex-relic-icon {
+  font-size: 24px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid var(--relic-accent, #54e8ff);
+  flex-shrink: 0;
+}
+.codex-relic-head strong {
+  display: block;
+  font-size: 14px;
+  color: #f8fafc;
+}
+.codex-relic-badge {
+  font-size: 11px;
+  color: var(--relic-accent, #7dd3fc);
+  font-weight: 700;
+}
+.codex-relic-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}

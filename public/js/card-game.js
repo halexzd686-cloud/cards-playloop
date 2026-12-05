@@ -2355,7 +2355,12 @@
   }
 
   function openEventModal() {
-    activeEvent = Run.drawRunEvent(run) || Run.RUN_EVENTS[0];
+    let ev = Run.drawRunEvent(run);
+    if (!ev) {
+      run = { ...run, seenEventIds: [] };
+      ev = Run.drawRunEvent(run) || Run.RUN_EVENTS[0];
+    }
+    activeEvent = ev;
     $('event-icon').textContent = activeEvent.icon;
     $('event-title').textContent = activeEvent.title;
     $('event-desc').textContent = activeEvent.desc;
@@ -2424,6 +2429,13 @@
         $('event-result-text').textContent = `${res.resultText}${extraNote}`;
         choicesWrap.hidden = true;
         $('event-result').hidden = false;
+        if (run.hp <= 0) {
+          $('event-modal').hidden = true;
+          $('end-emblem').textContent = '💥';
+          $('end-title').textContent = '深海事件致死';
+          $('end-sub').textContent = `在第 ${run.act} 海域遭遇【${activeEvent.title}】后核心耗尽，调整路线再来一局！`;
+          $('end-modal').hidden = false;
+        }
       });
       choicesWrap.append(btn);
     }
@@ -2822,7 +2834,10 @@
   });
 
   // V8.3 Modal Button Bindings
-  $('map-btn').addEventListener('click', () => openMapModal({ peekMode: Boolean(battle && battle.phase === 'player') }));
+  $('map-btn').addEventListener('click', () => {
+    if (battle && battle.phase !== 'player') return;
+    openMapModal({ peekMode: Boolean(battle && battle.phase === 'player') });
+  });
   $('map-close-btn').addEventListener('click', closeMapModal);
   $('map-deck-btn').addEventListener('click', () => openCodex('deck'));
   $('shop-leave-btn').addEventListener('click', () => {
@@ -2871,19 +2886,15 @@
   function renderCodex() {
     const upgraded = $('codex-upgrade-toggle').checked;
     const tabs = [
-      { id: 'all', label: `全部协议 (${Cards.CARD_ORDER.length})` },
-      { id: 'deck', label: `本局牌组 (${run ? run.deck.length : 0})` },
-      { id: 'blackmarket', label: `🏷️ 黑市专属 (${(Cards.BLACK_MARKET_ORDER || []).length})` },
-      { id: 'overload', label: '⚡ 过载电磁' },
-      { id: 'siege', label: '🔥 聚焦爆破' },
-      { id: 'sonar', label: '❄️ 声呐护盾' },
-      { id: 'abyss', label: '🟣 深渊禁忌' },
-      { id: 'utility', label: '🔧 通用辅助' },
-      { id: 'owner:noah', label: `🧭 诺亚专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'noah').length})` },
-      { id: 'owner:hephaestus', label: `🔧 赫菲斯专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'hephaestus').length})` },
-      { id: 'owner:selene', label: `🩸 塞勒涅专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'selene').length})` },
-      { id: 'owner:auris', label: `🌀 奥瑞斯专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'auris').length})` },
+      { id: 'deck', label: `🃏 本局牌组 (${run ? run.deck.length : 0})` },
+      { id: 'owner:noah', label: `🧭 诺亚 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'noah').length})` },
+      { id: 'owner:hephaestus', label: `🔧 赫菲斯 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'hephaestus').length})` },
+      { id: 'owner:selene', label: `🩸 塞勒涅 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'selene').length})` },
+      { id: 'owner:auris', label: `🌀 奥瑞斯 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'auris').length})` },
+      { id: 'blackmarket', label: `🏷️ 黑市无色 (${(Cards.BLACK_MARKET_ORDER || []).length})` },
+      { id: 'relics', label: `🏺 深海遗物 (${Relics?.RELIC_ORDER?.length || 0})` },
       { id: 'status', label: '⚠️ 负面状态 (3)' },
+      { id: 'all', label: `📚 全部协议 (${Cards.CARD_ORDER.length})` },
     ];
     const tabWrap = $('codex-tabs');
     tabWrap.replaceChildren();
@@ -2896,6 +2907,37 @@
       tabWrap.append(b);
     }
 
+    const grid = $('codex-grid');
+    grid.replaceChildren();
+
+    if (codexFilter === 'relics' && Relics) {
+      const ownedSet = new Set(Array.isArray(run?.relicIds) ? run.relicIds : []);
+      const rarityLabel = { starter: '职业初始', common: '普通遗物', uncommon: '罕见遗物', rare: '稀有遗物' };
+      grid.classList.add('is-relic-codex');
+      $('codex-title').textContent = `深海遗物图鉴（共 ${Relics.RELIC_ORDER.length} 件 · 本局已持有 ${ownedSet.size} 件）`;
+      for (const id of Relics.RELIC_ORDER) {
+        const def = Relics.getRelicDef(id);
+        if (!def) continue;
+        const owned = ownedSet.has(id);
+        const card = document.createElement('div');
+        card.className = `codex-relic-card${owned ? ' owned' : ''}${def.rarity === 'starter' ? ' is-starter' : ''}`;
+        card.style.setProperty('--relic-accent', def.accent || '#54e8ff');
+        card.innerHTML = `
+          <div class="codex-relic-head">
+            <div class="codex-relic-icon">${def.icon}</div>
+            <div>
+              <strong>${def.name}</strong>
+              <span class="codex-relic-badge">${rarityLabel[def.rarity] || def.rarity}${owned ? ' · ✓ 本局持有' : ''}</span>
+            </div>
+          </div>
+          <p class="codex-relic-desc">${def.desc}</p>
+        `;
+        grid.append(card);
+      }
+      return;
+    }
+
+    grid.classList.remove('is-relic-codex');
     let entries = [];
     if (codexFilter === 'deck') {
       entries = (run ? run.deck : []).map((c) => ({ inst: c, def: resolveCardInst(upgraded ? { ...c, upgraded: true } : c) })).filter((x) => x.def);
@@ -2918,13 +2960,13 @@
     $('codex-title').textContent = codexFilter === 'deck'
       ? `本局远征牌组（共 ${entries.length} 张）`
       : codexFilter === 'blackmarket'
-        ? `深海黑市专属协议（仅商店可购 · 共 ${entries.length} 张）`
+        ? `深海黑市无色协议（仅商店可购 · 共 ${entries.length} 张）`
         : codexFilter === 'status'
           ? `负面状态干扰牌（共 ${entries.length} 张）`
-          : `深海战术协议图鉴（当前显示 ${entries.length} / ${Cards.CARD_ORDER.length} 张）`;
+          : codexFilter.startsWith('owner:')
+            ? `${Cards.CARD_OWNERS?.[codexFilter.slice(6)]?.name || '职业'}专属协议（共 ${entries.length} 张）`
+            : `深海战术协议图鉴（当前显示 ${entries.length} / ${Cards.CARD_ORDER.length} 张）`;
 
-    const grid = $('codex-grid');
-    grid.replaceChildren();
     for (const { inst, def } of entries) {
       grid.append(createCardElement(inst, def, { playable: true }));
     }

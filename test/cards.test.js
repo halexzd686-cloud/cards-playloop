@@ -1172,14 +1172,29 @@ const BLACK_MARKET_IDS = [
   'bm_sonar_prism',
   'bm_void_capacitor',
   'bm_emergency_hull',
+  'bm_deep_triage',
+  'bm_tactical_brief',
+  'bm_pressure_surge',
+  'bm_prism_shield',
+  'bm_abyss_catalyst',
+  'bm_quantum_reroll',
+  'bm_scrap_turret_kit',
+  'bm_barbed_plating',
+  'bm_toxin_grenade',
+  'bm_status_shredder',
+  'bm_phase_compass',
+  'bm_zero_protocol',
+  'bm_blood_battery',
+  'bm_orbital_beacon',
+  'bm_omega_weld_core',
 ];
 
 const VALID_BLACK_MARKET_TYPES = new Set(['attack', 'skill']);
 
-test('BLACK_MARKET_CARDS is a frozen map of exactly 10 deeply frozen shop cards', () => {
+test('BLACK_MARKET_CARDS is a frozen map of exactly 25 deeply frozen shop cards', () => {
   assert.equal(Object.isFrozen(Cards.BLACK_MARKET_CARDS), true);
   assert.deepEqual(Object.keys(Cards.BLACK_MARKET_CARDS).sort(), BLACK_MARKET_IDS.slice().sort());
-  assert.equal(Object.keys(Cards.BLACK_MARKET_CARDS).length, 10);
+  assert.equal(Object.keys(Cards.BLACK_MARKET_CARDS).length, 25);
 
   for (const id of BLACK_MARKET_IDS) {
     const card = Cards.BLACK_MARKET_CARDS[id];
@@ -1192,7 +1207,7 @@ test('BLACK_MARKET_CARDS is a frozen map of exactly 10 deeply frozen shop cards'
     assert.ok(VALID_BLACK_MARKET_TYPES.has(card.type), `${id} type`);
     assert.equal(card.rarity, 'shop', `${id} rarity`);
     assert.equal(Number.isInteger(card.price), true, `${id} price integer`);
-    assert.ok(card.price >= 55 && card.price <= 75, `${id} price range 55-75`);
+    assert.ok(card.price >= 55 && card.price <= 95, `${id} price range 55-95`);
     assert.equal(Number.isInteger(card.cost), true, `${id} cost integer`);
     assert.ok(card.cost >= 0 && card.cost <= 2, `${id} cost range 0-2`);
     assert.ok(VALID_TARGETS.has(card.target), `${id} target`);
@@ -1233,10 +1248,10 @@ test('BLACK_MARKET_CARDS is a frozen map of exactly 10 deeply frozen shop cards'
   }
 });
 
-test('BLACK_MARKET_ORDER is frozen, has 10 unique ids, and matches BLACK_MARKET_CARDS keys', () => {
+test('BLACK_MARKET_ORDER is frozen, has 25 unique ids, and matches BLACK_MARKET_CARDS keys', () => {
   assert.equal(Object.isFrozen(Cards.BLACK_MARKET_ORDER), true);
-  assert.equal(Cards.BLACK_MARKET_ORDER.length, 10);
-  assert.equal(new Set(Cards.BLACK_MARKET_ORDER).size, 10);
+  assert.equal(Cards.BLACK_MARKET_ORDER.length, 25);
+  assert.equal(new Set(Cards.BLACK_MARKET_ORDER).size, 25);
   assert.deepEqual(Cards.BLACK_MARKET_ORDER, Object.keys(Cards.BLACK_MARKET_CARDS));
 });
 
@@ -1321,7 +1336,7 @@ test('drawShopChoices sanitizes count and defaults to 3', () => {
   assert.equal(Cards.drawShopChoices(0, makeRng(1)).length, 0);
   assert.equal(Cards.drawShopChoices(-5, makeRng(1)).length, 0);
   assert.equal(Cards.drawShopChoices(1.9, makeRng(1)).length, 1);
-  assert.equal(Cards.drawShopChoices(100, makeRng(1)).length, 10);
+  assert.equal(Cards.drawShopChoices(100, makeRng(1)).length, 25);
 });
 
 test('drawShopChoices depletes to empty when every black market card is excluded', () => {

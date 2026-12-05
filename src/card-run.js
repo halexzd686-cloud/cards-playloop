@@ -298,12 +298,25 @@
     if (!slot || slot.sold || run.wreckage < slot.price) return { ok: false, run, shop };
     const added = addRunRelic({ ...run, wreckage: run.wreckage - slot.price }, slot.id);
     if (!added.ok) return { ok: false, run, shop };
-    const nextRelics = [...relics];
-    nextRelics[slotIndex] = { ...slot, sold: true };
+    const nextRelics = relics.map((entry, idx) => {
+      if (idx === slotIndex) return { ...entry, sold: true };
+      return slot.id === 'relic_smuggler_badge'
+        ? { ...entry, price: applyShopDiscount(entry.originalPrice ?? entry.price, added.run) }
+        : entry;
+    });
+    const nextCards = slot.id === 'relic_smuggler_badge'
+      ? (shop.cards || []).map(c => ({ ...c, price: applyShopDiscount(c.originalPrice ?? c.price, added.run) }))
+      : shop.cards;
+    const nextHealPrice = slot.id === 'relic_smuggler_badge'
+      ? applyShopDiscount(shop.originalHealPrice ?? shop.healPrice, added.run)
+      : shop.healPrice;
+    const nextRemovalPrice = slot.id === 'relic_smuggler_badge'
+      ? applyShopDiscount(shop.originalRemovalPrice ?? shop.removalPrice, added.run)
+      : shop.removalPrice;
     return {
       ok: true,
       run: added.run,
-      shop: { ...shop, relics: nextRelics },
+      shop: { ...shop, cards: nextCards, relics: nextRelics, healPrice: nextHealPrice, removalPrice: nextRemovalPrice },
     };
   }
 
