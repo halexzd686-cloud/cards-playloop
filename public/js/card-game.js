@@ -129,12 +129,27 @@
   const enemyDomMap = new Map();
   let busyTurn = false;
 
+  let vfxStageW = 1280;
+  let vfxStageH = 540;
+  let cachedCorePos = { x: 220, y: 260 };
+  let vfxCanvasDirty = false;
+
   function fitVfxCanvas() {
-    const rect = $('battle-stage').getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    vfxCanvas.width = Math.max(1, Math.round(rect.width * dpr));
-    vfxCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+    const stage = $('battle-stage');
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    vfxStageW = Math.max(1, rect.width);
+    vfxStageH = Math.max(1, rect.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    vfxCanvas.width = Math.max(1, Math.round(vfxStageW * dpr));
+    vfxCanvas.height = Math.max(1, Math.round(vfxStageH * dpr));
     vfxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const coreEl = $('player-core-rig');
+    if (coreEl) {
+      const r = coreEl.getBoundingClientRect();
+      cachedCorePos = { x: r.left + r.width / 2 - rect.left, y: r.top + r.height / 2 - rect.top };
+    }
+    vfxCanvasDirty = true;
   }
   window.addEventListener('resize', fitVfxCanvas);
 
@@ -789,15 +804,44 @@
   }
 
   function renderVfxLoop() {
-    const rect = $('battle-stage').getBoundingClientRect();
-    vfxCtx.clearRect(0, 0, rect.width, rect.height);
+    // Ambient abyssal sparks rising from core when in Resonance (>=50%) or Critical (>=80%)
+    if (battle && battle.player && battle.player.corruption >= 50 && activeSparks.length < 48) {
+      const rate = battle.player.corruption >= 80 ? 0.28 : 0.14;
+      if (Math.random() < rate) {
+        activeSparks.push({
+          x: cachedCorePos.x + (Math.random() - 0.5) * 90,
+          y: cachedCorePos.y + 20 + (Math.random() - 0.5) * 40,
+          vx: (Math.random() - 0.5) * 0.7,
+          vy: -(0.9 + Math.random() * 1.4),
+          r: 2 + Math.random() * 2.5,
+          color: battle.player.corruption >= 80 ? '#ff4d6d' : '#d876ff',
+          alpha: 0.9,
+          decay: 0.018,
+        });
+      }
+    }
+
+    const hasActive = Boolean(
+      (dragState && dragState.targetType === 'enemy') ||
+      activeZones.length || activeBeams.length || activeProjectiles.length ||
+      activeSlashes.length || activeSparks.length || activeRings.length
+    );
+    if (!hasActive) {
+      if (vfxCanvasDirty) {
+        vfxCtx.clearRect(0, 0, vfxStageW, vfxStageH);
+        vfxCanvasDirty = false;
+      }
+      requestAnimationFrame(renderVfxLoop);
+      return;
+    }
+
+    vfxCanvasDirty = true;
+    vfxCtx.clearRect(0, 0, vfxStageW, vfxStageH);
 
     // Draw targeting arrow while dragging or selecting single-target card
     if (dragState && dragState.targetType === 'enemy') {
       vfxCtx.save();
       vfxCtx.strokeStyle = '#ffd166';
-      vfxCtx.shadowColor = '#ffd166';
-      vfxCtx.shadowBlur = 12;
       vfxCtx.lineWidth = 3.5;
       vfxCtx.setLineDash([8, 6]);
       vfxCtx.beginPath();
@@ -814,7 +858,7 @@
       vfxCtx.restore();
     }
 
-    // Sustained Zones (Hex Shield Forcefield, Purify Pillar, Heal Helix, Acid Puddle, Gravity Vortex, Enemy Shield Wall)
+    // Sustained Zones (GPU-friendly additive glow without expensive shadowBlur)
     for (let i = activeZones.length - 1; i >= 0; i--) {
       const z = activeZones[i];
       z.t += 0.016;
@@ -827,9 +871,6 @@
         vfxCtx.translate(z.x, z.y);
         vfxCtx.rotate(p * 1.1);
         vfxCtx.strokeStyle = z.color;
-        vfxCtx.shadowColor = z.color;
-        vfxCtx.shadowBlur = 18;
-        vfxCtx.lineWidth = 3.5;
         for (const mult of [0.76, 1.0]) {
           vfxCtx.beginPath();
           for (let k = 0; k < 6; k++) {
@@ -840,6 +881,11 @@
             else vfxCtx.lineTo(px, py);
           }
           vfxCtx.closePath();
+          vfxCtx.globalAlpha = fade * 0.32;
+          vfxCtx.lineWidth = 9;
+          vfxCtx.stroke();
+          vfxCtx.globalAlpha = fade * 0.92;
+          vfxCtx.lineWidth = 3;
           vfxCtx.stroke();
         }
       } else if (z.kind === 'purify_pillar') {
@@ -848,18 +894,18 @@
         g.addColorStop(0.5, 'rgba(180,250,255,0.75)');
         g.addColorStop(1, 'rgba(98,232,255,0)');
         vfxCtx.fillStyle = g;
-        vfxCtx.fillRect(z.x - z.r * (1 - p * 0.35), 0, z.r * 2 * (1 - p * 0.35), rect.height);
+        vfxCtx.fillRect(z.x - z.r * (1 - p * 0.35), 0, z.r * 2 * (1 - p * 0.35), vfxStageH);
       } else if (z.kind === 'heal_helix') {
-        vfxCtx.strokeStyle = z.color;
-        vfxCtx.shadowColor = z.color;
-        vfxCtx.shadowBlur = 14;
-        vfxCtx.lineWidth = 3;
         for (let k = 0; k < 6; k++) {
           const a = p * 7 + k * 1.05;
           const hx = z.x + Math.cos(a) * (z.r * 0.72);
           const hy = z.y + 50 - p * 120 + Math.sin(a) * 14;
+          vfxCtx.fillStyle = z.color;
+          vfxCtx.globalAlpha = fade * 0.4;
+          vfxCtx.beginPath(); vfxCtx.arc(hx, hy, 8, 0, Math.PI * 2); vfxCtx.fill();
           vfxCtx.fillStyle = '#a8ffd2';
-          vfxCtx.beginPath(); vfxCtx.arc(hx, hy, 4.5, 0, Math.PI * 2); vfxCtx.fill();
+          vfxCtx.globalAlpha = fade * 0.95;
+          vfxCtx.beginPath(); vfxCtx.arc(hx, hy, 4.2, 0, Math.PI * 2); vfxCtx.fill();
         }
       } else if (z.kind === 'acid') {
         const g = vfxCtx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r);
@@ -872,9 +918,7 @@
         vfxCtx.translate(z.x, z.y);
         vfxCtx.rotate(p * 8);
         vfxCtx.strokeStyle = z.color;
-        vfxCtx.shadowColor = z.color;
-        vfxCtx.shadowBlur = 16;
-        vfxCtx.lineWidth = 4;
+        vfxCtx.lineWidth = 5;
         for (let arm = 0; arm < 4; arm++) {
           const a0 = (arm * Math.PI) / 2;
           vfxCtx.beginPath();
@@ -883,37 +927,40 @@
         }
       } else if (z.kind === 'enemy_shield') {
         vfxCtx.strokeStyle = z.color;
-        vfxCtx.shadowColor = z.color;
-        vfxCtx.shadowBlur = 16;
-        vfxCtx.lineWidth = 6;
+        vfxCtx.globalAlpha = fade * 0.32;
+        vfxCtx.lineWidth = 14;
         vfxCtx.beginPath();
         vfxCtx.arc(z.x + 28, z.y, z.r, Math.PI * 0.68, Math.PI * 1.32);
+        vfxCtx.stroke();
+        vfxCtx.globalAlpha = fade * 0.95;
+        vfxCtx.lineWidth = 5;
         vfxCtx.stroke();
       }
       vfxCtx.restore();
       if (z.t >= z.dur) activeZones.splice(i, 1);
     }
 
-    // Glowing weapon beams
+    // Glowing weapon beams (dual-pass additive glow, zero shadowBlur)
     for (let i = activeBeams.length - 1; i >= 0; i--) {
       const b = activeBeams[i];
       vfxCtx.save();
       vfxCtx.globalCompositeOperation = 'lighter';
-      vfxCtx.globalAlpha = b.alpha;
-      vfxCtx.strokeStyle = b.color;
-      vfxCtx.shadowColor = b.color;
-      vfxCtx.shadowBlur = 22;
-      vfxCtx.lineWidth = b.width;
       vfxCtx.lineCap = 'round';
       vfxCtx.beginPath();
       vfxCtx.moveTo(b.x1, b.y1);
       if (b.jagged) {
         for (let s = 1; s < 6; s++) {
           const t = s / 6;
-          vfxCtx.lineTo(b.x1 + (b.x2 - b.x1) * t + (Math.random() - 0.5) * 34, b.y1 + (b.y2 - b.y1) * t + (Math.random() - 0.5) * 34);
+          vfxCtx.lineTo(b.x1 + (b.x2 - b.x1) * t + (Math.random() - 0.5) * 30, b.y1 + (b.y2 - b.y1) * t + (Math.random() - 0.5) * 30);
         }
       }
       vfxCtx.lineTo(b.x2, b.y2);
+      vfxCtx.globalAlpha = b.alpha * 0.32;
+      vfxCtx.strokeStyle = b.color;
+      vfxCtx.lineWidth = b.width * 2.2;
+      vfxCtx.stroke();
+      vfxCtx.globalAlpha = b.alpha;
+      vfxCtx.lineWidth = b.width;
       vfxCtx.stroke();
       vfxCtx.strokeStyle = '#ffffff';
       vfxCtx.lineWidth = Math.max(2, b.width * 0.36);
@@ -937,14 +984,15 @@
       vfxCtx.save();
       vfxCtx.globalCompositeOperation = 'lighter';
       vfxCtx.strokeStyle = p.color;
-      vfxCtx.shadowColor = p.color;
-      vfxCtx.shadowBlur = 18;
-      vfxCtx.lineWidth = p.r * 1.5;
       vfxCtx.lineCap = 'round';
-      vfxCtx.globalAlpha = 0.72;
+      vfxCtx.globalAlpha = 0.28;
+      vfxCtx.lineWidth = p.r * 2.6;
       vfxCtx.beginPath();
       vfxCtx.moveTo(ox, oy);
       vfxCtx.lineTo(px, py);
+      vfxCtx.stroke();
+      vfxCtx.globalAlpha = 0.8;
+      vfxCtx.lineWidth = p.r * 1.3;
       vfxCtx.stroke();
       vfxCtx.globalAlpha = 1;
       vfxCtx.fillStyle = p.color;
@@ -968,85 +1016,66 @@
       const sl = activeSlashes[i];
       vfxCtx.save();
       vfxCtx.globalCompositeOperation = 'lighter';
-      vfxCtx.globalAlpha = sl.alpha;
       vfxCtx.strokeStyle = sl.color;
-      vfxCtx.shadowColor = sl.color;
-      vfxCtx.shadowBlur = 20;
-      vfxCtx.lineWidth = 7 * sl.alpha;
       vfxCtx.lineCap = 'round';
       const d = sl.size * (1.15 - sl.alpha * 0.25);
       vfxCtx.beginPath();
       vfxCtx.moveTo(sl.x - d, sl.y - d * 0.7);
       vfxCtx.quadraticCurveTo(sl.x, sl.y, sl.x + d, sl.y + d * 0.7);
-      vfxCtx.stroke();
       if (sl.cross) {
-        vfxCtx.beginPath();
         vfxCtx.moveTo(sl.x + d * 0.85, sl.y - d * 0.75);
         vfxCtx.quadraticCurveTo(sl.x, sl.y, sl.x - d * 0.85, sl.y + d * 0.75);
-        vfxCtx.stroke();
       }
+      vfxCtx.globalAlpha = sl.alpha * 0.34;
+      vfxCtx.lineWidth = 15 * sl.alpha;
+      vfxCtx.stroke();
+      vfxCtx.globalAlpha = sl.alpha;
+      vfxCtx.lineWidth = 6 * sl.alpha;
+      vfxCtx.stroke();
       vfxCtx.restore();
       sl.alpha -= sl.decay || 0.03;
       if (sl.alpha <= 0) activeSlashes.splice(i, 1);
     }
 
-    // Impact sparks
-    for (let i = activeSparks.length - 1; i >= 0; i--) {
-      const sp = activeSparks[i];
-      sp.x += sp.vx;
-      sp.y += sp.vy;
-      sp.vx *= 0.94;
-      sp.vy *= 0.94;
-      sp.alpha -= sp.decay || 0.03;
-      if (sp.alpha <= 0) { activeSparks.splice(i, 1); continue; }
+    // Impact sparks (batched save/restore)
+    if (activeSparks.length) {
       vfxCtx.save();
       vfxCtx.globalCompositeOperation = 'lighter';
-      vfxCtx.globalAlpha = sp.alpha;
-      vfxCtx.fillStyle = sp.color;
-      vfxCtx.beginPath();
-      vfxCtx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
-      vfxCtx.fill();
+      for (let i = activeSparks.length - 1; i >= 0; i--) {
+        const sp = activeSparks[i];
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.vx *= 0.94;
+        sp.vy *= 0.94;
+        sp.alpha -= sp.decay || 0.03;
+        if (sp.alpha <= 0) { activeSparks.splice(i, 1); continue; }
+        vfxCtx.globalAlpha = sp.alpha;
+        vfxCtx.fillStyle = sp.color;
+        vfxCtx.beginPath();
+        vfxCtx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+        vfxCtx.fill();
+      }
       vfxCtx.restore();
     }
 
-    // Impact shockwave rings
+    // Impact shockwave rings (dual-pass additive glow, zero shadowBlur)
     for (let i = activeRings.length - 1; i >= 0; i--) {
       const rg = activeRings[i];
       vfxCtx.save();
       vfxCtx.globalCompositeOperation = 'lighter';
-      vfxCtx.globalAlpha = rg.alpha;
       vfxCtx.strokeStyle = rg.color;
-      vfxCtx.shadowColor = rg.color;
-      vfxCtx.shadowBlur = 16;
-      vfxCtx.lineWidth = rg.width || 3.5;
       vfxCtx.beginPath();
       vfxCtx.arc(rg.x, rg.y, Math.max(2, rg.r), 0, Math.PI * 2);
+      vfxCtx.globalAlpha = rg.alpha * 0.3;
+      vfxCtx.lineWidth = (rg.width || 3.5) * 2.4;
+      vfxCtx.stroke();
+      vfxCtx.globalAlpha = rg.alpha;
+      vfxCtx.lineWidth = rg.width || 3.5;
       vfxCtx.stroke();
       vfxCtx.restore();
       rg.r += (rg.maxR - rg.r) * 0.09;
       rg.alpha -= rg.decay || 0.02;
       if (rg.alpha <= 0) activeRings.splice(i, 1);
-    }
-
-    // Ambient abyssal sparks rising from core when in Resonance (>=50%) or Critical (>=80%)
-    if (battle && battle.player && battle.player.corruption >= 50) {
-      const rate = battle.player.corruption >= 80 ? 0.35 : 0.16;
-      if (Math.random() < rate) {
-        const coreEl = $('player-core-rig');
-        if (coreEl) {
-          const c = getCenterInStage(coreEl);
-          activeSparks.push({
-            x: c.x + (Math.random() - 0.5) * 90,
-            y: c.y + 20 + (Math.random() - 0.5) * 40,
-            vx: (Math.random() - 0.5) * 0.7,
-            vy: -(0.9 + Math.random() * 1.4),
-            r: 2 + Math.random() * 2.5,
-            color: battle.player.corruption >= 80 ? '#ff4d6d' : '#d876ff',
-            alpha: 0.9,
-            decay: 0.016,
-          });
-        }
-      }
     }
 
     requestAnimationFrame(renderVfxLoop);
@@ -1964,6 +1993,9 @@
   function openShopRemovalPicker() {
     $('shop-modal').hidden = true;
     $('rest-actions').hidden = true;
+    $('rest-upgrade-preview').hidden = true;
+    $('upgrade-ceremony').hidden = true;
+    $('weld-ceremony').hidden = true;
     $('rest-picker').hidden = false;
     $('rest-picker-hint').textContent = `选择 1 张卡牌永久销毁（消耗 ⚙️ ${activeShop.removalPrice} 残骸，当前牌组 ${run.deck.length} 张）：`;
     const grid = $('rest-picker-grid');
@@ -1997,6 +2029,11 @@
     $('event-title').textContent = activeEvent.title;
     $('event-desc').textContent = activeEvent.desc;
     $('event-result').hidden = true;
+    const resultCardsWrap = $('event-result-cards');
+    if (resultCardsWrap) {
+      resultCardsWrap.hidden = true;
+      resultCardsWrap.replaceChildren();
+    }
     const choicesWrap = $('event-choices');
     choicesWrap.hidden = false;
     choicesWrap.replaceChildren();
@@ -2006,6 +2043,7 @@
       btn.className = 'event-choice-btn';
       btn.innerHTML = `<span>${ch.label}</span><small>${ch.hint}</small>`;
       btn.addEventListener('click', () => {
+        const prevDeck = run.deck;
         const res = Run.resolveRunEventChoice(run, activeEvent.id, ch.id, Cards);
         if (!res.ok) {
           spawnFloatNum($('player-core-rig'), '条件不足', '#ff6b6b');
@@ -2014,8 +2052,45 @@
         run = res.run;
         updateRunHud();
         audio?.playUpgrade?.();
-        const gainedName = res.gainedCardId ? `（获得：《${Cards.getCardDef(res.gainedCardId)?.name || res.gainedCardId}》）` : '';
-        $('event-result-text').textContent = `${res.resultText}${gainedName}`;
+
+        let extraNote = '';
+        if (resultCardsWrap) {
+          resultCardsWrap.replaceChildren();
+          resultCardsWrap.hidden = true;
+          if (res.gainedCardId) {
+            const def = Cards.getCardDef(res.gainedCardId, false);
+            if (def) {
+              extraNote = `（获得：《${def.name}》）`;
+              resultCardsWrap.append(createCardElement({ id: res.gainedCardId }, def, { playable: true }));
+              resultCardsWrap.hidden = false;
+            }
+          } else {
+            // Detect randomly upgraded card so player sees before -> after+ card effects
+            const upgradedAfter = run.deck.find((c) => {
+              const prev = prevDeck.find((p) => p.uid === c.uid);
+              return prev && !prev.upgraded && c.upgraded;
+            });
+            if (upgradedAfter) {
+              const beforeInst = { ...upgradedAfter, upgraded: false };
+              const beforeDef = resolveCardInst(beforeInst);
+              const afterDef = resolveCardInst(upgradedAfter);
+              if (beforeDef && afterDef) {
+                extraNote = `（升级：《${beforeDef.name}》➔《${afterDef.name}》）`;
+                const arrow = document.createElement('span');
+                arrow.className = 'event-result-arrow';
+                arrow.textContent = '⚡➔';
+                resultCardsWrap.append(
+                  createCardElement(beforeInst, beforeDef, { playable: true }),
+                  arrow,
+                  createCardElement(upgradedAfter, afterDef, { playable: true }),
+                );
+                resultCardsWrap.hidden = false;
+              }
+            }
+          }
+        }
+
+        $('event-result-text').textContent = `${res.resultText}${extraNote}`;
         choicesWrap.hidden = true;
         $('event-result').hidden = false;
       });
@@ -2025,21 +2100,58 @@
   }
 
   let weldSacrificeUid = null;
+  let selectedUpgradeUid = null;
   function openRestModal() {
     weldSacrificeUid = null;
+    selectedUpgradeUid = null;
     $('rest-actions').hidden = false;
     $('rest-picker').hidden = true;
+    $('rest-upgrade-preview').hidden = true;
+    $('upgrade-ceremony').hidden = true;
     $('weld-ceremony').hidden = true;
     $('rest-picker-back').onclick = () => {
       weldSacrificeUid = null;
+      selectedUpgradeUid = null;
       $('rest-actions').hidden = false;
       $('rest-picker').hidden = true;
+      $('rest-upgrade-preview').hidden = true;
     };
     $('rest-modal').hidden = false;
   }
 
+  function playUpgradeCeremony(cardBefore, cardAfter) {
+    $('rest-picker').hidden = true;
+    $('rest-upgrade-preview').hidden = true;
+    $('upgrade-ceremony').hidden = false;
+    $('upgrade-done-btn').hidden = true;
+    const afterDef = resolveCardInst(cardAfter);
+    $('upgrade-ceremony-title').textContent = '⚡ 协议超频共振中...';
+
+    const ring = $('upgrade-burst-ring');
+    const cardWrap = $('upgrade-ceremony-card');
+    ring.className = 'upgrade-burst-ring';
+    cardWrap.className = 'upgrade-ceremony-card';
+    cardWrap.replaceChildren(createCardElement(cardBefore, resolveCardInst(cardBefore), { playable: true }));
+
+    requestAnimationFrame(() => {
+      ring.classList.add('active');
+      cardWrap.classList.add('flipping');
+      audio?.playShoot?.('plasma');
+    });
+
+    setTimeout(() => {
+      cardWrap.replaceChildren(createCardElement(cardAfter, afterDef, { playable: true }));
+      cardWrap.classList.remove('flipping');
+      cardWrap.classList.add('upgraded-glow');
+      $('upgrade-ceremony-title').textContent = `✨ 超频升级完成：《${afterDef?.name || cardAfter.id}》`;
+      $('upgrade-done-btn').hidden = false;
+      audio?.playUpgrade?.();
+    }, 320);
+  }
+
   function playWeldCeremony(sacCard, targetCardBefore, targetCardAfter, sigil) {
     $('rest-picker').hidden = true;
+    $('rest-upgrade-preview').hidden = true;
     $('weld-ceremony').hidden = false;
     $('weld-done-btn').hidden = true;
     $('weld-ceremony-title').textContent = '🔥 禁忌焊印献祭仪式进行中...';
@@ -2059,14 +2171,13 @@
     requestAnimationFrame(() => {
       sacSlot.classList.add('burning');
       audio?.playCoreHit?.();
-      triggerShake(false);
     });
 
     // Beat 2: Molten sigil orb flies from burned sacrifice into target card
     setTimeout(() => {
       orb.classList.add('flying');
       audio?.playShoot?.('heavy');
-    }, 460);
+    }, 380);
 
     // Beat 3: Stamp permanent welded sigil onto target card!
     setTimeout(() => {
@@ -2074,9 +2185,31 @@
       tgtSlot.classList.add('forged');
       $('weld-ceremony-title').textContent = `✨ 焊印移植成功！永久获得【🔥 ${sigil.label}】`;
       $('weld-done-btn').hidden = false;
-      triggerShake(true);
       audio?.playUpgrade?.();
-    }, 1180);
+    }, 980);
+  }
+
+  function renderUpgradeComparePreview(cardInst) {
+    const preview = $('rest-upgrade-preview');
+    if (!preview || !cardInst) {
+      if (preview) preview.hidden = true;
+      return;
+    }
+    const beforeDef = resolveCardInst(cardInst);
+    const afterInst = { ...cardInst, upgraded: true };
+    const afterDef = resolveCardInst(afterInst);
+    if (!beforeDef || !afterDef) return;
+    $('upgrade-before-slot').replaceChildren(createCardElement(cardInst, beforeDef, { playable: true }));
+    $('upgrade-after-slot').replaceChildren(createCardElement(afterInst, afterDef, { playable: true }));
+    $('upgrade-confirm-btn').onclick = () => {
+      const res = Run.applyRestUpgrade(run, cardInst.uid);
+      if (!res.ok) return;
+      const upgradedInst = res.run.deck.find((c) => c.uid === cardInst.uid) || afterInst;
+      run = res.run;
+      selectedUpgradeUid = null;
+      playUpgradeCeremony(cardInst, upgradedInst);
+    };
+    preview.hidden = false;
   }
 
   function openRestUpgradePicker() {
@@ -2084,28 +2217,33 @@
     if (upgradable.length === 0) return;
     $('rest-actions').hidden = true;
     $('rest-picker').hidden = false;
-    $('rest-picker-hint').textContent = '选择 1 张协议牌超频升级为 + 强化态：';
+    $('rest-picker-hint').textContent = '点击任意协议牌预览「当前 ➔ 升级后 +」效果对比，确认后执行超频升级：';
+    if (!selectedUpgradeUid || !upgradable.some((c) => c.uid === selectedUpgradeUid)) {
+      selectedUpgradeUid = upgradable[0].uid;
+    }
     const grid = $('rest-picker-grid');
     grid.replaceChildren();
     for (const cardInst of upgradable) {
       const def = resolveCardInst(cardInst);
       if (!def) continue;
       const el = createCardElement(cardInst, def, { playable: true });
+      if (cardInst.uid === selectedUpgradeUid) el.classList.add('selected-upgrade');
       el.addEventListener('click', () => {
-        const res = Run.applyRestUpgrade(run, cardInst.uid);
-        if (!res.ok) return;
-        run = res.run;
-        audio?.playUpgrade?.();
-        $('rest-modal').hidden = true;
-        openMapModal({ peekMode: false });
+        selectedUpgradeUid = cardInst.uid;
+        audio?.playUiClick?.();
+        openRestUpgradePicker();
       });
       grid.append(el);
     }
+    const chosen = upgradable.find((c) => c.uid === selectedUpgradeUid) || upgradable[0];
+    renderUpgradeComparePreview(chosen);
   }
 
   function openRestWeldPicker() {
     if (run.deck.length <= 5) return;
     $('rest-actions').hidden = true;
+    $('rest-upgrade-preview').hidden = true;
+    $('upgrade-ceremony').hidden = true;
     $('rest-picker').hidden = false;
     const grid = $('rest-picker-grid');
     grid.replaceChildren();
@@ -2370,6 +2508,11 @@
   $('rest-weld-btn').addEventListener('click', openRestWeldPicker);
   $('weld-done-btn').addEventListener('click', () => {
     $('weld-ceremony').hidden = true;
+    $('rest-modal').hidden = true;
+    openMapModal({ peekMode: false });
+  });
+  $('upgrade-done-btn').addEventListener('click', () => {
+    $('upgrade-ceremony').hidden = true;
     $('rest-modal').hidden = true;
     openMapModal({ peekMode: false });
   });

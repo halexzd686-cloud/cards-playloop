@@ -218,6 +218,7 @@
         <div class="event-choices" id="event-choices"></div>
         <div class="event-result" id="event-result" hidden>
           <p id="event-result-text"></p>
+          <div class="event-result-cards" id="event-result-cards" hidden></div>
           <button type="button" class="end-turn-btn" id="event-continue-btn"><strong>继续潜航 →</strong></button>
         </div>
       </div>
@@ -248,9 +249,35 @@
         </div>
         <div class="rest-picker" id="rest-picker" hidden>
           <p class="rest-picker-hint" id="rest-picker-hint"></p>
+          <div class="upgrade-preview-panel" id="rest-upgrade-preview" hidden>
+            <div class="upgrade-compare-row">
+              <div class="upgrade-slot-wrap">
+                <span class="upgrade-slot-label">当前协议</span>
+                <div class="upgrade-slot" id="upgrade-before-slot"></div>
+              </div>
+              <div class="upgrade-arrow">⚡➔</div>
+              <div class="upgrade-slot-wrap">
+                <span class="upgrade-slot-label is-plus">超频升级后 +</span>
+                <div class="upgrade-slot" id="upgrade-after-slot"></div>
+              </div>
+            </div>
+            <button type="button" class="end-turn-btn upgrade-confirm-btn" id="upgrade-confirm-btn">
+              <strong>⬆️ 确认超频升级</strong>
+            </button>
+          </div>
           <div class="codex-grid rest-grid" id="rest-picker-grid"></div>
           <div class="modal-footer">
             <button type="button" class="hud-btn" id="rest-picker-back">← 返回三选一</button>
+          </div>
+        </div>
+        <div class="upgrade-ceremony" id="upgrade-ceremony" hidden>
+          <p class="upgrade-ceremony-title" id="upgrade-ceremony-title">⚡ 协议超频共振中...</p>
+          <div class="upgrade-ceremony-stage">
+            <div class="upgrade-burst-ring" id="upgrade-burst-ring"></div>
+            <div class="upgrade-ceremony-card" id="upgrade-ceremony-card"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="end-turn-btn" id="upgrade-done-btn" hidden><strong>继续潜航 →</strong></button>
           </div>
         </div>
         <div class="weld-ceremony" id="weld-ceremony" hidden>
