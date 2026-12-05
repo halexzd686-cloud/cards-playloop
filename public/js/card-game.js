@@ -750,6 +750,40 @@
           }
         }
         audio?.playUpgrade?.();
+      } else if (ev.kind === 'turret_deploy') {
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 22, maxR: 155, color: '#fbbf24', alpha: 0.92, decay: 0.022, width: 4.5 });
+        spawnSparks(corePos.x, corePos.y - 24, '#fde047', 16, 0.95);
+        spawnFloatNum(coreEl, `🔫 炮台 +${ev.amount} (共${ev.total}座)`, '#fbbf24');
+        audio?.playUpgrade?.();
+      } else if (ev.kind === 'turret_fire') {
+        triggerRigPartAnim('turret-firing', 620);
+        const living = (battle?.enemies || []).filter((e) => e.hp > 0);
+        const visualShots = Math.min(8, ev.shots || 1);
+        for (let s = 0; s < visualShots; s++) {
+          setTimeout(() => {
+            const en = living[s % Math.max(1, living.length)];
+            const tEl = en ? enemyDomMap.get(en.id) : null;
+            const tPos = tEl ? getCenterInStage(tEl) : { x: corePos.x + 420, y: corePos.y };
+            activeBeams.push({
+              x1: corePos.x + (s % 2 === 0 ? 32 : 44), y1: corePos.y - 38 + (s % 3) * 14,
+              x2: tPos.x, y2: tPos.y, color: '#fbbf24', jagged: false, width: 5, alpha: 0.95, decay: 0.03,
+            });
+            spawnSparks(tPos.x, tPos.y, '#fb923c', 8, 0.8);
+          }, s * 65);
+        }
+        spawnFloatNum(coreEl, `🔫 浮游炮齐射 ×${ev.shots}`, '#fbbf24');
+        audio?.playShoot?.('plasma');
+      } else if (ev.kind === 'thorns_gain') {
+        activeZones.push({ kind: 'anvil_hex', x: corePos.x, y: corePos.y, r: 72, color: '#fb923c', t: 0, dur: 0.55 });
+        spawnFloatNum(coreEl, `🌵 铁壁反刺 +${ev.amount}`, '#fb923c');
+        audio?.playUpgrade?.();
+      } else if (ev.kind === 'player_thorns') {
+        const tEl = enemyDomMap.get(ev.enemyId);
+        if (tEl) {
+          const tPos = getCenterInStage(tEl);
+          spawnSparks(tPos.x, tPos.y, '#fb923c', 14, 0.95);
+          spawnFloatNum(tEl, `🌵 反刺 -${ev.amount}`, '#fb923c');
+        }
       } else if (ev.kind === 'passive_trigger') {
         if (ev.passiveId === 'bastion_turret' && ev.enemyId) {
           triggerRigPartAnim('turret-firing', 620);
@@ -825,6 +859,79 @@
       spawnPurifyPillar(corePos.x, corePos.y);
       spawnPurifyPillar(cx, cy);
       activeRings.push({ x: corePos.x, y: corePos.y, r: 30, maxR: 820, color: '#62e8ff', alpha: 0.95, decay: 0.014, width: 8 });
+    } else if (ultVfx === 'noah_sonar_array') {
+      // Noah Special: Full-ocean sonar sweep + crosshair locks on every living enemy
+      activeRings.push({ x: corePos.x, y: corePos.y, r: 22, maxR: 780, color: '#54e8ff', alpha: 0.95, decay: 0.016, width: 6 });
+      activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 540, color: '#bae6fd', alpha: 0.85, decay: 0.02, width: 3.5 });
+      for (const en of (battle?.enemies || [])) {
+        if (en.hp <= 0) continue;
+        const eEl = enemyDomMap.get(en.id);
+        if (!eEl) continue;
+        const ePos = getCenterInStage(eEl);
+        activeZones.push({ kind: 'sonar_lock', x: ePos.x, y: ePos.y, r: 62, color: '#54e8ff', t: 0, dur: 0.72 });
+      }
+      audio?.playUpgrade?.();
+    } else if (ultVfx === 'noah_orbital_barrage') {
+      // Noah Ult: 3 descending cyan-white orbital satellite beam columns
+      for (let b = 0; b < 3; b++) {
+        setTimeout(() => {
+          const tx = cx + (b - 1) * 115;
+          activeZones.push({ kind: 'purify_pillar', x: tx, y: cy, r: 44, color: '#54e8ff', t: 0, dur: 0.58 });
+          activeBeams.push({ x1: tx, y1: 0, x2: tx, y2: stageRect.height - 20, color: '#54e8ff', jagged: false, width: 20, alpha: 1, decay: 0.022 });
+          activeRings.push({ x: tx, y: cy, r: 18, maxR: 165, color: '#7ff3ff', alpha: 0.95, decay: 0.02, width: 5.5 });
+          spawnSparks(tx, cy, '#bae6fd', 22, 1.25);
+          triggerShake(false);
+          audio?.playShoot?.('heavy');
+        }, b * 140);
+      }
+    } else if (ultVfx === 'noah_overclock_blitz') {
+      // Noah Ult: High-speed chaining lightning storm across all enemies
+      const pts = [{ x: corePos.x + 48, y: corePos.y }];
+      for (const en of (battle?.enemies || [])) {
+        if (en.hp <= 0) continue;
+        const eEl = enemyDomMap.get(en.id);
+        if (eEl) pts.push(getCenterInStage(eEl));
+      }
+      if (pts.length === 1) pts.push({ x: cx, y: cy });
+      for (let s = 0; s < pts.length - 1; s++) {
+        setTimeout(() => {
+          activeBeams.push({ x1: pts[s].x, y1: pts[s].y, x2: pts[s + 1].x, y2: pts[s + 1].y, color: '#54e8ff', jagged: true, width: 11, alpha: 1, decay: 0.022 });
+          activeBeams.push({ x1: pts[s].x, y1: pts[s].y, x2: pts[s + 1].x, y2: pts[s + 1].y, color: '#fde047', jagged: true, width: 6, alpha: 0.95, decay: 0.026 });
+          spawnSparks(pts[s + 1].x, pts[s + 1].y, '#54e8ff', 18, 1.2);
+        }, s * 95);
+      }
+    } else if (ultVfx === 'heph_turret_matrix') {
+      // Hephaestus Ult: Turret matrix deployment rings + 6-round barrage
+      triggerRigPartAnim('turret-firing', 760);
+      activeZones.push({ kind: 'anvil_hex', x: corePos.x, y: corePos.y, r: 105, color: '#fbbf24', t: 0, dur: 0.72 });
+      for (let k = 0; k < 6; k++) {
+        setTimeout(() => {
+          const tx = cx + (k - 2.5) * 65;
+          const ty = cy + (k % 2 === 0 ? -24 : 24);
+          activeProjectiles.push({
+            sx: corePos.x + 34, sy: corePos.y - 36 + (k % 3) * 18, tx, ty,
+            t: 0, speed: 0.055, arc: 42 + k * 6, r: 9, color: '#fbbf24',
+            onHit: () => spawnSparks(tx, ty, '#f59e0b', 14, 1.05),
+          });
+          audio?.playShoot?.('plasma');
+        }, k * 75);
+      }
+    } else if (ultVfx === 'heph_anvil_drop') {
+      // Hephaestus Ult: Orbital heavy molten anvil drop + twin hex shockwaves
+      activeBeams.push({ x1: cx, y1: 0, x2: cx, y2: cy + 20, color: '#f59e0b', jagged: false, width: 32, alpha: 1, decay: 0.02 });
+      setTimeout(() => {
+        activeZones.push({ kind: 'anvil_hex', x: cx, y: cy, r: 145, color: '#fbbf24', t: 0, dur: 0.78 });
+        activeRings.push({ x: cx, y: cy, r: 24, maxR: 320, color: '#f97316', alpha: 0.98, decay: 0.018, width: 7 });
+        spawnSparks(cx, cy, '#fde047', 38, 1.45);
+        triggerShake(true);
+        audio?.playShoot?.('heavy');
+      }, 110);
+    } else if (ultVfx === 'heph_fortress_nova') {
+      // Hephaestus Ult: Expanding golden hexagonal bastion shockwave
+      activeZones.push({ kind: 'hex_shield', x: corePos.x, y: corePos.y, r: 120, color: '#fbbf24', t: 0, dur: 0.85 });
+      activeZones.push({ kind: 'anvil_hex', x: corePos.x, y: corePos.y, r: 155, color: '#f59e0b', t: 0, dur: 0.75 });
+      activeRings.push({ x: corePos.x, y: corePos.y, r: 28, maxR: 680, color: '#fbbf24', alpha: 0.98, decay: 0.016, width: 8 });
+      spawnSparks(corePos.x, corePos.y, '#fde047', 34, 1.35);
     }
   }
 
@@ -1635,8 +1742,10 @@
     $('player-shield-text').textContent = String(player.shield);
     $('core-shield-ring').hidden = player.shield <= 0;
 
-    // Player self-debuffs
+    // Player buffs & self-debuffs (including Hephaestus turrets & thorns stacks)
     const pDebuffs = [];
+    if (player.turrets > 0) pDebuffs.push(`<span class="status-chip turret" title="浮游炮台：每回合末自动齐射 ${player.turrets} 发（每发 3 伤）">🔫 炮台 ×${player.turrets}</span>`);
+    if (player.thorns > 0) pDebuffs.push(`<span class="status-chip thorns" title="铁壁反刺：受敌人攻击时反击 ${player.thorns} 点伤害">🌵 反刺 ×${player.thorns}</span>`);
     if (player.vulnerable > 0) pDebuffs.push(`<span class="status-chip vuln" title="受敌方伤害 +50%">易伤 ${player.vulnerable}</span>`);
     if (player.weak > 0) pDebuffs.push(`<span class="status-chip weak" title="自身攻击伤害 -25%">虚弱 ${player.weak}</span>`);
     $('player-debuffs').innerHTML = pDebuffs.join('');
