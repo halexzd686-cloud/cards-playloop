@@ -112,31 +112,42 @@ test('includes all eight normal enemies and both bosses with real sprites and va
   assert.deepEqual([...kinds].sort(), Object.keys(intentFields).sort());
 });
 
-test('normal encounters and legacy bosses preserve act scaling and the Act 1 boss pool', () => {
-  const first = () => 0;
-  const [combat] = createEncounter(undefined, undefined, first);
-  const [boss] = createEncounter(1, 'boss', first);
+test('normal encounters use the HP, attack and enemy count for each act', () => {
+  const [combat] = createEncounter(undefined, undefined, () => 0);
   assert.equal(combat.templateId, 'crab');
-  assert.equal(boss.templateId, 'boss_leviathan');
-  assert.equal(createEncounter(1, 'boss', fixedRng)[0].templateId, 'boss_siren');
-  assert.ok(combat.hp < boss.hp);
-  assert.ok(combat.intent.value < boss.intent.attack);
 
-  for (const type of ['combat', 'boss']) {
-    for (let act = 2; act <= 4; act++) {
-      const [previous] = createEncounter(act - 1, type, first, 'boss_leviathan');
-      const [current] = createEncounter(act, type, first, 'boss_leviathan');
-      assert.ok(current.hp > previous.hp);
-      assert.ok((current.intent.attack ?? current.intent.value) > (previous.intent.attack ?? previous.intent.value));
-      assert.equal(current.hp, current.maxHp);
-      assert.equal(current.intent, current.intents[0]);
+  const normalTemplates = Object.entries(ENEMY_TEMPLATES).filter(([, template]) => !template.isBoss);
+  for (const [act, count, hpScale, damageScale] of [
+    [1, 1, 1, 1], [2, 2, 1.45, 1.25], [3, 2, 2.15, 1.55], [4, 3, 3.1, 1.9],
+  ]) {
+    for (const [index, [id, template]] of normalTemplates.entries()) {
+      const enemies = createEncounter(act, 'combat', () => (index + 0.5) / normalTemplates.length);
+      assert.equal(enemies.length, count);
+      const hp = Math.round(template.hp * hpScale);
+      for (const enemy of enemies) {
+        assert.deepEqual([enemy.templateId, enemy.act, enemy.hp, enemy.maxHp], [id, act, hp, hp]);
+        assert.equal(enemy.intent, enemy.intents[0]);
+        const expectedIntents = template.intents.map(intent => {
+          if (intent.kind === 'defend') return intent;
+          const field = 'attack' in intent ? 'attack' : 'value';
+          return { ...intent, [field]: Math.round(intent[field] * damageScale) };
+        });
+        assert.deepEqual(enemy.intents, expectedIntents);
+      }
     }
   }
-  const [jelly] = createEncounter(4, 'combat', () => 0.2);
-  assert.equal(jelly.intent.kind, 'multi_attack');
-  assert.equal(jelly.intent.hits, ENEMY_TEMPLATES.jelly.intents[0].hits);
-  assert.ok(jelly.intent.value > ENEMY_TEMPLATES.jelly.intents[0].value);
-  assert.equal(boss.intent.defend, ENEMY_TEMPLATES.boss_leviathan.intents[0].defend);
+});
+
+test('encounter armor applies to each enemy and survives battle initialization', () => {
+  for (const [act, combat, elite, boss] of [[1, 0, 0, 0], [2, 0, 0, 0], [3, 6, 16, 30], [4, 10, 24, 40]]) {
+    for (const [type, shield] of Object.entries({ combat, elite, boss })) {
+      const enemies = createEncounter(act, type, fixedRng);
+      const state = makeBattle([], { enemies });
+      for (const [index, enemy] of enemies.entries()) {
+        assert.deepEqual([enemy.act, enemy.shield, state.enemies[index].shield], [act, shield, shield]);
+      }
+    }
+  }
 });
 
 test('encounters are reproducible and repeated templates have independent instances and unique IDs', () => {
@@ -1237,29 +1248,52 @@ test('Siren transitions from burn, applies chorus backlash and keeps adding echo
   assert.notEqual(chorus.discardPile[0].uid, chorus.discardPile[1].uid);
 });
 
-test('boss transitions require an explicitly flagged living boss with a second phase cycle', () => {
+test('only phase-one bosses with a second intent cycle are protected from lethal hits', () => {
   const boss = { ...encounterEnemy('boss_leviathan'), id: 'target' };
   const customIntents = [{ kind: 'attack', value: 1 }];
   for (const enemy of [
     { ...boss, isBoss: undefined, intents: customIntents },
     { ...boss, phase2Intents: undefined, intents: customIntents },
-    { ...boss, hp: 10 },
+    { ...boss, phase: 2 },
   ]) {
-    const next = play(makeBattle(['strike'], { enemies: [{ ...enemy, hp: Math.min(enemy.hp, 50) }] }),
-      'strike', { strike });
-    assert.equal(next.enemies[0].phase, 1);
+    const next = play(makeBattle(['strike'], { enemies: [{ ...enemy, hp: 10 }] }), 'strike', { strike });
+    assert.equal(next.enemies[0].phase, enemy.phase);
     assert.equal(next.enemies[0].shield, 0);
     assert.deepEqual(next.enemies[0].intents, enemy.intents);
     assert.deepEqual(next.vfxEvents.map(({ kind }) => kind), ['hit']);
+    assert.equal(next.vfxEvents[0].killed, true);
+    assert.equal(next.phase, 'victory');
   }
+});
+
+test('a lethal hit on any phase-one boss stops at half HP and the next hit can kill', () => {
+  const finish = card('enemy', [damage(1000)]);
+  for (const [act, threshold, phase2Shield] of [[1, 52, 16], [2, 77, 12], [3, 145, 0], [4, 210, 0]]) {
+    const [boss] = createEncounter(act, 'boss', () => 0);
+    const start = makeBattle(['finish', 'finish'], { enemies: [boss] });
+    const crossing = play(deepFreeze(start), 'finish', { finish }, boss.id);
+    const [enemy] = crossing.enemies;
+    assert.deepEqual([enemy.hp, enemy.phase, enemy.shield, crossing.phase], [threshold, 2, phase2Shield, 'player']);
+    assert.equal(enemy.intent, enemy.phase2Intents[0]);
+    assert.deepEqual(crossing.vfxEvents, [
+      { kind: 'hit', vfx: 'pulse', targetId: boss.id, amount: 1000, shieldBroken: boss.shield > 0, killed: false },
+      { kind: 'boss_phase2', enemyId: boss.id, templateId: boss.templateId, name: boss.name },
+    ]);
+    const lethal = play(crossing, 'finish', { finish }, boss.id);
+    assert.deepEqual([lethal.enemies[0].hp, lethal.phase, lethal.vfxEvents[0].killed], [0, 'victory', true]);
+  }
+
+  const boss = { ...encounterEnemy('boss_leviathan'), maxHp: 1, hp: 1 };
+  const crossing = play(makeBattle(['finish'], { enemies: [boss] }), 'finish', { finish }, boss.id);
+  assert.deepEqual([crossing.enemies[0].hp, crossing.enemies[0].phase], [1, 2]);
 });
 
 test('each act has two exclusive elite encounters with fixed stats and usable sprites', () => {
   const acts = [
-    [0, ['furnace_crab', 78, 'aegis'], ['volt_matriarch', 74, 'eel']],
-    [2, ['bone_swarm', 92, 'jelly'], ['void_eye', 96, 'phantom']],
-    [3, ['dreadnought', 115, 'giant'], ['twin_wraiths', 68, 'splitter']],
-    [5, ['abyss_weaver', 128, 'jammer'], ['void_maw', 135, 'crab']],
+    [0, ['furnace_crab', 82, 'aegis'], ['volt_matriarch', 78, 'eel']],
+    [2, ['bone_swarm', 128, 'jelly'], ['void_eye', 136, 'phantom']],
+    [3, ['dreadnought', 185, 'giant'], ['twin_wraiths', 115, 'splitter']],
+    [5, ['abyss_weaver', 255, 'jammer'], ['void_maw', 275, 'crab']],
   ];
   assert.equal(Object.keys(ELITE_TEMPLATES).length, 8);
   for (const [act, first, second] of acts) {
@@ -1267,6 +1301,7 @@ test('each act has two exclusive elite encounters with fixed stats and usable sp
       const id = `elite_${suffix}`;
       const template = ELITE_TEMPLATES[id];
       const encounter = createEncounter(act, 'elite', () => roll);
+      assert.equal(template.hp, hp);
       assert.equal(template.sprite, `art/sprite/enemy-${sprite}.png`);
       assert.equal(encounter.length, suffix === 'twin_wraiths' ? 2 : 1);
       for (const enemy of encounter) {
@@ -1283,22 +1318,28 @@ test('each act has two exclusive elite encounters with fixed stats and usable sp
   }
 });
 
-test('the newer bosses have fixed stats and a valid forced boss ID overrides the act default', () => {
+test('bosses have fixed stats and a valid forced boss ID overrides the act default', () => {
   for (const [act, id, hp, sprite] of [
-    [3, 'boss_titan', 185, 'leviathan'], [4, 'boss_abyss_zero', 220, 'siren'],
+    [1, 'boss_leviathan', 105, 'leviathan.svg'], [2, 'boss_siren', 155, 'siren.svg'],
+    [3, 'boss_titan', 290, 'leviathan.png'], [4, 'boss_abyss_zero', 420, 'siren.png'],
   ]) {
     const template = BOSS_TEMPLATES[id];
-    const [boss] = createEncounter(act, 'boss', () => assert.fail('fixed boss consumed RNG'));
-    assert.equal(template.sprite, `art/sprite/boss-${sprite}.png`);
+    const rng = act === 1 ? () => 0 : () => assert.fail('fixed boss consumed RNG');
+    const [boss] = createEncounter(act, 'boss', rng);
+    assert.equal(template.hp, hp);
+    assert.equal(template.isBoss, true);
+    assert.equal(template.sprite, `art/sprite/boss-${sprite}`);
     assert.ok(existsSync(join(__dirname, '../public', boss.sprite)));
     assert.deepEqual([boss.templateId, boss.isBoss, boss.hp, boss.maxHp, boss.phase], [id, true, hp, hp, 1]);
     assert.deepEqual(boss.intents, template.intents);
     assert.deepEqual(boss.phase2Intents, template.phase2Intents);
-    assert.equal(createEncounter(1, 'boss', fixedRng, id)[0].templateId, id);
-    assert.equal(createEncounter(act, 'boss', fixedRng, 'elite_furnace_crab')[0].templateId, id);
+    const [forced] = createEncounter(1, 'boss', fixedRng, id);
+    assert.deepEqual([forced.templateId, forced.hp, forced.intents], [id, hp, template.intents]);
+    assert.equal(createEncounter(act, 'boss', rng, 'elite_furnace_crab')[0].templateId, id);
   }
-  assert.equal(createEncounter(4, 'boss', fixedRng, 'boss_leviathan')[0].templateId, 'boss_leviathan');
-  assert.equal(createEncounter(1, 'boss', () => 0, 'boss_siren')[0].templateId, 'boss_siren');
+  const [forced] = createEncounter(4, 'boss', fixedRng, 'boss_leviathan');
+  assert.deepEqual([forced.templateId, forced.hp, forced.shield], ['boss_leviathan', 105, 40]);
+  assert.equal(createEncounter(1, 'boss', fixedRng)[0].templateId, 'boss_siren');
 });
 
 test('furnace shell adds overheat when acting and explodes on shield break to stun the next action', () => {
@@ -1312,9 +1353,9 @@ test('furnace shell adds overheat when acting and explodes on shield break to st
   const ready = makeBattle(['strike', 'breaker'], { enemies: charged.enemies, drawPerTurn: 2, hp: 70 });
   const catalog = { strike, breaker: card('enemy', [damage(18)]) };
   const partial = play(ready, 'strike', catalog, crab.id);
-  assert.deepEqual([partial.enemies[0].hp, partial.enemies[0].shield, partial.enemies[0].stunned], [78, 18, false]);
+  assert.deepEqual([partial.enemies[0].hp, partial.enemies[0].shield, partial.enemies[0].stunned], [82, 18, false]);
   const broken = play(deepFreeze(partial), 'breaker', catalog, crab.id);
-  assert.deepEqual([broken.enemies[0].hp, broken.enemies[0].shield, broken.enemies[0].stunned], [64, 0, true]);
+  assert.deepEqual([broken.enemies[0].hp, broken.enemies[0].shield, broken.enemies[0].stunned], [68, 0, true]);
   assert.deepEqual(broken.vfxEvents[1], { kind: 'elite_trigger', enemyId: crab.id, label: '💥 外壳爆裂 -14 & 眩晕!' });
   broken.drawPerTurn = 0;
   const skipped = endPlayerTurn(broken, fixedRng);
@@ -1359,13 +1400,13 @@ test('volt film retaliates against card hits and loses one stack per successful 
 
 test('bone swarm regenerates and permanently boosts attacks after turns with only single-target damage', () => {
   const [swarm] = createEncounter(2, 'elite', () => 0);
-  const start = makeBattle(['strike'], { enemies: [{ ...swarm, hp: 88 }] });
+  const start = makeBattle(['strike'], { enemies: [{ ...swarm, hp: 124 }] });
   const struck = play(start, 'strike', { strike }, swarm.id);
   const first = endPlayerTurn(struck, fixedRng);
-  assert.deepEqual([first.enemies[0].hp, first.enemies[0].bonusAttack, first.player.hp], [88, 3, 64]);
+  assert.deepEqual([first.enemies[0].hp, first.enemies[0].bonusAttack, first.player.hp], [124, 3, 64]);
   assert.deepEqual(first.vfxEvents[0], { kind: 'elite_trigger', enemyId: swarm.id, label: '🦴 再生 +10 HP & 攻击+3!' });
   const second = endPlayerTurn(first, fixedRng);
-  assert.deepEqual([second.enemies[0].hp, second.enemies[0].bonusAttack, second.player.hp], [92, 6, 45]);
+  assert.deepEqual([second.enemies[0].hp, second.enemies[0].bonusAttack, second.player.hp], [128, 6, 45]);
 });
 
 test('card, virtue and die area hits suppress bone swarm regeneration for one turn even through shield', () => {
@@ -1401,7 +1442,7 @@ test('void eye attacks raise corruption and it takes an extra 40 percent damage 
     start.player.corruption = corruption;
     const hit = play(start, 'strike', { strike }, eye.id);
     assert.equal(hit.vfxEvents[0].amount, amount);
-    assert.equal(hit.enemies[0].hp, 96 - amount);
+    assert.equal(hit.enemies[0].hp, 136 - amount);
   }
 });
 
@@ -1410,7 +1451,7 @@ test('dreadnought charges twice, then reduces beam damage for weak, vulnerable a
   const start = makeBattle([], { enemies: [sub] });
   const first = endPlayerTurn(start, fixedRng);
   const charged = endPlayerTurn(first, fixedRng);
-  assert.deepEqual([first.enemies[0].shield, charged.enemies[0].shield, charged.player.hp], [14, 28, 80]);
+  assert.deepEqual([first.enemies[0].shield, charged.enemies[0].shield, charged.player.hp], [30, 44, 80]);
   for (const [vulnerable, weak, burn, playerVulnerable, amount] of [[0, 0, 0, 0, 32], [1, 1, 2, 1, 18], [7, 1, 0, 0, 6]]) {
     const ready = { ...charged, enemies: [{ ...charged.enemies[0], vulnerable, weak, burn }],
       player: { ...charged.player, vulnerable: playerVulnerable } };
@@ -1426,12 +1467,12 @@ test('either twin wraith revives its partner at 40 percent after acting, while a
   assert.deepEqual(twins.map(enemy => enemy.name), ['噬魂双子·左', '噬魂双子·右']);
   assert.notEqual(twins[0].id, twins[1].id);
   assert.notEqual(twins[0].intent, twins[1].intent);
-  const catalog = { execution: card('enemy', [damage(68)]), wave: card('all', [{ kind: 'damage_all', value: 68 }]) };
+  const catalog = { execution: card('enemy', [damage(131)]), wave: card('all', [{ kind: 'damage_all', value: 131 }]) };
   const start = deepFreeze(makeBattle(['execution', 'wave'], { enemies: twins }));
   for (const [dead, survivor] of [[0, 1], [1, 0]]) {
     const killed = play(start, 'execution', catalog, twins[dead].id);
     const revived = endPlayerTurn(killed, fixedRng);
-    assert.equal(revived.enemies[dead].hp, 27);
+    assert.equal(revived.enemies[dead].hp, 46);
     assert.deepEqual(revived.vfxEvents, [
       { kind: 'enemy_action', enemyId: twins[survivor].id, intentKind: 'attack', amount: 10 },
       { kind: 'elite_revive', enemyId: twins[survivor].id, targetId: twins[dead].id },
@@ -1452,7 +1493,7 @@ test('abyss weaver adds one echo and 22 corruption on either intent', () => {
   ]);
   assert.equal(first.player.corruption, 22);
   const second = endPlayerTurn(first, fixedRng);
-  assert.deepEqual([second.player.hp, second.player.corruption, second.enemies[0].shield], [50, 44, 14]);
+  assert.deepEqual([second.player.hp, second.player.corruption, second.enemies[0].shield], [50, 44, 38]);
   assert.deepEqual(second.discardPile.map(({ id }) => id), ['status_siren_echo', 'status_siren_echo']);
 });
 
@@ -1473,14 +1514,14 @@ test('void maw halves odd shield before its attack and emits no devour event at 
 
 test('Titan enters meltdown at half health, takes 25 percent more damage and adds overheat in its barrage', () => {
   const [titan] = createEncounter(3, 'boss', fixedRng);
-  const start = makeBattle(['strike', 'strike'], { enemies: [{ ...titan, hp: 103 }] });
+  const start = makeBattle(['strike', 'strike'], { enemies: [{ ...titan, hp: 156, shield: 0 }] });
   const aboveHalf = play(start, 'strike', { strike }, titan.id);
-  assert.deepEqual([aboveHalf.enemies[0].hp, aboveHalf.enemies[0].phase], [93, 1]);
+  assert.deepEqual([aboveHalf.enemies[0].hp, aboveHalf.enemies[0].phase], [146, 1]);
   const crossing = play(aboveHalf, 'strike', { strike: card('enemy', [damage(1)]) }, titan.id);
-  assert.deepEqual([crossing.enemies[0].hp, crossing.enemies[0].phase, crossing.vfxEvents[0].amount], [92, 2, 1]);
+  assert.deepEqual([crossing.enemies[0].hp, crossing.enemies[0].phase, crossing.vfxEvents[0].amount], [145, 2, 1]);
   assert.equal(crossing.vfxEvents[1].kind, 'boss_phase2');
   const attack = play(makeBattle(['strike'], { enemies: crossing.enemies }), 'strike', { strike }, titan.id);
-  assert.equal(attack.enemies[0].hp, 79);
+  assert.equal(attack.enemies[0].hp, 132);
   assert.equal(attack.vfxEvents[0].amount, 13);
   attack.drawPerTurn = 0;
   const barrage = endPlayerTurn(attack, fixedRng);
@@ -1492,15 +1533,57 @@ test('Titan enters meltdown at half health, takes 25 percent more damage and add
   const heavy = endPlayerTurn(barrage, fixedRng);
   assert.equal(heavy.player.hp, 36);
   assert.equal(heavy.enemies[0].intent.kind, 'titan_overheat_barrage');
+  assert.equal(heavy.enemies[0].bonusAttack, 2);
+});
+
+test('late bosses gain two attack after every even enemy turn', () => {
+  const cases = [
+    [createEncounter(3, 'boss')[0], true],
+    [createEncounter(4, 'boss')[0], true],
+    [createEncounter(4, 'boss', fixedRng, 'boss_leviathan')[0], true],
+    [{ ...createEncounter(3, 'boss')[0], act: undefined }, true],
+    [{ ...createEncounter(4, 'boss')[0], act: undefined }, true],
+    [createEncounter(1, 'boss', () => 0)[0], false],
+    [createEncounter(2, 'boss')[0], false],
+    [createEncounter(4, 'combat', () => 0)[0], false],
+  ];
+  for (const [enemy, escalates] of cases) {
+    const intents = [{ kind: 'attack', value: 10 }];
+    const start = makeBattle([], { enemies: [{ ...enemy, intents }] });
+    let state = deepFreeze(start);
+    for (const [turn, amount, bonus, enrages] of [[1, 10, 0, false], [2, 10, 2, true],
+      [3, 12, 2, false], [4, 12, 4, true], [5, 14, 4, false]]) {
+      assert.equal(state.turn, turn);
+      state = endPlayerTurn(state, fixedRng);
+      const expected = [{ kind: 'enemy_action', enemyId: enemy.id, intentKind: 'attack', amount: escalates ? amount : 10 }];
+      if (escalates && enrages) {
+        expected.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🔥 深海狂压 · 攻击+2!' });
+      }
+      assert.deepEqual(state.vfxEvents, expected);
+      assert.equal(state.enemies[0].bonusAttack ?? 0, escalates ? bonus : 0);
+    }
+  }
+});
+
+test('a boss killed by a counterattack on an even turn does not escalate', () => {
+  const [boss] = createEncounter(3, 'boss');
+  const enemy = { ...boss, intents: boss.phase2Intents, phase: 2, hp: 4, shield: 0 };
+  const start = makeBattle([], { characterId: 'hephaestus', enemies: [enemy] });
+  start.turn = 2;
+  start.player.shield = 20;
+  const next = endPlayerTurn(start, fixedRng);
+  assert.equal(next.phase, 'victory');
+  assert.equal(next.enemies[0].bonusAttack, undefined);
+  assert.equal(next.vfxEvents.some(event => event.kind === 'elite_trigger'), false);
 });
 
 test('Abyss Zero takes true damage on a virtue activation and can transition or die through shield', () => {
   const [zero] = createEncounter(4, 'boss', fixedRng);
-  const start = makeBattle(['breaker'], { enemies: [{ ...zero, hp: 125, shield: 20 }] });
+  const start = makeBattle(['breaker'], { enemies: [{ ...zero, hp: 220, shield: 20 }] });
   const die = playDie(start, start.dice[0].instanceId);
-  assert.equal(die.state.enemies[0].hp, 125);
+  assert.equal(die.state.enemies[0].hp, 220);
   const virtue = activateVirtue(deepFreeze(start), 'pure_prism');
-  assert.deepEqual([virtue.state.enemies[0].hp, virtue.state.enemies[0].shield, virtue.state.enemies[0].phase], [110, 20, 2]);
+  assert.deepEqual([virtue.state.enemies[0].hp, virtue.state.enemies[0].shield, virtue.state.enemies[0].phase], [210, 20, 2]);
   assert.equal(virtue.state.player.shield, 10);
   assert.deepEqual(virtue.vfxEvents[0], { kind: 'hit', vfx: 'sonar', targetId: zero.id, amount: 15,
     shieldBroken: false, killed: false });
@@ -1514,9 +1597,12 @@ test('Abyss Zero takes true damage on a virtue activation and can transition or 
   const broken = play(charged, 'breaker', { breaker: card('enemy', [damage(42)]) }, zero.id);
   const interrupted = endPlayerTurn(broken, fixedRng);
   assert.deepEqual(interrupted.vfxEvents.find(event => event.kind === 'enemy_action'),
-    { kind: 'enemy_action', enemyId: zero.id, intentKind: 'boss_interrupted', amount: 12 });
+    { kind: 'enemy_action', enemyId: zero.id, intentKind: 'boss_interrupted', amount: 14 });
 
-  const lethal = activateVirtue(makeBattle([], { enemies: [{ ...zero, hp: 15, shield: 100 }] }), 'pure_prism');
+  const lowHp = { ...zero, hp: 15, shield: 100 };
+  const gated = activateVirtue(makeBattle([], { enemies: [lowHp] }), 'pure_prism');
+  assert.deepEqual([gated.state.enemies[0].hp, gated.state.enemies[0].phase, gated.vfxEvents[0].killed], [210, 2, false]);
+  const lethal = activateVirtue(makeBattle([], { enemies: [{ ...lowHp, phase: 2 }] }), 'pure_prism');
   assert.deepEqual([lethal.state.phase, lethal.state.enemies[0].shield, lethal.vfxEvents[0].killed], ['victory', 100, true]);
 
   const surge = makeBattle([], { enemies: [zero] });

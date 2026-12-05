@@ -46,7 +46,7 @@
       ],
     },
     boss_leviathan: {
-      name: '深渊利维坦', sprite: 'art/sprite/boss-leviathan.svg', hp: 78,
+      name: '深渊利维坦', sprite: 'art/sprite/boss-leviathan.svg', hp: 105, isBoss: true,
       trait: { id: 'leviathan_maw', name: '深海吞噬', icon: '👑',
         desc: '≤50% HP 狂暴转阶段；蓄力期间未破盾将释放 28 伤深海巨浪！' },
       intents: [
@@ -61,7 +61,7 @@
       ],
     },
     boss_siren: {
-      name: '深海塞壬', sprite: 'art/sprite/boss-siren.svg', hp: 68,
+      name: '深海塞壬', sprite: 'art/sprite/boss-siren.svg', hp: 155, isBoss: true,
       trait: { id: 'siren_chorus', name: '深渊歌谣', icon: '🧜‍♀️',
         desc: '≤50% HP 转阶段；持续塞入《塞壬幻音》并大幅推高侵蚀度！' },
       intents: [
@@ -79,35 +79,35 @@
   const ELITE_TEMPLATES = {
     elite_furnace_crab: {
       name: '深渊熔炉蟹', sprite: 'art/sprite/enemy-aegis.png', fallbackSprite: ENEMY_TEMPLATES.aegis.sprite,
-      hp: 78, isElite: true, stunned: false,
+      hp: 82, isElite: true, stunned: false,
       trait: { id: 'furnace_shell', name: '过热装甲', icon: '🔥',
         desc: '每回合叠盾并塞过热牌；单回合击破护盾触发外壳爆裂(-14真伤并眩晕)！' },
       intents: [{ kind: 'attack_defend', attack: 10, defend: 12 }, { kind: 'defend', value: 16 }],
     },
     elite_volt_matriarch: {
       name: '电磁母鳗', sprite: 'art/sprite/enemy-eel.png', fallbackSprite: ENEMY_TEMPLATES.eel.sprite,
-      hp: 74, isElite: true, filmStacks: 2,
+      hp: 78, isElite: true, filmStacks: 2,
       trait: { id: 'volt_film', name: '静电护膜', icon: '⚡',
         desc: '持膜时挨打反电 2 伤；触发节点技能或协议骰直接震碎护膜并挂 2 易伤！' },
       intents: [{ kind: 'attack', value: 12 }, { kind: 'multi_attack', value: 5, hits: 3 }],
     },
     elite_bone_swarm: {
       name: '骸骨水母群', sprite: 'art/sprite/enemy-jelly.png', fallbackSprite: ENEMY_TEMPLATES.jelly.sprite,
-      hp: 92, isElite: true, bonusAttack: 0, hitByAoeThisTurn: false,
+      hp: 128, isElite: true, bonusAttack: 0, hitByAoeThisTurn: false,
       trait: { id: 'regen_swarm', name: '再生触须', icon: '🦴',
         desc: '回合内未受全体 AOE 伤害，回合末自回 10 HP 且永久攻击 +3！' },
       intents: [{ kind: 'multi_attack', value: 5, hits: 2 }, { kind: 'attack', value: 13 }],
     },
     elite_void_eye: {
       name: '虚空观测眼', sprite: 'art/sprite/enemy-phantom.png', fallbackSprite: ENEMY_TEMPLATES.phantom.sprite,
-      hp: 96, isElite: true,
+      hp: 136, isElite: true,
       trait: { id: 'void_mirror', name: '侵蚀镜像', icon: '👁️',
         desc: '高频推高玩家侵蚀；但玩家深渊共鸣(≥50%)时对其伤害额外 +40%！' },
       intents: [{ kind: 'corrupt', attack: 11, corruption: 20 }, { kind: 'corrupt', attack: 8, corruption: 24 }],
     },
     elite_dreadnought: {
       name: '铁壁潜艇残骸', sprite: 'art/sprite/enemy-giant.png', fallbackSprite: ENEMY_TEMPLATES.giant.sprite,
-      hp: 115, isElite: true,
+      hp: 185, isElite: true,
       trait: { id: 'doomsday_cannon', name: '倒计时歼星炮', icon: '🚀',
         desc: '蓄力 2 回合后轰出 32 伤主炮！每层虚弱/易伤/腐蚀减少 4 点威力。' },
       intents: [{ kind: 'boss_charge', defend: 14 }, { kind: 'boss_charge', defend: 14 },
@@ -115,14 +115,14 @@
     },
     elite_twin_wraiths: {
       name: '噬魂双子', sprite: 'art/sprite/enemy-splitter.png', fallbackSprite: ENEMY_TEMPLATES.splitter.sprite,
-      hp: 68, isElite: true,
+      hp: 115, isElite: true,
       trait: { id: 'soul_bond', name: '生死契约', icon: '👯',
         desc: '双体同场；若仅击杀一只，存活者下回合末复活同伴至 40% 血！' },
       intents: [{ kind: 'attack', value: 10 }, { kind: 'multi_attack', value: 4, hits: 3 }],
     },
     elite_abyss_weaver: {
       name: '深渊编织者', sprite: 'art/sprite/enemy-jammer.png', fallbackSprite: ENEMY_TEMPLATES.jammer.sprite,
-      hp: 128, isElite: true,
+      hp: 255, isElite: true,
       trait: { id: 'abyss_web', name: '侵蚀织网', icon: '🕸️',
         desc: '每次行动推高 +22% 侵蚀并塞入《塞壬幻音》，需精准控线反制！' },
       intents: [{ kind: 'boss_siren_song', attack: 14, corruption: 22, statusCardId: 'status_siren_echo' },
@@ -130,7 +130,7 @@
     },
     elite_void_maw: {
       name: '虚空巨口', sprite: 'art/sprite/enemy-crab.png', fallbackSprite: ENEMY_TEMPLATES.crab.sprite,
-      hp: 135, isElite: true,
+      hp: 275, isElite: true,
       trait: { id: 'shield_devour', name: '吞盾重咬', icon: '🦷',
         desc: '攻击前先吞噬玩家 50% 当前护盾再造成伤害！' },
       intents: [{ kind: 'heavy_attack', value: 20 }, { kind: 'attack_defend', attack: 15, defend: 12 }],
@@ -141,7 +141,7 @@
     boss_siren: ENEMY_TEMPLATES.boss_siren,
     boss_titan: {
       name: '沉没泰坦 · 喀戎', sprite: 'art/sprite/boss-leviathan.png',
-      fallbackSprite: ENEMY_TEMPLATES.boss_leviathan.sprite, hp: 185, isBoss: true,
+      fallbackSprite: ENEMY_TEMPLATES.boss_leviathan.sprite, hp: 290, isBoss: true,
       trait: { id: 'titan_meltdown', name: '反应堆熔毁', icon: '🤖',
         desc: '≤50% HP 熔毁二阶段：每回合轰炸并塞《反应堆过热》，但自身承受 +25% 伤害！' },
       intents: [{ kind: 'attack_defend', attack: 16, defend: 14 }, { kind: 'multi_attack', value: 8, hits: 2 },
@@ -150,7 +150,7 @@
     },
     boss_abyss_zero: {
       name: 'ABYSS-00 · 初代母巢核心', sprite: 'art/sprite/boss-siren.png',
-      fallbackSprite: ENEMY_TEMPLATES.boss_siren.sprite, hp: 220, isBoss: true,
+      fallbackSprite: ENEMY_TEMPLATES.boss_siren.sprite, hp: 420, isBoss: true,
       trait: { id: 'abyss_law', name: '深渊法则', icon: '🌌',
         desc: '终极主宰！≤50% HP 二阶段发动侵蚀潮；玩家每次释放节点技能对其反炸 15 点真伤！' },
       intents: [{ kind: 'corrupt', attack: 15, corruption: 18 }, { kind: 'attack_defend', attack: 16, defend: 16 },
@@ -314,7 +314,7 @@
     ['elite_dreadnought', 'elite_twin_wraiths'],
     ['elite_abyss_weaver', 'elite_void_maw'],
   ];
-  const BOSS_IDS_BY_ACT = [undefined, undefined, 'boss_titan', 'boss_abyss_zero'];
+  const BOSS_IDS_BY_ACT = [undefined, 'boss_siren', 'boss_titan', 'boss_abyss_zero'];
 
   function randomIndex(length, rng) {
     const sample = rng();
@@ -324,21 +324,26 @@
 
   function createEncounter(act = 1, type = 'combat', rng = Math.random, forcedBossId) {
     const stage = Math.min(4, Math.max(1, Math.trunc(act) || 1));
+    const actIndex = stage - 1;
     let templateIds;
+    let shield;
     if (type === 'boss') {
-      const bossId = Object.hasOwn(BOSS_TEMPLATES, forcedBossId) ? forcedBossId : BOSS_IDS_BY_ACT[stage - 1];
+      const bossId = Object.hasOwn(BOSS_TEMPLATES, forcedBossId) ? forcedBossId : BOSS_IDS_BY_ACT[actIndex];
       templateIds = [bossId ?? LEGACY_BOSS_IDS[randomIndex(LEGACY_BOSS_IDS.length, rng)]];
+      shield = [0, 0, 30, 40][actIndex];
     } else if (type === 'elite') {
-      const pool = ELITE_IDS_BY_ACT[stage - 1];
+      const pool = ELITE_IDS_BY_ACT[actIndex];
       const eliteId = pool[randomIndex(pool.length, rng)];
       templateIds = eliteId === 'elite_twin_wraiths' ? [eliteId, eliteId] : [eliteId];
+      shield = [0, 0, 16, 24][actIndex];
     } else {
-      const count = type === 'combat' ? [1, 2, 2, 3][stage - 1] : 1;
+      const count = type === 'combat' ? [1, 2, 2, 3][actIndex] : 1;
       templateIds = Array.from({ length: count }, () => ENEMY_IDS[randomIndex(ENEMY_IDS.length, rng)]);
+      shield = [0, 0, 6, 10][actIndex];
     }
 
-    const hpScale = (1 + 0.22 * (stage - 1)) * (type === 'boss' ? 1.15 : 1);
-    const damageScale = (1 + 0.15 * (stage - 1)) * (type === 'boss' ? 1.1 : 1);
+    const hpScale = [1.0, 1.45, 2.15, 3.1][actIndex];
+    const damageScale = [1.0, 1.25, 1.55, 1.9][actIndex];
     return templateIds.map((templateId, index) => {
       const { hp: baseHp, sprite, fallbackSprite, ...template } = ALL_ENEMY_TEMPLATES[templateId];
       const fixedStats = template.isElite || template.isBoss;
@@ -352,9 +357,9 @@
       return {
         ...template, id: `${templateId}-${index + 1}`, templateId, name, sprite: fallbackSprite ?? sprite,
         trait: { ...template.trait }, phase: 1, hasSplit: false, charged: false,
-        isBoss: type === 'boss',
+        isBoss: type === 'boss', act: stage,
         phase2Intents: template.phase2Intents?.map(intent => ({ ...intent })),
-        hp, maxHp: hp, shield: 0, vulnerable: 0, weak: 0, burn: 0,
+        hp, maxHp: hp, shield, vulnerable: 0, weak: 0, burn: 0,
         intents, intentIndex: 0, intent: intents[0],
       };
     });
@@ -634,6 +639,8 @@
   function hitEnemy(state, enemy, amount, vfx, { fromCard, aoe, trueDamage } = {}) {
     const hadShield = enemy.shield > 0;
     const trait = enemy.trait?.id;
+    const phaseThreshold = Math.max(1, Math.floor(enemy.maxHp / 2));
+    const canEnterPhase2 = enemy.hp > 0 && enemy.isBoss && enemy.phase === 1 && enemy.phase2Intents?.length > 0;
     if (trueDamage) {
       enemy.hp = Math.max(0, enemy.hp - amount);
     } else {
@@ -649,6 +656,8 @@
       enemy.hp = Math.max(0, enemy.hp - 14);
       enemy.stunned = true;
     }
+    const entersPhase2 = canEnterPhase2 && enemy.hp <= phaseThreshold;
+    if (entersPhase2) enemy.hp = phaseThreshold;
     state.vfxEvents.push({
       kind: 'hit', vfx, targetId: enemy.id, amount, shieldBroken, killed: enemy.hp === 0,
     });
@@ -661,11 +670,11 @@
       takeDamage(state.player, thorns);
       state.vfxEvents.push({ kind: 'thorns', enemyId: enemy.id, amount: thorns });
     }
+    if (entersPhase2) startBossPhase2(state, enemy);
     if (enemy.hp <= 0 || enemy.hp > Math.floor(enemy.maxHp / 2)) return;
     if (trait === 'mitosis' && !enemy.hasSplit && state.enemies.filter(other => other.hp > 0).length < 4) {
       splitEnemy(state, enemy);
     }
-    if (enemy.isBoss && enemy.phase === 1 && enemy.phase2Intents?.length > 0) startBossPhase2(state, enemy);
   }
 
   function attackEnemy(state, enemy, base, vfx, { fromCard, aoe,
@@ -1056,6 +1065,11 @@
         partner.hp = Math.round(partner.maxHp * 0.4);
         state.vfxEvents.push({ kind: 'elite_revive', enemyId: enemy.id, targetId: partner.id });
       }
+    }
+    if (state.turn % 2 === 0 && enemy.hp > 0 && enemy.isBoss &&
+        (enemy.act >= 3 || enemy.templateId === 'boss_titan' || enemy.templateId === 'boss_abyss_zero')) {
+      enemy.bonusAttack = (enemy.bonusAttack ?? 0) + 2;
+      state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🔥 深海狂压 · 攻击+2!' });
     }
   }
 
