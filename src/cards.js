@@ -2196,14 +2196,17 @@
       ? (options.owner || options.characterId || null)
       : (typeof options === 'string' ? options : null);
     const strict = Boolean(options && typeof options === 'object' && options.strict);
-    const includeShared = !(options && typeof options === 'object' && options.includeShared === false) && !strict;
-
+    if (!owner || !Object.hasOwn(CARD_OWNERS, owner)) {
+      return CARD_ORDER.filter((id) => CARDS[id].rarity !== 'starter');
+    }
+    const ownOnly = CARD_ORDER.filter((id) => CARDS[id].rarity !== 'starter' && getCardOwner(id) === owner);
+    // Once a class has a full bespoke pool (>=24 cards), reward choices are 100% pure class cards!
+    const includeShared = !strict && !(options && typeof options === 'object' && options.includeShared === false) && ownOnly.length < 24;
+    if (!includeShared) return ownOnly;
     return CARD_ORDER.filter((id) => {
       if (CARDS[id].rarity === 'starter') return false;
-      if (!owner || !Object.hasOwn(CARD_OWNERS, owner)) return true;
       const cardOwner = getCardOwner(id);
-      if (cardOwner === owner) return true;
-      return includeShared && cardOwner === 'shared';
+      return cardOwner === owner || cardOwner === 'shared';
     });
   }
 

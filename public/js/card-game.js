@@ -2787,6 +2787,8 @@
       { id: 'sonar', label: '❄️ 声呐护盾' },
       { id: 'abyss', label: '🟣 深渊禁忌' },
       { id: 'utility', label: '🔧 通用辅助' },
+      { id: 'owner:noah', label: `🧭 诺亚专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'noah').length})` },
+      { id: 'owner:hephaestus', label: `🔧 赫菲斯专属 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'hephaestus').length})` },
       { id: 'status', label: '⚠️ 负面状态 (3)' },
     ];
     const tabWrap = $('codex-tabs');
@@ -2807,6 +2809,12 @@
       entries = (Cards.BLACK_MARKET_ORDER || []).map((id) => ({ inst: { id }, def: Cards.getCardDef(id, upgraded) })).filter((x) => x.def);
     } else if (codexFilter === 'status') {
       entries = Object.keys(Cards.STATUS_CARDS || {}).map((id) => ({ inst: { id }, def: Cards.getCardDef(id, false) })).filter((x) => x.def);
+    } else if (codexFilter.startsWith('owner:')) {
+      const ownerId = codexFilter.slice('owner:'.length);
+      entries = Cards.CARD_ORDER
+        .filter((id) => Cards.getCardOwner?.(id) === ownerId)
+        .map((id) => ({ inst: { id }, def: Cards.getCardDef(id, upgraded) }))
+        .filter((x) => x.def);
     } else {
       entries = Cards.CARD_ORDER
         .map((id) => ({ inst: { id }, def: Cards.getCardDef(id, upgraded) }))

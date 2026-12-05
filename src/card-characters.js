@@ -221,9 +221,9 @@
         desc: '标准净海/深渊双骰与 3 节点，四平八稳的入门领航员。',
       },
       starterDeck: [
-        'pulse_shot', 'pulse_shot', 'pulse_shot', 'pulse_shot',
-        'nano_shield', 'nano_shield', 'nano_shield', 'nano_shield',
-        'sonar_ping', 'torpedo_salvo',
+        'pulse_shot', 'pulse_shot', 'pulse_shot',
+        'nano_shield', 'nano_shield', 'nano_shield',
+        'sonar_ping', 'noah_quick_ping', 'noah_resonance_lock', 'noah_sonar_pulse_wave',
       ],
       diceIds: ['prism_die', 'abyss_die'],
       virtues: [
@@ -269,9 +269,9 @@
         desc: '回合开始保留 30% 护盾；持有护盾受击时反击 4 点伤害。',
       },
       starterDeck: [
-        'nano_shield', 'nano_shield', 'nano_shield', 'nano_shield',
-        'pulse_shot', 'pulse_shot', 'aegis_wall', 'cryo_barrier',
-        'shield_ram', 'tactical_salvo',
+        'nano_shield', 'nano_shield', 'nano_shield',
+        'pulse_shot', 'pulse_shot', 'aegis_wall', 'shield_ram',
+        'heph_deploy_turret', 'heph_turret_salvo', 'heph_spike_plating',
       ],
       diceIds: ['forge_die', 'sentry_die'],
       virtues: [
