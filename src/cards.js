@@ -1468,8 +1468,8 @@
       id: 'noah_harmonic_shield', name: '谐振力场', owner: 'noah', archetype: 'sonar', type: 'skill', rarity: 'common',
       cost: 1, target: 'self', vfx: 'shield', exhaust: false,
       desc: '若侵蚀 <50% 获得 12 护盾，否则获得 6 护盾并抽 1 牌。',
-      effects: [{ kind: 'shield_if_pure', base: 6, pure: 12 }, { kind: 'draw', value: 1 }],
-      upgraded: { name: '谐振力场+', cost: 1, desc: '若侵蚀 <50% 获得 16 护盾，否则获得 9 护盾并抽 1 牌。', effects: [{ kind: 'shield_if_pure', base: 9, pure: 16 }, { kind: 'draw', value: 1 }] },
+      effects: [{ kind: 'shield_if_pure', base: 6, pure: 12 }, { kind: 'draw', value: 1, minCorruption: 50 }],
+      upgraded: { name: '谐振力场+', cost: 1, desc: '若侵蚀 <50% 获得 16 护盾，否则获得 9 护盾并抽 1 牌。', effects: [{ kind: 'shield_if_pure', base: 9, pure: 16 }, { kind: 'draw', value: 1, minCorruption: 50 }] },
     },
     noah_rail_capacitor: {
       id: 'noah_rail_capacitor', name: '轨道电容', owner: 'noah', archetype: 'overload', type: 'skill', rarity: 'uncommon',
@@ -1722,8 +1722,8 @@
       id: 'heph_bastion_protocol', name: '深渊堡垒协议', owner: 'hephaestus', archetype: 'sonar', type: 'skill', rarity: 'uncommon',
       cost: 1, target: 'self', vfx: 'shield', exhaust: false,
       desc: '若侵蚀 <50% 获得 14 护盾，否则获得 8 护盾并部署 1 座炮台。',
-      effects: [{ kind: 'shield_if_pure', base: 8, pure: 14 }, { kind: 'gain_turrets', value: 1 }],
-      upgraded: { name: '深渊堡垒协议+', cost: 1, desc: '若侵蚀 <50% 获得 18 护盾，否则获得 12 护盾并部署 1 座炮台。', effects: [{ kind: 'shield_if_pure', base: 12, pure: 18 }, { kind: 'gain_turrets', value: 1 }] },
+      effects: [{ kind: 'shield_if_pure', base: 8, pure: 14 }, { kind: 'gain_turrets', value: 1, minCorruption: 50 }],
+      upgraded: { name: '深渊堡垒协议+', cost: 1, desc: '若侵蚀 <50% 获得 18 护盾，否则获得 12 护盾并部署 1 座炮台。', effects: [{ kind: 'shield_if_pure', base: 12, pure: 18 }, { kind: 'gain_turrets', value: 1, minCorruption: 50 }] },
     },
     heph_steel_brace: {
       id: 'heph_steel_brace', name: '液压支撑架', owner: 'hephaestus', archetype: 'sonar', type: 'skill', rarity: 'common',
@@ -2146,7 +2146,7 @@
       id: 'auris_paradox_lance', name: '悖论长枪', owner: 'auris', archetype: 'abyss', type: 'attack', rarity: 'uncommon',
       cost: 1, target: 'enemy', vfx: 'gravity', exhaust: false,
       desc: '造成 12 点伤害，若侵蚀≥50% 再抽 1 张牌并相位反转。',
-      effects: [{ kind: 'damage', value: 12 }, { kind: 'draw', value: 1 }, { kind: 'phase_invert' }],
+      effects: [{ kind: 'damage', value: 12 }, { kind: 'draw', value: 1, minCorruption: 50 }, { kind: 'phase_invert', minCorruption: 50 }],
       upgraded: { name: '悖论长枪+', cost: 1, desc: '造成 16 点伤害，抽 1 张牌并相位反转。', effects: [{ kind: 'damage', value: 16 }, { kind: 'draw', value: 1 }, { kind: 'phase_invert' }] },
     },
     auris_event_horizon: {

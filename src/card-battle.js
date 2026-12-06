@@ -770,6 +770,8 @@
 
   function applyEffect(state, effect, def, target, rng, { fromCard, resolvingUid }) {
     const player = state.player;
+    if (effect.minCorruption !== undefined && player.corruption < effect.minCorruption) return;
+    if (effect.maxCorruption !== undefined && player.corruption >= effect.maxCorruption) return;
     const { value } = effect;
     const previousCorruption = player.corruption;
     switch (effect.kind) {

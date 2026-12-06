@@ -2202,3 +2202,90 @@ test('execution’s true damage triggers the phase-two lock on a phase-one boss'
   const finished = play(deepFreeze(phase2), 'execution', { execution }, boss.id);
   assert.deepEqual([finished.enemies[0].hp, finished.enemies[0].shield, finished.phase], [0, 17, 'victory']);
 });
+
+test('applyEffect gates minCorruption and maxCorruption thresholds at resolution', () => {
+  const gated = card('self', [
+    { kind: 'shield', value: 5, maxCorruption: 50 },
+    { kind: 'gain_power', value: 2, minCorruption: 50 },
+    { kind: 'add_corruption', value: 1 },
+    { kind: 'shield', value: 3, maxCorruption: 50 },
+    { kind: 'draw', value: 1, minCorruption: 50 },
+  ]);
+  const at49 = makeBattle(['filler', 'gated'], { drawPerTurn: 1 });
+  at49.player.corruption = 49;
+  const end49 = play(deepFreeze(at49), 'gated', { gated });
+  assert.equal(end49.player.shield, 5);
+  assert.equal(end49.player.power, 2);
+  assert.equal(end49.player.corruption, 50);
+  assert.deepEqual(end49.hand.map(entry => entry.id), ['filler']);
+
+  const at48 = makeBattle(['filler', 'gated'], { drawPerTurn: 1 });
+  at48.player.corruption = 48;
+  const end48 = play(deepFreeze(at48), 'gated', { gated });
+  assert.equal(end48.player.shield, 8);
+  assert.equal(end48.player.power, 2);
+  assert.equal(end48.player.corruption, 49);
+  assert.deepEqual(end48.hand.map(entry => entry.id), []);
+});
+
+test('noah_harmonic_shield and heph_bastion_protocol gate bonus effects at 50 corruption', () => {
+  const Cards = require('../src/cards.js');
+  for (const [upgraded, lowShield, highShield] of [[false, 12, 6], [true, 16, 9]]) {
+    const low = makeBattle(['extra', { id: 'noah_harmonic_shield', upgraded }], { drawPerTurn: 1 });
+    low.player.corruption = 49;
+    const lowEnd = play(deepFreeze(low), 'noah_harmonic_shield', Cards);
+    assert.equal(lowEnd.player.shield, lowShield);
+    assert.equal(lowEnd.hand.length, 0);
+    assert.equal(lowEnd.drawPile.length, 1);
+
+    const high = makeBattle(['extra', { id: 'noah_harmonic_shield', upgraded }], { drawPerTurn: 1 });
+    high.player.corruption = 50;
+    const highEnd = play(deepFreeze(high), 'noah_harmonic_shield', Cards);
+    assert.equal(highEnd.player.shield, highShield);
+    assert.deepEqual(highEnd.hand.map(entry => entry.id), ['extra']);
+  }
+
+  for (const [upgraded, lowShield, highShield] of [[false, 14, 8], [true, 18, 12]]) {
+    const low = makeBattle([{ id: 'heph_bastion_protocol', upgraded }]);
+    low.player.corruption = 49;
+    const lowEnd = play(deepFreeze(low), 'heph_bastion_protocol', Cards);
+    assert.equal(lowEnd.player.shield, lowShield);
+    assert.equal(lowEnd.player.turrets, 0);
+    assert.deepEqual(lowEnd.vfxEvents, []);
+
+    const high = makeBattle([{ id: 'heph_bastion_protocol', upgraded }]);
+    high.player.corruption = 50;
+    const highEnd = play(deepFreeze(high), 'heph_bastion_protocol', Cards);
+    assert.equal(highEnd.player.shield, highShield);
+    assert.equal(highEnd.player.turrets, 1);
+    assert.deepEqual(highEnd.vfxEvents, [{ kind: 'turret_deploy', amount: 1, total: 1 }]);
+  }
+});
+
+test('auris_paradox_lance gates base draw and phase_invert at 50 while upgraded stays unconditional', () => {
+  const Cards = require('../src/cards.js');
+
+  const baseLow = makeBattle(['extra', 'auris_paradox_lance'], { drawPerTurn: 1 });
+  baseLow.player.corruption = 49;
+  const baseLowEnd = play(deepFreeze(baseLow), 'auris_paradox_lance', Cards);
+  assert.equal(baseLowEnd.enemies[0].hp, 88);
+  assert.equal(baseLowEnd.player.corruption, 49);
+  assert.equal(baseLowEnd.hand.length, 0);
+  assert.equal(baseLowEnd.vfxEvents.some(event => event.kind === 'phase_invert'), false);
+
+  const baseHigh = makeBattle(['extra', 'auris_paradox_lance'], { drawPerTurn: 1 });
+  baseHigh.player.corruption = 60;
+  const baseHighEnd = play(deepFreeze(baseHigh), 'auris_paradox_lance', Cards);
+  assert.equal(baseHighEnd.enemies[0].hp, 84);
+  assert.equal(baseHighEnd.player.corruption, 40);
+  assert.deepEqual(baseHighEnd.hand.map(entry => entry.id), ['extra']);
+  assert.equal(baseHighEnd.vfxEvents.some(event => event.kind === 'phase_invert'), true);
+
+  const upLow = makeBattle(['extra', { id: 'auris_paradox_lance', upgraded: true }], { drawPerTurn: 1 });
+  upLow.player.corruption = 49;
+  const upLowEnd = play(deepFreeze(upLow), 'auris_paradox_lance', Cards);
+  assert.equal(upLowEnd.enemies[0].hp, 84);
+  assert.equal(upLowEnd.player.corruption, 51);
+  assert.deepEqual(upLowEnd.hand.map(entry => entry.id), ['extra']);
+  assert.equal(upLowEnd.vfxEvents.some(event => event.kind === 'phase_invert'), true);
+});
