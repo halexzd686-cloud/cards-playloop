@@ -7,9 +7,20 @@
   const CharSvg = window.AbyssCharSvg;
   const Battle = window.AbyssCardBattle;
   const Run = window.AbyssCardRun;
+  const NarrativeData = window.AbyssCardNarrativeData;
+  const Narrative = window.AbyssCardNarrative;
   const AudioMod = window.AbyssAudio;
   const BgmMod = window.AbyssBgm;
   const $ = (id) => document.getElementById(id);
+
+  let narrativeArchive = Narrative?.loadNarrativeArchive?.() || null;
+  let battleStartHp = 0;
+  let battleVirtuesTriggered = 0;
+  let pendingRadioLog = null;
+  let decreeModalOnClose = null;
+  let radioModalOnClose = null;
+  let currentArchiveTab = 'endings';
+  let pendingVictoryUnlockNote = '';
 
   const audio = AudioMod?.createAudioEngine?.() || null;
   const bgm = BgmMod?.createBgmEngine?.() || null;
@@ -1496,6 +1507,7 @@
     const prevPlayer = { ...battle.player };
     const res = Battle.activateVirtue(battle, virtueId);
     if (!res.ok) return;
+    battleVirtuesTriggered += 1;
     battle = res.state;
     selectedHandIdx = null;
     dragState = null;
@@ -1653,8 +1665,44 @@
         run = healRes.run;
         if (healRes.healed > 0) postHealNote = ` · 💚 遗物战后修复 +${healRes.healed} HP`;
       }
+      if (Narrative?.recordBattleOutcome) {
+        const hpLost = Math.max(0, battleStartHp - battle.player.hp);
+        const nRes = Narrative.recordBattleOutcome(run, {
+          nodeType: currentNode?.type || 'combat',
+          won: true,
+          turns: battle.turn || 1,
+          hpLost,
+          endCorruption: battle.player.corruption || 0,
+          virtuesTriggered: battleVirtuesTriggered,
+        }, { cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData });
+        run = nRes.run;
+        const ev = nRes.decreeEvent;
+        if (ev) {
+          const dDef = NarrativeData?.getDecreeDef?.(ev.decreeId);
+          const dName = dDef?.name || '深海命令';
+          if (ev.type === 'snapped') {
+            narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'snapped', undefined, NarrativeData).archive;
+            postHealNote += ` · 📜 命令折断【${dName}】！`;
+            if (ev.gainedRelicId) {
+              const rName = Relics?.getRelicDef?.(ev.gainedRelicId)?.name || ev.gainedRelicId;
+              postHealNote += ` 获遗物【${rName}】`;
+            }
+            if (ev.gainedCardId) {
+              const cName = Cards.getCardDef(ev.gainedCardId)?.name || ev.gainedCardId;
+              postHealNote += ` 获稀有牌《${cName}》`;
+            }
+            if (ev.reward?.blackBoxSignal) tryUnlockBlackBox(run.act);
+            showPhaseBanner(`📜 命令折断！【${dName}】高额奖励已发放！`, 'purify');
+          } else if (ev.type === 'defied') {
+            narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'defied', undefined, NarrativeData).archive;
+            postHealNote += ` · ⚠️ 命令违抗【${dName}】！暗线惩罚生效`;
+            showPhaseBanner(`⚠️ 命令违抗！【${dName}】触发深渊暗线惩罚！`, 'abyss');
+          }
+        }
+      }
       updateRunHud();
       if (currentNode?.type === 'boss') {
+        tryUnlockBlackBox(run.act);
         if (run.act < Run.ACTS.length) {
           pendingActAdvance = true;
           openRewardModal(gainedWreck, 'boss', postHealNote);
@@ -1673,10 +1721,24 @@
               unlockNote = ` 🎉 解锁新干员：${names}！`;
             }
           }
-          $('end-emblem').textContent = '🏆';
-          $('end-title').textContent = `${charDef.title} · ${charDef.name} — 四大海域全征服！`;
-          $('end-sub').textContent = `成功击溃初代母巢核心 ABYSS-00！最终牌组 ${run.deck.length} 张协议，持有 ${run.relicIds?.length || 0} 件深海遗物，剩余残骸 ⚙️ ${run.wreckage}。${unlockNote}`;
-          $('end-modal').hidden = false;
+          pendingVictoryUnlockNote = unlockNote;
+          if (Narrative?.getFinalDecisionChoices) {
+            const openDecision = () => openFinalDecisionModal();
+            if (pendingRadioLog) {
+              const log = pendingRadioLog;
+              pendingRadioLog = null;
+              openRadioModal(log, openDecision);
+            } else {
+              openDecision();
+            }
+          } else {
+            $('end-emblem').textContent = '🏆';
+            $('end-kicker').hidden = true;
+            $('end-epilogue-box').hidden = true;
+            $('end-title').textContent = `${charDef.title} · ${charDef.name} — 四大海域全征服！`;
+            $('end-sub').textContent = `成功击溃初代母巢核心 ABYSS-00！最终牌组 ${run.deck.length} 张协议，持有 ${run.relicIds?.length || 0} 件深海遗物，剩余残骸 ⚙️ ${run.wreckage}。${unlockNote}`;
+            $('end-modal').hidden = false;
+          }
         }
       } else {
         pendingActAdvance = false;
@@ -1707,6 +1769,8 @@
       }
     } else if (battle.phase === 'defeat') {
       $('end-emblem').textContent = '💥';
+      if ($('end-kicker')) $('end-kicker').hidden = true;
+      if ($('end-epilogue-box')) $('end-epilogue-box').hidden = true;
       $('end-title').textContent = '前哨核心失守';
       $('end-sub').textContent = `倒在了第 ${run.act} 海域（已完成 ${run.completedNodeIds.length} 个航点），调整航线与构筑再来一局！`;
       $('end-modal').hidden = false;
@@ -1715,13 +1779,35 @@
 
   function finishPostBattleReward() {
     $('reward-modal').hidden = true;
+    let drewNewActDecree = false;
     if (pendingActAdvance) {
       pendingActAdvance = false;
       run = Run.advanceToNextAct(run);
       const nextAct = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
       showPhaseBanner(`🌊 突破海域主宰 · 潜入第 ${nextAct.act} 海域 ${nextAct.name}！`, 'purify');
+      if (Narrative?.drawActDecree) {
+        const dRes = Narrative.drawActDecree(run, Math.random, NarrativeData);
+        if (dRes.ok) {
+          run = dRes.run;
+          drewNewActDecree = true;
+        }
+      }
+      updateRunHud();
     }
-    openMapModal({ peekMode: false });
+    const proceedToMap = () => {
+      if (drewNewActDecree) {
+        openDecreeModal({ mode: 'new', onClose: () => openMapModal({ peekMode: false }) });
+      } else {
+        openMapModal({ peekMode: false });
+      }
+    };
+    if (pendingRadioLog) {
+      const log = pendingRadioLog;
+      pendingRadioLog = null;
+      openRadioModal(log, proceedToMap);
+      return;
+    }
+    proceedToMap();
   }
 
   function openRewardModal(gainedWreck = 30, mode = 'combat', bonusNote = '', droppedRelicId = null) {
@@ -1826,6 +1912,7 @@
     $('map-wreckage-text').textContent = String(run.wreckage);
     $('shop-wreckage-text').textContent = String(run.wreckage);
     renderRelicBar();
+    renderDecreeHud();
   }
 
   function render({ dealAnim = false } = {}) {
@@ -2179,6 +2266,21 @@
     closeMapModal();
     audio?.playUiClick?.();
 
+    if (currentNode.type === 'shop' || currentNode.type === 'event') {
+      if (Narrative?.recordNodeVisit) {
+        const vRes = Narrative.recordNodeVisit(run, currentNode.type, {
+          cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData,
+        });
+        run = vRes.run;
+        if (vRes.decreeEvent?.type === 'snapped') {
+          narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'snapped', undefined, NarrativeData).archive;
+          const dName = NarrativeData?.getDecreeDef?.(vRes.decreeEvent.decreeId)?.name || '深海命令';
+          showPhaseBanner(`📜 命令折断！【${dName}】奖励已入库！`, 'purify');
+          if (vRes.decreeEvent.reward?.blackBoxSignal) tryUnlockBlackBox(run.act);
+        }
+        updateRunHud();
+      }
+    }
     if (currentNode.type === 'shop') {
       openShopModal();
     } else if (currentNode.type === 'event') {
@@ -2657,6 +2759,8 @@
       Math.random,
       node.type === 'boss' ? actMeta.bossTemplateId : undefined,
     );
+    battleStartHp = run.hp;
+    battleVirtuesTriggered = 0;
     battle = Battle.createBattleState({
       characterId: run.characterId || 'noah',
       relicIds: run.relicIds || [],
@@ -2794,16 +2898,32 @@
       wreckage: 60,
       act: 1,
     });
+    let drewAct1Decree = false;
+    if (Narrative?.drawActDecree) {
+      const dRes = Narrative.drawActDecree(run, Math.random, NarrativeData);
+      if (dRes.ok) {
+        run = dRes.run;
+        drewAct1Decree = true;
+      }
+    }
     currentNode = null;
     battle = null;
+    pendingRadioLog = null;
     $('char-select-modal').hidden = true;
     $('reward-modal').hidden = true;
     $('end-modal').hidden = true;
     $('shop-modal').hidden = true;
     $('event-modal').hidden = true;
     $('rest-modal').hidden = true;
+    $('decree-modal').hidden = true;
+    $('radio-modal').hidden = true;
+    $('decision-modal').hidden = true;
     updateRunHud();
-    openMapModal({ peekMode: false });
+    if (drewAct1Decree) {
+      openDecreeModal({ mode: 'new', onClose: () => openMapModal({ peekMode: false }) });
+    } else {
+      openMapModal({ peekMode: false });
+    }
   }
 
   function startNewRun() {
@@ -2996,6 +3116,290 @@
 
   $('new-run-btn').addEventListener('click', startNewRun);
   $('end-restart-btn').addEventListener('click', startNewRun);
+  $('end-archive-btn')?.addEventListener('click', () => openArchiveModal('endings'));
+  $('archive-btn')?.addEventListener('click', () => openArchiveModal('endings'));
+  $('lobby-archive-btn')?.addEventListener('click', () => openArchiveModal('endings'));
+  $('archive-close-btn')?.addEventListener('click', () => { $('archive-modal').hidden = true; });
+  $('decree-btn')?.addEventListener('click', () => openDecreeModal({ mode: 'inspect' }));
+  $('decree-close-btn')?.addEventListener('click', closeDecreeModal);
+  $('decree-ack-btn')?.addEventListener('click', closeDecreeModal);
+  $('radio-close-btn')?.addEventListener('click', closeRadioModal);
+  $('archive-tabs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-archive-tab]');
+    if (!btn) return;
+    currentArchiveTab = btn.dataset.archiveTab;
+    renderArchiveModal();
+  });
+
+  // ===== V8.5 Narrative UI Controllers (Decrees, Sonar Radio, Archive Wall, Final Decision) =====
+  function tryUnlockBlackBox(act) {
+    if (!Narrative?.unlockNextBlackBox || !run) return null;
+    const res = Narrative.unlockNextBlackBox(run, narrativeArchive, { act, dataApi: NarrativeData });
+    run = res.run;
+    narrativeArchive = res.archive;
+    if (res.unlockedLog) pendingRadioLog = res.unlockedLog;
+    return res.unlockedLog;
+  }
+
+  function renderDecreeHud() {
+    const btn = $('decree-btn');
+    const txt = $('decree-hud-text');
+    if (!btn || !txt) return;
+    const active = run?.narrative?.activeDecree;
+    if (!active || active.status !== 'active') {
+      btn.hidden = true;
+      btn.classList.remove('is-urgent');
+      return;
+    }
+    const def = NarrativeData?.getDecreeDef?.(active.id);
+    btn.hidden = false;
+    txt.textContent = `${def?.name || '深海命令'} (${active.progress}/${active.targetValue} · 剩${active.battlesLeft}战)`;
+    btn.classList.toggle('is-urgent', active.battlesLeft <= 1);
+  }
+
+  function closeDecreeModal() {
+    $('decree-modal').hidden = true;
+    const cb = decreeModalOnClose;
+    decreeModalOnClose = null;
+    if (typeof cb === 'function') cb();
+  }
+
+  function openDecreeModal({ mode = 'inspect', event = null, onClose = null } = {}) {
+    decreeModalOnClose = onClose;
+    const active = run?.narrative?.activeDecree;
+    const decreeId = event?.decreeId || active?.id;
+    const def = decreeId ? NarrativeData?.getDecreeDef?.(decreeId) : null;
+    const frame = $('decree-card-frame');
+    const sacSection = $('decree-sacrifice-section');
+    const sacGrid = $('decree-sacrifice-grid');
+    if (!def || !frame) {
+      closeDecreeModal();
+      return;
+    }
+    const isSnapped = event?.type === 'snapped';
+    const isDefied = event?.type === 'defied';
+    const progress = event ? event.progress : (active?.progress ?? 0);
+    const targetValue = event ? event.targetValue : (active?.targetValue ?? def.targetValue);
+    const battlesLeft = event ? event.battlesLeft : (active?.battlesLeft ?? def.deadlineBattles);
+    const pct = Math.min(100, Math.round((progress / Math.max(1, targetValue)) * 100));
+
+    $('decree-modal-kicker').textContent = isSnapped
+      ? '✨ 深海命令折断 · 指挥部高额奖赏'
+      : isDefied
+        ? '⚠️ 深海命令违抗 · 深渊暗线惩罚'
+        : mode === 'new'
+          ? `📜 第 ${run.act} 海域开场 · 限时深海命令颁布`
+          : `📜 当前海域执行中 · 限时深海命令`;
+    $('decree-modal-title').textContent = isSnapped
+      ? `【${def.name}】已折断！`
+      : isDefied
+        ? `【${def.name}】已违抗！`
+        : def.name;
+    $('decree-ack-btn').innerHTML = mode === 'new'
+      ? '<strong>⚓ 接领命令 · 展开海图</strong>'
+      : '<strong>确认返回</strong>';
+
+    frame.className = `decree-card-frame${isSnapped ? ' is-snapped' : ''}${isDefied ? ' is-defied' : ''}`;
+    frame.innerHTML = `
+      <div class="decree-card-top">
+        <div class="decree-card-id">
+          <div class="decree-card-icon">${def.icon}</div>
+          <div>
+            <h2 class="decree-card-name">${def.name}</h2>
+            <p class="decree-card-flavor">「${def.flavor}」</p>
+          </div>
+        </div>
+        <span class="decree-deadline-badge${isSnapped ? ' is-done' : ''}">
+          ${isSnapped ? '✓ 已折断' : isDefied ? '✕ 已违抗' : `⏳ 剩余 ${battlesLeft} 战`}
+        </span>
+      </div>
+      <p class="decree-desc-line">目标：${def.desc}（进度 ${progress} / ${targetValue}）</p>
+      <div class="decree-progress-track"><div class="decree-progress-fill" style="width:${pct}%"></div></div>
+      <div class="decree-outcomes">
+        <div class="decree-outcome-box reward"><strong>✨ 折断奖励</strong>${def.rewardDesc}</div>
+        <div class="decree-outcome-box penalty"><strong>🩸 违抗惩罚</strong>${def.penaltyDesc}</div>
+      </div>
+    `;
+
+    const canSacrifice = !isSnapped && !isDefied && active?.status === 'active'
+      && def.objectiveType === 'sacrifice_rare_card' && run.deck.length > 5;
+    sacSection.hidden = !canSacrifice;
+    sacGrid.replaceChildren();
+    if (canSacrifice) {
+      for (const inst of run.deck) {
+        const cDef = Run.resolveCardWithWeld ? Run.resolveCardWithWeld(inst, Cards) : Cards.getCardDef(inst.id, inst.upgraded);
+        if (!cDef) continue;
+        const el = createCardElement(cDef, { playable: true, upgraded: inst.upgraded, welded: inst.welded });
+        el.addEventListener('click', () => {
+          const sRes = Narrative.sacrificeCardForDecree(run, inst.uid, {
+            cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData,
+          });
+          if (!sRes.ok) return;
+          run = sRes.run;
+          audio?.playUpgrade?.();
+          if (sRes.decreeEvent?.type === 'snapped') {
+            narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'snapped', undefined, NarrativeData).archive;
+            if (sRes.decreeEvent.reward?.blackBoxSignal) tryUnlockBlackBox(run.act);
+          }
+          updateRunHud();
+          openDecreeModal({ mode: 'inspect', event: sRes.decreeEvent, onClose: decreeModalOnClose });
+        });
+        sacGrid.appendChild(el);
+      }
+    }
+    $('decree-modal').hidden = false;
+  }
+
+  function closeRadioModal() {
+    $('radio-modal').hidden = true;
+    const cb = radioModalOnClose;
+    radioModalOnClose = null;
+    if (typeof cb === 'function') cb();
+  }
+
+  function openRadioModal(log, onClose = null) {
+    if (!log) {
+      if (typeof onClose === 'function') onClose();
+      return;
+    }
+    radioModalOnClose = onClose;
+    $('radio-kicker').textContent = `📻 深海声呐电台 · 打捞到加密黑匣子 ${log.code}`;
+    $('radio-title').textContent = `${log.code} · ${log.title}`;
+    $('radio-meta').innerHTML = `
+      <span class="radio-chip">📍 ${log.depth}</span>
+      <span class="radio-chip">🎙️ ${log.speaker}</span>
+      <span class="radio-chip">📡 ${log.frequency}</span>
+    `;
+    $('radio-transcript').innerHTML = (log.transcript || []).map((line) => `<p>${line}</p>`).join('');
+    $('radio-modal').hidden = false;
+  }
+
+  function openArchiveModal(tab = 'endings') {
+    currentArchiveTab = tab;
+    narrativeArchive = Narrative?.loadNarrativeArchive?.(undefined, NarrativeData) || narrativeArchive;
+    renderArchiveModal();
+    $('archive-modal').hidden = false;
+  }
+
+  function renderArchiveModal() {
+    const archive = narrativeArchive || Narrative?.getDefaultArchive?.() || {
+      unlockedBlackBoxIds: [], unlockedEndings: {}, totalSnapped: 0, totalDefied: 0,
+    };
+    const endingCount = Object.keys(archive.unlockedEndings || {}).length;
+    const boxCount = (archive.unlockedBlackBoxIds || []).length;
+    $('archive-stat-pill').textContent = `结局 ${endingCount}/4 · 黑匣 ${boxCount}/6 · 折断 ${archive.totalSnapped || 0} / 违抗 ${archive.totalDefied || 0}`;
+    document.querySelectorAll('#archive-tabs [data-archive-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.archiveTab === currentArchiveTab);
+    });
+    const host = $('archive-content');
+    if (currentArchiveTab === 'endings') {
+      const order = NarrativeData?.ENDING_ORDER || ['truth_return', 'abyss_assimilation', 'machine_ascension', 'silent_vigil'];
+      host.innerHTML = `<div class="archive-grid">${order.map((id) => {
+        const def = NarrativeData?.getEndingDef?.(id);
+        if (!def) return '';
+        const rec = archive.unlockedEndings?.[id];
+        const unlocked = Boolean(rec && rec.count > 0);
+        const charName = rec?.lastCharacterId ? (Characters?.getCharacterDef?.(rec.lastCharacterId)?.name || rec.lastCharacterId) : '';
+        return `
+          <article class="archive-card ${unlocked ? 'unlocked' : 'locked'}" style="--ending-accent:${def.accent}">
+            <div class="archive-card-head">
+              <div class="archive-card-title">
+                <div class="archive-card-icon">${unlocked ? def.icon : '🔒'}</div>
+                <div>
+                  <span class="archive-card-code">${def.code}</span>
+                  <h3>${unlocked ? def.name : '未解密结局'}</h3>
+                </div>
+              </div>
+              <span class="radio-chip">${unlocked ? `已达成 ×${rec.count}` : '未解锁'}</span>
+            </div>
+            ${unlocked
+              ? `<p>${def.subtitle}</p><p class="archive-quote">「${def.quote}」</p><p class="decision-reason">最近通关干员：${charName || '未知'}</p>`
+              : `<p>条件线索：${def.unlockConditionHint}</p>`}
+          </article>
+        `;
+      }).join('')}</div>`;
+    } else {
+      const logs = NarrativeData?.BLACK_BOX_LOGS || [];
+      host.innerHTML = `<div class="archive-grid">${logs.map((log) => {
+        const unlocked = (archive.unlockedBlackBoxIds || []).includes(log.id);
+        return `
+          <article class="archive-card ${unlocked ? 'unlocked' : 'locked'}" style="--ending-accent:#38bdf8">
+            <div class="archive-card-head">
+              <div class="archive-card-title">
+                <div class="archive-card-icon">${unlocked ? '📻' : '🔒'}</div>
+                <div>
+                  <span class="archive-card-code">${log.code} · ${log.frequency}</span>
+                  <h3>${unlocked ? log.title : '加密声呐信号'}</h3>
+                </div>
+              </div>
+              <span class="radio-chip">第 ${log.act} 海域</span>
+            </div>
+            ${unlocked
+              ? `<p>${log.summary}</p><p class="decision-reason">${log.speaker} · ${log.depth}</p>${log.transcript.map((p) => `<p>${p}</p>`).join('')}`
+              : `<p>打捞线索：${log.unlockHint}</p>`}
+          </article>
+        `;
+      }).join('')}</div>`;
+    }
+  }
+
+  function openFinalDecisionModal() {
+    const choices = Narrative.getFinalDecisionChoices(run, narrativeArchive, NarrativeData);
+    const grid = $('decision-grid');
+    grid.replaceChildren();
+    for (const item of choices) {
+      const def = item.ending;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'decision-card';
+      btn.style.setProperty('--ending-accent', def.accent || '#38bdf8');
+      btn.disabled = !item.unlocked;
+      btn.innerHTML = `
+        <div class="decision-card-head">
+          <strong>${def.icon} ${def.choiceLabel || def.name}</strong>
+          <span class="decision-tag">${item.recommended ? '★ 推荐命运' : item.unlocked ? '已解锁' : '🔒 未满足'}</span>
+        </div>
+        <p>${def.choiceHint || def.subtitle}</p>
+        <p class="decision-reason">${item.unlocked ? def.subtitle : `解锁条件：${item.reason}`}</p>
+      `;
+      btn.addEventListener('click', () => {
+        const resolved = Narrative.resolveEnding(run, item.id, narrativeArchive, NarrativeData);
+        run = resolved.run;
+        const charDef = getActiveCharDef();
+        narrativeArchive = Narrative.recordUnlockedEnding(
+          narrativeArchive,
+          resolved.endingId,
+          { characterId: charDef.id },
+          undefined,
+          NarrativeData,
+        ).archive;
+        $('decision-modal').hidden = true;
+        showEndingVictoryModal(resolved.ending);
+      });
+      grid.appendChild(btn);
+    }
+    $('decision-modal').hidden = false;
+  }
+
+  function showEndingVictoryModal(ending) {
+    const charDef = getActiveCharDef();
+    $('end-emblem').textContent = ending.icon || '🏆';
+    const kicker = $('end-kicker');
+    if (kicker) {
+      kicker.hidden = false;
+      kicker.textContent = `${ending.code} · ${charDef.title} ${charDef.name} — 四大海域全征服`;
+    }
+    $('end-title').textContent = ending.name;
+    $('end-sub').textContent = `牌组 ${run.deck.length} 张 · 遗物 ${run.relicIds?.length || 0} 件 · 残骸 ⚙️ ${run.wreckage} · 命令折断 ${run.narrative?.snappedCount || 0} / 违抗 ${run.narrative?.defiedCount || 0}${pendingVictoryUnlockNote}`;
+    const box = $('end-epilogue-box');
+    if (box) {
+      box.hidden = false;
+      box.style.setProperty('--ending-accent', ending.accent || '#38bdf8');
+      box.innerHTML = `${(ending.epilogue || []).map((p) => `<p>${p}</p>`).join('')}<p class="end-epilogue-quote">「${ending.quote || ''}」</p>`;
+    }
+    $('end-modal').hidden = false;
+  }
+
   $('bgm-toggle').addEventListener('click', () => {
     bgm?.toggleEnabled?.();
     $('bgm-toggle').textContent = bgm?.isEnabled?.() ? '🎵 音乐' : '🔇 音乐';
@@ -3006,13 +3410,16 @@
   });
 
   window.addEventListener('keydown', (e) => {
-    const anyModalOpen = ['char-select-modal', 'reward-modal', 'end-modal', 'map-modal', 'shop-modal', 'event-modal', 'rest-modal', 'codex-modal']
-      .some((id) => !$(id).hidden);
+    const anyModalOpen = ['char-select-modal', 'reward-modal', 'end-modal', 'map-modal', 'shop-modal', 'event-modal', 'rest-modal', 'codex-modal', 'decree-modal', 'radio-modal', 'archive-modal', 'decision-modal']
+      .some((id) => $(id) && !$(id).hidden);
     if (e.code === 'Space' && !anyModalOpen) {
       e.preventDefault();
       $('end-turn-btn').click();
     } else if (e.key === 'Escape') {
-      if (!$('codex-modal').hidden) $('codex-modal').hidden = true;
+      if (!$('archive-modal').hidden) $('archive-modal').hidden = true;
+      else if (!$('decree-modal').hidden) closeDecreeModal();
+      else if (!$('radio-modal').hidden) closeRadioModal();
+      else if (!$('codex-modal').hidden) $('codex-modal').hidden = true;
       else if (!$('map-modal').hidden && !$('map-close-btn').hidden) $('map-modal').hidden = true;
       else {
         selectedHandIdx = null;

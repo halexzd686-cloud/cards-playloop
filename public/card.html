@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:,">
-  <title>ABYSS-07 · 深渊潜航令 V8.4.5a（Q版动态潜航载具 · 24深海遗物 · 分职业卡池）</title>
+  <title>ABYSS-07 · 深渊潜航令 V8.5（限时深海命令 · 黑匣子电台 · 4大结局档案）</title>
   <link rel="stylesheet" href="css/card.css">
 </head>
 <body>
@@ -49,6 +49,8 @@
 
       <div class="hud-actions">
         <span class="turn-pill" id="turn-pill">回合 1</span>
+        <button type="button" class="hud-btn decree-hud-btn" id="decree-btn" title="查看当前海域限时深海命令（3战内折断获高额奖励，违抗触发暗线惩罚）" hidden>📜 <span id="decree-hud-text">深海命令</span></button>
+        <button type="button" class="hud-btn" id="archive-btn" title="查看黑匣子声呐日志与 4 大结局档案墙">📻 档案</button>
         <button type="button" class="hud-btn" id="map-btn" title="查看当前海域分支航线图">🗺️ 海图</button>
         <button type="button" class="hud-btn" id="codex-btn" title="查看本局牌组与全部深海协议">📖 图鉴</button>
         <button type="button" class="hud-btn" id="bgm-toggle" title="开关深海动态音乐">🎵 音乐</button>
@@ -338,6 +340,7 @@
             <h1>选择潜航机甲出征深渊</h1>
           </div>
           <div class="codex-controls">
+            <button type="button" class="hud-btn" id="lobby-archive-btn" title="查看已打捞的黑匣子日志与 4 大结局档案墙">🏛️ 结局与黑匣档案</button>
             <label class="codex-toggle" title="开启后可直接试玩全部 4 位角色，关闭恢复通关递进解锁">
               <input type="checkbox" id="char-unlock-all-toggle">
               <span>🔓 试玩全解锁</span>
@@ -356,13 +359,86 @@
       </div>
     </section>
 
+    <!-- V8.5 Timed Deep-Sea Decree Modal (Sultan's Game style) -->
+    <section class="modal-backdrop" id="decree-modal" hidden>
+      <div class="modal-panel decree-panel">
+        <div class="codex-head">
+          <div>
+            <p class="modal-kicker" id="decree-modal-kicker">📜 深渊指挥部 · 限时深海命令</p>
+            <h1 id="decree-modal-title">深海命令颁布</h1>
+          </div>
+          <button type="button" class="hud-btn" id="decree-close-btn">✕ 关闭</button>
+        </div>
+        <div class="decree-card-frame" id="decree-card-frame"></div>
+        <div class="decree-sacrifice-section" id="decree-sacrifice-section" hidden>
+          <p class="modal-sub">🔥 点击下方一张卡牌执行献祭，立即折断当前法令并领取奖励（牌组须大于 5 张）：</p>
+          <div class="codex-grid rest-grid" id="decree-sacrifice-grid"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="end-turn-btn" id="decree-ack-btn"><strong>⚓ 接领命令 · 继续潜航</strong></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- V8.5 Deep-Sea Sonar Radio Black Box Modal -->
+    <section class="modal-backdrop" id="radio-modal" hidden>
+      <div class="modal-panel radio-panel">
+        <div class="radio-head">
+          <div class="radio-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+          <div>
+            <p class="modal-kicker" id="radio-kicker">📻 深海声呐电台 · 打捞到加密黑匣子</p>
+            <h1 id="radio-title">ABYSS-01 · 第一次异频</h1>
+          </div>
+        </div>
+        <div class="radio-meta" id="radio-meta"></div>
+        <div class="radio-transcript" id="radio-transcript"></div>
+        <div class="modal-footer">
+          <button type="button" class="end-turn-btn" id="radio-close-btn"><strong>💾 收入黑匣档案 · 继续</strong></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- V8.5 Archive Wall Modal (Black Box Logs + 4 Endings) -->
+    <section class="modal-backdrop" id="archive-modal" hidden>
+      <div class="modal-panel codex-panel archive-panel">
+        <div class="codex-head">
+          <div>
+            <p class="modal-kicker">🏛️ ABYSS-07 深渊机密档案库</p>
+            <h1 id="archive-title">黑匣子声呐日志与结局档案墙</h1>
+          </div>
+          <div class="codex-controls">
+            <span class="archive-stat-pill" id="archive-stat-pill">折断 0 · 违抗 0</span>
+            <button type="button" class="hud-btn" id="archive-close-btn">✕ 关闭</button>
+          </div>
+        </div>
+        <div class="codex-tabs" id="archive-tabs">
+          <button type="button" class="codex-tab active" data-archive-tab="endings">🏛️ 四大结局档案</button>
+          <button type="button" class="codex-tab" data-archive-tab="blackbox">📻 黑匣子声呐日志</button>
+        </div>
+        <div class="archive-content" id="archive-content"></div>
+      </div>
+    </section>
+
+    <!-- V8.5 Act 4 Final Decision Modal -->
+    <section class="modal-backdrop" id="decision-modal" hidden>
+      <div class="modal-panel decision-panel">
+        <p class="modal-kicker">🌌 绝对深渊核心 · ABYSS-00 终局抉择</p>
+        <h1>海面之下，深渊已然苏醒</h1>
+        <p class="modal-sub" id="decision-sub">初代母巢核心已瓦解。根据你本局的命令抉择、侵蚀倾向与黑匣打捞进度，决定 ABYSS-07 的最终命运：</p>
+        <div class="decision-grid" id="decision-grid"></div>
+      </div>
+    </section>
+
     <!-- Victory / Defeat End Modal -->
     <section class="modal-backdrop" id="end-modal" hidden>
-      <div class="modal-panel end-panel">
+      <div class="modal-panel end-panel" id="end-panel">
         <div class="end-emblem" id="end-emblem">🏆</div>
+        <p class="modal-kicker" id="end-kicker" hidden></p>
         <h1 id="end-title">海域征服达成</h1>
         <p class="modal-sub" id="end-sub"></p>
+        <div class="end-epilogue-box" id="end-epilogue-box" hidden></div>
         <div class="modal-footer">
+          <button type="button" class="hud-btn" id="end-archive-btn">🏛️ 查看结局档案墙</button>
           <button type="button" class="end-turn-btn" id="end-restart-btn"><strong>开启新深潜</strong></button>
         </div>
       </div>
@@ -374,6 +450,8 @@
   <script src="../src/card-characters.js"></script>
   <script src="../src/card-battle.js"></script>
   <script src="../src/card-run.js"></script>
+  <script src="../src/card-narrative-data.js"></script>
+  <script src="../src/card-narrative.js"></script>
   <script src="../src/audio.js"></script>
   <script src="../src/bgm.js"></script>
   <script src="js/char-svg.js"></script>
