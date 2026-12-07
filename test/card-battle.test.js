@@ -2401,3 +2401,52 @@ test('V8.6 Nyx taiji_overload passive and starter relic convert 100% backlash in
     assert.equal(res.state.player.virtues[node.id].ready, true);
   }
 });
+
+test('V9.0 Slay-the-Spire reactive elite and boss card-play skills trigger as expected', () => {
+  const skillCard = { ...card('self', [{ kind: 'shield', value: 5 }]), type: 'skill', cost: 0 };
+  const attackCard = { ...card('enemy', [damage(6)]), type: 'attack', cost: 0 };
+  const catalog = { skill: skillCard, atk: attackCard };
+
+  // 1. elite_void_maw gains +3 permanent bonusAttack when player plays a skill card
+  const [maw] = createEncounter(5, 'elite', () => 0.9);
+  assert.equal(maw.templateId, 'elite_void_maw');
+  const mawRes = playCard(makeBattle(['skill'], { enemies: [maw] }), 0, maw.id, id => catalog[id], fixedRng);
+  assert.equal(mawRes.ok, true);
+  assert.equal(mawRes.state.enemies[0].bonusAttack, 3);
+  assert.ok(mawRes.vfxEvents.some(e => e.kind === 'elite_trigger' && e.label.includes('嗜血狂怒')));
+
+  // 2. elite_abyss_weaver triggers web (+6% corruption & +6 shield) every 3rd card played
+  const [weaverBase] = createEncounter(5, 'elite', () => 0);
+  assert.equal(weaverBase.templateId, 'elite_abyss_weaver');
+  const weaver = { ...weaverBase, shield: 0 };
+  let wState = makeBattle(['atk', 'atk', 'atk'], { enemies: [weaver] });
+  wState = playCard(wState, 0, weaver.id, id => catalog[id], fixedRng).state;
+  wState = playCard(wState, 0, weaver.id, id => catalog[id], fixedRng).state;
+  assert.equal(wState.player.corruption, 0);
+  const wThird = playCard(wState, 0, weaver.id, id => catalog[id], fixedRng);
+  assert.equal(wThird.ok, true);
+  assert.equal(wThird.state.player.corruption, 6);
+  assert.equal(wThird.state.enemies[0].shield, 6);
+  assert.ok(wThird.vfxEvents.some(e => e.kind === 'elite_trigger' && e.label.includes('织网反噬')));
+
+  // 3. boss_siren Phase 2 reacts to skill cards with +5% corruption & +4 HP
+  const siren = { ...encounterEnemy('boss_siren'), phase: 2, hp: 70 };
+  const sirenRes = playCard(makeBattle(['skill'], { enemies: [siren] }), 0, siren.id, id => catalog[id], fixedRng);
+  assert.equal(sirenRes.state.player.corruption, 5);
+  assert.equal(sirenRes.state.enemies[0].hp, 74);
+  assert.ok(sirenRes.vfxEvents.some(e => e.kind === 'elite_trigger' && e.label.includes('塞壬回响')));
+
+  // 4. boss_warden Phase 2 gains +4 shield when player plays an attack card
+  const [wardenBase] = createEncounter(4, 'boss', fixedRng, 'boss_warden');
+  const warden = { ...wardenBase, phase: 2, shield: 0 };
+  const wardenRes = playCard(makeBattle(['atk'], { enemies: [warden] }), 0, warden.id, id => catalog[id], fixedRng);
+  assert.equal(wardenRes.state.enemies[0].shield, 4);
+  assert.ok(wardenRes.vfxEvents.some(e => e.kind === 'elite_trigger' && e.label.includes('铁律壁垒')));
+
+  // 5. boss_abyss_zero Phase 2 deals 2 Beat-of-Death damage on every card played
+  const [zeroBase] = createEncounter(5, 'boss', fixedRng, 'boss_abyss_zero');
+  const zero = { ...zeroBase, phase: 2 };
+  const zeroRes = playCard(makeBattle(['atk'], { enemies: [zero], hp: 60 }), 0, zero.id, id => catalog[id], fixedRng);
+  assert.equal(zeroRes.state.player.hp, 58);
+  assert.ok(zeroRes.vfxEvents.some(e => e.kind === 'elite_trigger' && e.label.includes('深渊脉动')));
+});

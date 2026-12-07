@@ -63,7 +63,7 @@
     boss_siren: {
       name: '深海塞壬', sprite: 'art/sprite/boss-siren.svg', hp: 155, isBoss: true,
       trait: { id: 'siren_chorus', name: '深渊歌谣', icon: '🧜‍♀️',
-        desc: '≤50% HP 转阶段；持续塞入《塞壬幻音》并大幅推高侵蚀度！' },
+        desc: '≤50% HP 二阶段：打出战术/能力牌时 +5% 侵蚀并自回 4 HP；持续塞入《塞壬幻音》！' },
       intents: [
         { kind: 'corrupt', attack: 8, corruption: 20 },
         { kind: 'attack_defend', attack: 10, defend: 6 },
@@ -124,7 +124,7 @@
       name: '深渊编织者', sprite: 'art/sprite/enemy-jammer.png', fallbackSprite: ENEMY_TEMPLATES.jammer.sprite,
       hp: 255, isElite: true,
       trait: { id: 'abyss_web', name: '侵蚀织网', icon: '🕸️',
-        desc: '每次行动推高 +22% 侵蚀并塞入《塞壬幻音》，需精准控线反制！' },
+        desc: '每打出 3 张牌触发织网(+6%侵蚀与+6盾)；行动推高侵蚀并塞入《塞壬幻音》！' },
       intents: [{ kind: 'boss_siren_song', attack: 14, corruption: 22, statusCardId: 'status_siren_echo' },
         { kind: 'attack_defend', attack: 16, defend: 14 }],
     },
@@ -132,7 +132,7 @@
       name: '虚空巨口', sprite: 'art/sprite/enemy-crab.png', fallbackSprite: ENEMY_TEMPLATES.crab.sprite,
       hp: 275, isElite: true,
       trait: { id: 'shield_devour', name: '吞盾重咬', icon: '🦷',
-        desc: '攻击前先吞噬玩家 50% 当前护盾再造成伤害！' },
+        desc: '打出战术牌时永久攻击 +3；攻击前先吞噬玩家 50% 护盾再造成伤害！' },
       intents: [{ kind: 'heavy_attack', value: 20 }, { kind: 'attack_defend', attack: 15, defend: 12 }],
     },
     elite_abyss_arbiter: {
@@ -245,7 +245,7 @@
       name: '铁律巨像 · 反应堆守卫', sprite: 'art/sprite/boss-leviathan.png',
       fallbackSprite: ENEMY_TEMPLATES.boss_leviathan.sprite, hp: 360, isBoss: true,
       trait: { id: 'reactor_bastion', name: '铁律壁垒', icon: '🏛️',
-        desc: '高甲守卫！有盾时反伤 3 点；≤50% HP 启动双联超载炮并塞入《反应堆过热》！' },
+        desc: '有盾反伤 3 点；≤50% HP 二阶段每受 1 张攻击牌自增 +4 护盾并开启超载炮！' },
       intents: [{ kind: 'boss_charge', defend: 22 }, { kind: 'boss_tidal_maw', value: 30, stunnedValue: 12 },
         { kind: 'attack_defend', attack: 18, defend: 16 }],
       phase2Intents: [{ kind: 'titan_overheat_barrage', attack: 22 }, { kind: 'multi_attack', value: 11, hits: 3 },
@@ -255,7 +255,7 @@
       name: 'ABYSS-00 · 初代母巢核心', sprite: 'art/sprite/boss-siren.png',
       fallbackSprite: ENEMY_TEMPLATES.boss_siren.sprite, hp: 440, isBoss: true,
       trait: { id: 'abyss_law', name: '深渊法则', icon: '🌌',
-        desc: '终极主宰！≤50% HP 二阶段发动侵蚀潮；玩家每次释放节点技能对其反炸 15 点真伤！' },
+        desc: '≤50% HP 二阶段玩家每打 1 张牌受 2 点深渊脉动；释放节点技能反炸其 15 真伤！' },
       intents: [{ kind: 'corrupt', attack: 16, corruption: 18 }, { kind: 'attack_defend', attack: 18, defend: 16 },
         { kind: 'multi_attack', value: 10, hits: 2 }],
       phase2Intents: [{ kind: 'boss_siren_song', attack: 18, corruption: 24, statusCardId: 'status_siren_echo' },
@@ -1261,6 +1261,41 @@
     }
   }
 
+  function applyCardPlayEnemyReactions(state, def, rng, prePhaseById) {
+    if (!def || def.type === 'status') return;
+    for (const enemy of state.enemies) {
+      if (enemy.hp <= 0) continue;
+      const traitId = enemy.trait?.id;
+      const wasPhase2 = prePhaseById ? prePhaseById.get(enemy.id) === 2 : enemy.phase === 2;
+      if (traitId === 'shield_devour' && def.type === 'skill') {
+        enemy.bonusAttack = (enemy.bonusAttack ?? 0) + 3;
+        state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🦷 嗜血狂怒 · 攻击+3!' });
+      }
+      if (traitId === 'abyss_web' && state.player.cardsPlayedThisTurn > 0 && state.player.cardsPlayedThisTurn % 3 === 0) {
+        const before = state.player.corruption;
+        addCorruption(state, 6, rng);
+        armVirtues(state, before);
+        enemy.shield += 6;
+        state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🕸️ 织网反噬 · 侵蚀+6%/+6盾!' });
+      }
+      if (traitId === 'siren_chorus' && wasPhase2 && (def.type === 'skill' || def.type === 'power')) {
+        const before = state.player.corruption;
+        addCorruption(state, 5, rng);
+        armVirtues(state, before);
+        enemy.hp = Math.min(enemy.maxHp, enemy.hp + 4);
+        state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🧜‍♀️ 塞壬回响 · +5%侵蚀/+4HP!' });
+      }
+      if (traitId === 'reactor_bastion' && wasPhase2 && def.type === 'attack') {
+        enemy.shield += 4;
+        state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🏛️ 铁律壁垒 · +4 护盾!' });
+      }
+      if (traitId === 'abyss_law' && wasPhase2) {
+        takeDamage(state.player, 2);
+        state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🌌 深渊脉动 -2!' });
+      }
+    }
+  }
+
   function playCard(state, handIndex, targetEnemyId, getCardDef, rng = Math.random) {
     const { def, cost, targetIndex, reason } = validatePlay(state, handIndex, targetEnemyId, getCardDef);
     if (reason) {
@@ -1272,6 +1307,7 @@
     const [card] = next.hand.splice(handIndex, 1);
     const target = next.enemies[targetIndex];
     const preCorruption = next.player.corruption;
+    const prePhaseById = new Map(next.enemies.map(e => [e.id, e.phase]));
     next.player.power -= cost;
     next.player.cardsPlayedThisTurn++;
     applyEffects(next, def, target, rng, { fromCard: true, resolvingUid: card.uid });
@@ -1303,6 +1339,7 @@
       drawCards(next, 1, rng);
       emitRelic(next, 'relic_overclock_coil', '⚡ 超频线圈 额外抽1牌');
     }
+    applyCardPlayEnemyReactions(next, def, rng, prePhaseById);
     (def.exhaust ? next.exhaustPile : next.discardPile).push(card);
     updatePhase(next);
     return { ok: true, state: next, vfxEvents: next.vfxEvents };

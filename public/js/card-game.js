@@ -42,11 +42,15 @@
   })();
 
   function scaleDelay(ms) {
-    return Math.max(40, Math.round(ms * (combatSpeed === 2 ? 0.56 : 1.38)));
+    return Math.max(30, Math.round(ms * (combatSpeed === 2 ? 0.42 : 1.65)));
+  }
+
+  function getVfxStep() {
+    return combatSpeed === 2 ? 1.95 : 0.58;
   }
 
   function scaleProjSpeed(baseSpeed) {
-    return baseSpeed * (combatSpeed === 2 ? 1.55 : 0.72);
+    return baseSpeed * getVfxStep();
   }
 
   function syncSpeedToggleBtn() {
@@ -692,119 +696,107 @@
         const col = colorMap[ev.vfx] || '#3fe0c4';
         const isBloodTide = activeCharId === 'selene' && (battle?.player?.corruption || 0) >= 70;
 
-        if (activeCharId === 'noah') {
-          // Noah (Nautilus): Sonar Lock Crosshair -> Twin Intertwined Spiral Micro-Torpedoes -> Hydro-Sonic Ripples
-          audio?.playShoot?.('plasma');
-          activeZones.push({ kind: 'sonar_lock', x: tPos.x, y: tPos.y, r: 54, color: '#54e8ff', t: 0, dur: 0.42 });
-          activeProjectiles.push({
-            sx: corePos.x + 56, sy: corePos.y - 14, tx: tPos.x, ty: tPos.y,
-            t: 0, speed: 0.044, arc: 18, waveAmp: 26, wavePhase: 0, r: 8, color: '#54e8ff',
-            onHit: () => {
-              activeRings.push({ x: tPos.x, y: tPos.y, r: 8, maxR: 86, color: '#54e8ff', alpha: 0.95, decay: 0.025, width: 3.5 });
-              activeRings.push({ x: tPos.x, y: tPos.y, r: 16, maxR: 122, color: '#bae6fd', alpha: 0.78, decay: 0.022, width: 2 });
-              triggerImpact(targetEl, tPos, '#54e8ff', ev);
-            },
-          });
-          activeProjectiles.push({
-            sx: corePos.x + 56, sy: corePos.y + 14, tx: tPos.x, ty: tPos.y,
-            t: 0, speed: 0.044, arc: -18, waveAmp: -26, wavePhase: 0, r: 7, color: '#fde68a',
-            onHit: () => spawnSparks(tPos.x, tPos.y, '#54e8ff', 10, 0.85),
-          });
-        } else if (activeCharId === 'hephaestus') {
-          // Hephaestus (Anvil Crab): Twin Shoulder Cannon Molten Lob + Secondary Tracer -> Hex Anvil Shock Grid + Sparks
+        const vfxKind = ev.vfx || playedDef?.vfx || 'pulse';
+        const isNyx = activeCharId === 'nyx';
+        const primaryCol = isNyx ? '#ffffff'
+          : activeCharId === 'hephaestus' ? '#fbbf24'
+          : activeCharId === 'selene' ? (isBloodTide ? '#f43f5e' : '#10b981')
+          : activeCharId === 'vela' ? '#f472b6'
+          : activeCharId === 'auris' ? '#c084fc'
+          : '#54e8ff';
+        const secondaryCol = isNyx ? '#94a3b8'
+          : activeCharId === 'hephaestus' ? '#fb923c'
+          : activeCharId === 'selene' ? (isBloodTide ? '#fda4af' : '#a7f3d0')
+          : activeCharId === 'vela' ? '#c4b5fd'
+          : activeCharId === 'auris' ? '#facc15'
+          : '#fde68a';
+
+        if (vfxKind === 'laser') {
+          // Precision sniper / piercing rail beam: Lock reticle -> dual-core beam + slash
           audio?.playShoot?.('heavy');
-          triggerRigPartAnim('turret-firing', 560);
+          activeZones.push({ kind: isNyx ? 'taiji_bagua' : 'sonar_lock', x: tPos.x, y: tPos.y, r: 58, color: primaryCol, t: 0, dur: 0.48 });
+          setTimeout(() => {
+            activeBeams.push({ x1: corePos.x + 54, y1: corePos.y, x2: tPos.x, y2: tPos.y, color: primaryCol, jagged: false, width: 12, alpha: 1, decay: 0.026 });
+            activeBeams.push({ x1: corePos.x + 54, y1: corePos.y, x2: tPos.x, y2: tPos.y, color: secondaryCol, jagged: false, width: 4.5, alpha: 0.95, decay: 0.022 });
+            activeSlashes.push({ x: tPos.x, y: tPos.y, size: 70, color: primaryCol, cross: false, alpha: 1, decay: 0.03 });
+            spawnSparks(tPos.x, tPos.y, secondaryCol, 18, 1.1);
+            triggerImpact(targetEl, tPos, primaryCol, ev);
+          }, scaleDelay(90));
+        } else if (vfxKind === 'torpedo') {
+          // Heavy high-arc ordnance / hammer lob -> double shockwave + screen shake
+          audio?.playShoot?.('heavy');
+          if (activeCharId === 'hephaestus') triggerRigPartAnim('turret-firing', 560);
           activeProjectiles.push({
-            sx: corePos.x + 36, sy: corePos.y - 44, tx: tPos.x, ty: tPos.y,
-            t: 0, speed: 0.036, arc: 86, r: 12, color: '#f59e0b',
+            sx: corePos.x + 42, sy: corePos.y - 30, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.034, arc: 92, r: 12, color: primaryCol,
             onHit: () => {
-              activeZones.push({ kind: 'anvil_hex', x: tPos.x, y: tPos.y, r: 58, color: '#fbbf24', t: 0, dur: 0.52 });
-              spawnSparks(tPos.x, tPos.y, '#fbbf24', 22, 1.25);
-              triggerImpact(targetEl, tPos, '#f59e0b', ev);
+              activeZones.push({ kind: isNyx ? 'taiji_bagua' : 'anvil_hex', x: tPos.x, y: tPos.y, r: 66, color: secondaryCol, t: 0, dur: 0.62 });
+              activeRings.push({ x: tPos.x, y: tPos.y, r: 14, maxR: 132, color: primaryCol, alpha: 0.96, decay: 0.02, width: 5.5 });
+              activeRings.push({ x: tPos.x, y: tPos.y, r: 8, maxR: 88, color: secondaryCol, alpha: 0.9, decay: 0.024, width: 3.5 });
+              spawnSparks(tPos.x, tPos.y, primaryCol, 24, 1.25);
+              triggerShake(false);
+              triggerImpact(targetEl, tPos, primaryCol, ev);
             },
           });
+        } else if (vfxKind === 'acid') {
+          // Bio-corrosive / toxin tendril whip -> bubbling acid pool beneath target
+          audio?.playShoot?.('plasma');
+          activeZones.push({ kind: 'bio_tendril', x1: corePos.x + 24, y1: corePos.y + 30, x2: tPos.x, y2: tPos.y, color: primaryCol, coreColor: secondaryCol, amp: 32, t: 0, dur: 0.46 });
           setTimeout(() => {
+            activeZones.push({ kind: 'acid', x: tPos.x, y: tPos.y + 42, r: 62, color: isNyx ? '#94a3b8' : primaryCol, t: 0, dur: 0.8 });
+            spawnSparks(tPos.x, tPos.y, primaryCol, 18, 0.95);
+            triggerImpact(targetEl, tPos, primaryCol, ev);
+          }, scaleDelay(130));
+        } else if (vfxKind === 'emp' || vfxKind === 'sonar') {
+          // Jagged EMP arc / harmonic sonar wave -> contracting lock ring
+          audio?.playShoot?.('plasma');
+          activeBeams.push({ x1: corePos.x + 52, y1: corePos.y, x2: tPos.x, y2: tPos.y, color: primaryCol, jagged: vfxKind === 'emp', width: 7.5, alpha: 1, decay: 0.028 });
+          activeRings.push({ x: tPos.x, y: tPos.y, r: 96, maxR: 16, color: secondaryCol, alpha: 0.92, decay: 0.028, width: 3.5 });
+          activeRings.push({ x: tPos.x, y: tPos.y, r: 12, maxR: 105, color: primaryCol, alpha: 0.85, decay: 0.022, width: 3 });
+          setTimeout(() => {
+            spawnSparks(tPos.x, tPos.y, primaryCol, 16, 1.0);
+            triggerImpact(targetEl, tPos, primaryCol, ev);
+          }, scaleDelay(100));
+        } else if (vfxKind === 'gravity' || vfxKind === 'abyss') {
+          // Singularity / Taiji / Quantum collapse -> geometric formation + cross-slash
+          audio?.playUpgrade?.();
+          if (isNyx) {
             activeProjectiles.push({
-              sx: corePos.x + 24, sy: corePos.y + 18, tx: tPos.x, ty: tPos.y,
-              t: 0, speed: 0.052, arc: 14, r: 7, color: '#fde047',
-              onHit: () => spawnSparks(tPos.x, tPos.y, '#fb923c', 10, 0.9),
+              sx: corePos.x + 48, sy: corePos.y - 10, tx: tPos.x, ty: tPos.y,
+              t: 0, speed: 0.042, arc: 24, waveAmp: 26, wavePhase: 0, r: 7.5, color: '#ffffff',
+              onHit: () => {
+                activeZones.push({ kind: 'taiji_bagua', x: tPos.x, y: tPos.y, r: 80, t: 0, dur: 0.95 });
+                activeSlashes.push({ x: tPos.x, y: tPos.y, size: 78, color: '#ffffff', cross: true, alpha: 0.96, decay: 0.026 });
+                spawnSparks(tPos.x, tPos.y, '#e2e8f0', 16, 0.8);
+                triggerImpact(targetEl, tPos, '#e2e8f0', ev);
+              },
             });
-          }, 80);
-        } else if (activeCharId === 'selene') {
-          // Selene (Crimson Jelly): Writhing Bio-Venom / Bloodtide Tendril Whips -> Bubbling Acid/Blood Pool
+            activeProjectiles.push({ sx: corePos.x + 48, sy: corePos.y + 10, tx: tPos.x, ty: tPos.y, t: 0, speed: 0.042, arc: -24, waveAmp: 26, wavePhase: Math.PI, r: 6.5, color: '#64748b' });
+          } else {
+            activeZones.push({ kind: 'quantum_astrolabe', x: tPos.x, y: tPos.y, r: 68, color: primaryCol, gold: secondaryCol, t: 0, dur: 0.65 });
+            activeRings.push({ x: tPos.x, y: tPos.y, r: 116, maxR: 12, color: secondaryCol, alpha: 0.92, decay: 0.032, width: 4 });
+            setTimeout(() => {
+              activeSlashes.push({ x: tPos.x, y: tPos.y, size: 78, color: primaryCol, cross: true, alpha: 1, decay: 0.028 });
+              spawnSparks(tPos.x, tPos.y, secondaryCol, 18, 1.1);
+              triggerImpact(targetEl, tPos, primaryCol, ev);
+            }, scaleDelay(150));
+          }
+        } else {
+          // Pulse / rapid multi-hit / kinetic barrage: Twin intertwined spiral bolts
           audio?.playShoot?.('plasma');
-          const whipCol = isBloodTide ? '#f43f5e' : '#10b981';
-          const whipCore = isBloodTide ? '#fda4af' : '#a7f3d0';
-          activeZones.push({
-            kind: 'bio_tendril',
-            x1: corePos.x + 18, y1: corePos.y + 42,
-            x2: tPos.x, y2: tPos.y,
-            color: whipCol, coreColor: whipCore, amp: 34, t: 0, dur: 0.44,
-          });
-          activeZones.push({
-            kind: 'bio_tendril',
-            x1: corePos.x + 30, y1: corePos.y + 28,
-            x2: tPos.x, y2: tPos.y,
-            color: whipCol, coreColor: whipCore, amp: -28, t: 0, dur: 0.48,
-          });
-          setTimeout(() => {
-            activeZones.push({ kind: 'acid', x: tPos.x, y: tPos.y + 42, r: 58, color: whipCol, t: 0, dur: 0.72 });
-            spawnSparks(tPos.x, tPos.y, whipCol, 18, 1.0);
-            triggerImpact(targetEl, tPos, whipCol, ev);
-          }, 150);
-        } else if (activeCharId === 'vela') {
-          // Vela (Rose Pink + Lavender Sonar Hunter): Rose-lavender sonar beam + blooming echo shockwave
-          audio?.playShoot?.('plasma');
-          activeBeams.push({
-            x1: corePos.x + 56, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-            color: '#f472b6', jagged: false, width: 9, alpha: 1, decay: 0.028,
-          });
-          activeBeams.push({
-            x1: corePos.x + 56, y1: corePos.y, x2: tPos.x, y2: tPos.y,
-            color: '#c4b5fd', jagged: false, width: 4, alpha: 0.95, decay: 0.022,
-          });
-          activeRings.push({ x: tPos.x, y: tPos.y, r: 10, maxR: 88, color: '#f472b6', alpha: 0.95, decay: 0.024, width: 4 });
-          activeRings.push({ x: tPos.x, y: tPos.y, r: 22, maxR: 112, color: '#c4b5fd', alpha: 0.85, decay: 0.02, width: 3 });
-          setTimeout(() => {
-            spawnSparks(tPos.x, tPos.y, '#f9a8d4', 16, 1.05);
-            triggerImpact(targetEl, tPos, '#f472b6', ev);
-          }, 120);
-        } else if (activeCharId === 'nyx') {
-          // Nyx (Ethereal Monochrome Taiji Grandmaster): Intertwined Yin/Yang qi ribbons -> floating ink-white Bagua Taiji formation
-          audio?.playUpgrade?.();
           activeProjectiles.push({
-            sx: corePos.x + 48, sy: corePos.y - 10, tx: tPos.x, ty: tPos.y,
-            t: 0, speed: 0.042, arc: 26, waveAmp: 28, wavePhase: 0, r: 7.5, color: '#ffffff',
+            sx: corePos.x + 54, sy: corePos.y - 12, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.046, arc: 18, waveAmp: 22, wavePhase: 0, r: 8, color: primaryCol,
             onHit: () => {
-              activeZones.push({ kind: 'taiji_bagua', x: tPos.x, y: tPos.y, r: 76, t: 0, dur: 0.95 });
-              activeRings.push({ x: tPos.x, y: tPos.y, r: 14, maxR: 112, color: '#f8fafc', alpha: 0.9, decay: 0.02, width: 3.5 });
-              activeRings.push({ x: tPos.x, y: tPos.y, r: 96, maxR: 16, color: '#64748b', alpha: 0.82, decay: 0.026, width: 3 });
-              activeSlashes.push({ x: tPos.x, y: tPos.y, size: 78, color: '#ffffff', cross: false, alpha: 0.96, decay: 0.028 });
-              spawnSparks(tPos.x, tPos.y, '#e2e8f0', 14, 0.75);
-              triggerImpact(targetEl, tPos, '#e2e8f0', ev);
+              activeRings.push({ x: tPos.x, y: tPos.y, r: 10, maxR: 84, color: primaryCol, alpha: 0.92, decay: 0.025, width: 3.5 });
+              if (isNyx) activeZones.push({ kind: 'taiji_bagua', x: tPos.x, y: tPos.y, r: 62, t: 0, dur: 0.72 });
+              triggerImpact(targetEl, tPos, primaryCol, ev);
             },
           });
           activeProjectiles.push({
-            sx: corePos.x + 48, sy: corePos.y + 10, tx: tPos.x, ty: tPos.y,
-            t: 0, speed: 0.042, arc: -26, waveAmp: 28, wavePhase: Math.PI, r: 6.5, color: '#64748b',
-          });
-        } else if (activeCharId === 'auris') {
-          // Auris (Quantum Astrolabe): Zero projectile! Instant Geometric Astrolabe Sigil on Target -> Spatial Rift Cross-Slash
-          audio?.playUpgrade?.();
-          activeZones.push({ kind: 'quantum_astrolabe', x: tPos.x, y: tPos.y, r: 68, color: '#c084fc', gold: '#facc15', t: 0, dur: 0.62 });
-          activeRings.push({ x: tPos.x, y: tPos.y, r: 118, maxR: 12, color: '#facc15', alpha: 0.92, decay: 0.036, width: 4 });
-          setTimeout(() => {
-            activeSlashes.push({ x: tPos.x, y: tPos.y, size: 78, color: '#e879f9', cross: true, alpha: 1, decay: 0.032 });
-            activeSlashes.push({ x: tPos.x, y: tPos.y, size: 52, color: '#fde047', cross: true, alpha: 0.95, decay: 0.038 });
-            spawnSparks(tPos.x, tPos.y, '#facc15', 18, 1.15);
-            triggerImpact(targetEl, tPos, '#c084fc', ev);
-          }, 170);
-        } else {
-          audio?.playShoot?.(ev.vfx === 'torpedo' ? 'heavy' : 'plasma');
-          activeProjectiles.push({
-            sx: corePos.x + 52, sy: corePos.y, tx: tPos.x, ty: tPos.y,
-            t: 0, speed: 0.042, arc: 22, r: 8, color: col,
-            onHit: () => triggerImpact(targetEl, tPos, col, ev),
+            sx: corePos.x + 54, sy: corePos.y + 12, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.046, arc: -18, waveAmp: -22, wavePhase: 0, r: 6.5, color: secondaryCol,
+            onHit: () => spawnSparks(tPos.x, tPos.y, secondaryCol, 10, 0.85),
           });
         }
       }, delay);
@@ -1525,10 +1517,11 @@
       vfxCtx.restore();
     }
 
+    const vfxStep = getVfxStep();
     // Sustained Zones (GPU-friendly additive glow without expensive shadowBlur)
     for (let i = activeZones.length - 1; i >= 0; i--) {
       const z = activeZones[i];
-      z.t += 0.016;
+      z.t += 0.016 * vfxStep;
       const p = Math.min(1, z.t / z.dur);
       const fade = p < 0.2 ? p / 0.2 : Math.max(0, 1 - (p - 0.2) / 0.8);
       vfxCtx.save();
@@ -1800,7 +1793,7 @@
       vfxCtx.lineWidth = Math.max(2, b.width * 0.36);
       vfxCtx.stroke();
       vfxCtx.restore();
-      b.alpha -= b.decay || 0.032;
+      b.alpha -= (b.decay || 0.032) * vfxStep;
       if (b.alpha <= 0) activeBeams.splice(i, 1);
     }
 
@@ -1869,7 +1862,7 @@
       vfxCtx.lineWidth = 6 * sl.alpha;
       vfxCtx.stroke();
       vfxCtx.restore();
-      sl.alpha -= sl.decay || 0.03;
+      sl.alpha -= (sl.decay || 0.03) * vfxStep;
       if (sl.alpha <= 0) activeSlashes.splice(i, 1);
     }
 
@@ -1879,11 +1872,11 @@
       vfxCtx.globalCompositeOperation = 'lighter';
       for (let i = activeSparks.length - 1; i >= 0; i--) {
         const sp = activeSparks[i];
-        sp.x += sp.vx;
-        sp.y += sp.vy;
+        sp.x += sp.vx * vfxStep;
+        sp.y += sp.vy * vfxStep;
         sp.vx *= 0.94;
         sp.vy *= 0.94;
-        sp.alpha -= sp.decay || 0.03;
+        sp.alpha -= (sp.decay || 0.03) * vfxStep;
         if (sp.alpha <= 0) { activeSparks.splice(i, 1); continue; }
         vfxCtx.globalAlpha = sp.alpha;
         vfxCtx.fillStyle = sp.color;
@@ -1909,13 +1902,16 @@
       vfxCtx.lineWidth = rg.width || 3.5;
       vfxCtx.stroke();
       vfxCtx.restore();
-      rg.r += (rg.maxR - rg.r) * 0.09;
-      rg.alpha -= rg.decay || 0.02;
+      rg.r += (rg.maxR - rg.r) * Math.min(0.45, 0.09 * vfxStep);
+      rg.alpha -= (rg.decay || 0.02) * vfxStep;
       if (rg.alpha <= 0) activeRings.splice(i, 1);
     }
 
     if (enemyVfxEngine?.hasActive?.()) {
       enemyVfxEngine.stepAndRender(vfxCtx, vfxStageW, vfxStageH, { skipClear: true });
+      if (combatSpeed === 2 && enemyVfxEngine.hasActive()) {
+        enemyVfxEngine.stepAndRender(vfxCtx, vfxStageW, vfxStageH, { skipClear: true });
+      }
     }
 
     requestAnimationFrame(renderVfxLoop);
@@ -3680,18 +3676,21 @@
 
   function renderCodex() {
     const upgraded = $('codex-upgrade-toggle').checked;
+    const curatedPoolOf = (ownerId) => Cards.CURATED_CLASS_POOLS?.[ownerId]
+      || Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === ownerId);
+    const curatedBlackMarket = Cards.CURATED_BLACK_MARKET_ORDER || Cards.BLACK_MARKET_ORDER || [];
     const tabs = [
       { id: 'deck', label: `🃏 本局牌组 (${run ? run.deck.length : 0})` },
-      { id: 'owner:selene', label: `🩸 塞勒涅 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'selene').length})` },
-      { id: 'owner:noah', label: `🧭 诺亚 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'noah').length})` },
-      { id: 'owner:hephaestus', label: `🔧 赫菲斯 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'hephaestus').length})` },
-      { id: 'owner:vela', label: `🌸 维拉 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'vela').length})` },
-      { id: 'owner:auris', label: `🌀 奥瑞斯 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'auris').length})` },
-      { id: 'owner:nyx', label: `☯️ 尼克斯 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'nyx').length})` },
-      { id: 'blackmarket', label: `🏷️ 黑市无色 (${(Cards.BLACK_MARKET_ORDER || []).length})` },
+      { id: 'owner:selene', label: `🩸 塞勒涅 (${curatedPoolOf('selene').length})` },
+      { id: 'owner:noah', label: `🧭 诺亚 (${curatedPoolOf('noah').length})` },
+      { id: 'owner:hephaestus', label: `🔧 赫菲斯 (${curatedPoolOf('hephaestus').length})` },
+      { id: 'owner:vela', label: `🌸 维拉 (${curatedPoolOf('vela').length})` },
+      { id: 'owner:auris', label: `🌀 奥瑞斯 (${curatedPoolOf('auris').length})` },
+      { id: 'owner:nyx', label: `☯️ 尼克斯 (${curatedPoolOf('nyx').length})` },
+      { id: 'blackmarket', label: `🏷️ 黑市精选 (${curatedBlackMarket.length})` },
       { id: 'relics', label: `🏺 深海遗物 (${Relics?.RELIC_ORDER?.length || 0})` },
       { id: 'status', label: '⚠️ 负面状态 (3)' },
-      { id: 'all', label: `📚 全部协议 (${Cards.CARD_ORDER.length})` },
+      { id: 'all', label: `📚 完整图鉴 (${Cards.CARD_ORDER.length})` },
     ];
     const tabWrap = $('codex-tabs');
     tabWrap.replaceChildren();
@@ -3739,13 +3738,12 @@
     if (codexFilter === 'deck') {
       entries = (run ? run.deck : []).map((c) => ({ inst: c, def: resolveCardInst(upgraded ? { ...c, upgraded: true } : c) })).filter((x) => x.def);
     } else if (codexFilter === 'blackmarket') {
-      entries = (Cards.BLACK_MARKET_ORDER || []).map((id) => ({ inst: { id }, def: Cards.getCardDef(id, upgraded) })).filter((x) => x.def);
+      entries = curatedBlackMarket.map((id) => ({ inst: { id }, def: Cards.getCardDef(id, upgraded) })).filter((x) => x.def);
     } else if (codexFilter === 'status') {
       entries = Object.keys(Cards.STATUS_CARDS || {}).map((id) => ({ inst: { id }, def: Cards.getCardDef(id, false) })).filter((x) => x.def);
     } else if (codexFilter.startsWith('owner:')) {
       const ownerId = codexFilter.slice('owner:'.length);
-      entries = Cards.CARD_ORDER
-        .filter((id) => Cards.getCardOwner?.(id) === ownerId)
+      entries = curatedPoolOf(ownerId)
         .map((id) => ({ inst: { id }, def: Cards.getCardDef(id, upgraded) }))
         .filter((x) => x.def);
     } else {
@@ -3790,8 +3788,7 @@
       ],
       builds: [
         '🧪 剧毒引爆流：主抓腐蚀叠层、翻倍与引爆牌，靠持续伤害安全融化 BOSS。',
-        '🩸 狂潮卖血流：主动压进 70% 吃 +60% 增伤，用吸血与 0% 节点把血线拉回来。',
-        '⚗️ 状态炼金流：故意往牌库塞状态牌，再用吞噬牌把负面状态变成高伤与护盾。',
+        '🩸 狂潮卖血流：主动压进 70% 吃 +60% 增伤，用吸血、吞噬状态与 0% 节点把血线拉回来。',
       ],
     },
     noah: {
@@ -3803,8 +3800,7 @@
       ],
       builds: [
         '📡 控线刷节点流：多抓精准调蚀与净化牌，每回合多次触发 0% / 50% 免费节点。',
-        '⚡ 过载连击流：抓 0 费抽滤、回电与连击伤害牌，单回合倾泻大量手牌。',
-        '🚀 轨道重炮流：拉高 50% 共鸣吃减费与 +35% 增伤，配合易伤一炮定音。',
+        '⚡ 过载连击流：抓 0 费抽滤、回电与连击伤害牌，配合 50% 共鸣单回合倾泻火力。',
       ],
     },
     hephaestus: {
@@ -3815,9 +3811,8 @@
         '80% 爆盾核爆：把护盾叠厚后跨过 80% 节点，引爆全额护盾轰杀全场。',
       ],
       builds: [
-        '🛡️ 堡垒爆盾流：主抓叠盾、护盾翻倍与护盾猛击，兼顾极致生存与一击必杀。',
+        '🛡️ 堡垒爆盾流：主抓叠盾、护盾翻倍、反刺与护盾猛击，兼顾极致生存与一击必杀。',
         '🔫 浮游炮台流：优先抓部署炮台与炮台齐射牌，每回合白嫖成吨自动火力。',
-        '🌵 铁壁反刺流：叠高反刺层数配合高护盾，让多段攻击敌人自己撞死。',
       ],
     },
     vela: {
@@ -3828,9 +3823,8 @@
         '节点闭环：0% 节点直接推到 40%，80% 节点回抽 -25% 把你拉回黄金区间！',
       ],
       builds: [
-        '🌸 压差窗口流：抓校准侵蚀至 45%–60% 的技能牌，全程吃满区间额外抽牌与追伤。',
+        '🌸 压差窗口连射流：把侵蚀稳在 45%–60% 区间，铺满易伤再打多段连射吃满追伤。',
         '🚀 高费鱼雷回响流：搭配回电牌与 2 费鱼雷/狙击牌，每回合稳定白嫖穿甲弹幕。',
-        '🎯 易伤穿甲连射流：铺满全体易伤再打多段连射，把每段 +4 追伤收益最大化。',
       ],
     },
     auris: {
@@ -3841,9 +3835,8 @@
         '规则斩杀：高血量压低后，用斩杀线卡牌直接抹杀残血精英与 BOSS。',
       ],
       builds: [
-        '🌀 相位横跳流：主抓相位反转与低费净化，单回合 0% → 95% → 0% 狂刷全部节点。',
-        '🎲 量子骰大师流：抓刷新骰子、齐发所有骰子与按投骰数增伤的核心牌。',
-        '🌌 虚空斩杀流：搭配高额爆发与 ≤30% 斩杀牌，跳过 BOSS 二阶段狂暴。',
+        '🌀 相位横跳斩杀流：主抓相位反转、净化与斩杀牌，单回合 0% → 95% → 0% 狂刷节点并跳过 BOSS 狂暴。',
+        '🎲 量子骰引擎流：抓刷新骰子、齐发所有骰子与按投骰数增伤的核心牌。',
       ],
     },
     nyx: {
@@ -3855,8 +3848,7 @@
       ],
       builds: [
         '☯️ 主动炸炉循环流：抓高蓄阴牌反复冲破 100%，无限重置 0% / 50% / 80% 三个免费节点。',
-        '⚪ 纯阳归元守势流：靠归零入定与白莲净界稳住血线，把 0% 节点回血护盾吃满。',
-        '⚫ 乾坤极性爆发流：利用相位反转与高低蚀双态牌，在归元防御与太阴斩杀间自由切换。',
+        '⚪ 乾坤归元守势流：靠纯阳归元、白莲净界与相位反转稳住血线，在守势与斩杀间自由切换。',
       ],
     },
   };

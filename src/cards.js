@@ -3119,6 +3119,74 @@
     return 'shared';
   }
 
+  // V9.0 Curated 2-Archetype Pools (20 signature cards per class + 12 high-impact black market cores)
+  // Full 222-card catalog remains in CARDS for save compatibility & archive; rewards draw from these focused pools.
+  const CURATED_CLASS_POOLS = deepFreeze({
+    // 塞勒涅：剧毒叠层引爆流 + 血脉狂潮卖血续航流
+    selene: [
+      'acid_spray', 'corrosive_bomb', 'nano_repair', 'abyss_harvest',
+      'selene_venom_dart', 'selene_spore_mist', 'selene_catalyze_toxin', 'selene_plague_burst',
+      'selene_acid_needle', 'selene_toxin_surge', 'selene_necrotic_bloom', 'selene_epidemic_wave',
+      'selene_blood_let', 'selene_crimson_siphon', 'selene_hemo_surge', 'selene_vital_extract',
+      'selene_crimson_tide', 'selene_arterial_burst', 'selene_suture_kit', 'selene_scarlet_reap',
+    ],
+    // 诺亚：声呐精准控线刷节点流 + 过载连击轨道重炮流
+    noah: [
+      'arc_chain', 'rapid_gatling', 'overclock_surge', 'combo_discharge', 'emp_storm',
+      'heavy_railgun', 'orbital_strike', 'overload_vent', 'plasma_overdrive',
+      'noah_quick_ping', 'noah_combo_shield', 'noah_turbo_relay', 'noah_overclock_blitz',
+      'noah_zero_calibration', 'noah_resonance_lock', 'noah_critical_dive', 'noah_depth_radar',
+      'noah_harmonic_shield', 'noah_nautilus_broadside', 'noah_orbital_barrage',
+    ],
+    // 赫菲斯：堡垒叠盾爆盾核爆流 + 浮游炮台自动齐射流
+    hephaestus: [
+      'cryo_barrier', 'aegis_wall', 'shield_ram', 'resonant_shell', 'cataclysm_bomb',
+      'heph_deploy_turret', 'heph_twin_drones', 'heph_turret_salvo', 'heph_turret_barrier',
+      'heph_overclock_turrets', 'heph_turret_matrix', 'heph_auto_loader', 'heph_turret_overload',
+      'heph_titanium_plate', 'heph_fortress_lock', 'heph_anvil_slam', 'heph_fortress_nova',
+      'heph_bulkhead_seal', 'heph_anvil_drop', 'heph_bastion_protocol',
+    ],
+    // 维拉：黄金压差窗口流（40%-75%）+ 高费鱼雷回响连射流
+    vela: [
+      'vela_rose_ping', 'vela_lavender_trim', 'vela_twin_dart', 'vela_echo_torpedo',
+      'vela_petal_screen', 'vela_sonar_glide', 'vela_prism_sweep', 'vela_rose_snipe',
+      'vela_echo_combo', 'vela_violet_barrage', 'vela_golden_window', 'vela_rose_salvo',
+      'vela_silk_barrier', 'vela_acoustic_pierce', 'vela_resonance_step', 'vela_phantom_torp',
+      'vela_echo_battery', 'vela_petal_execute', 'vela_lavender_symphony', 'vela_echo_cataclysm',
+    ],
+    // 奥瑞斯：相位反转横跳刷节点流 + 量子多骰重投斩杀流
+    auris: [
+      'void_lance', 'gravity_crush', 'purify_beam', 'deep_cycle',
+      'auris_phase_flick', 'auris_mirror_shift', 'auris_zero_step', 'auris_horizon_flip',
+      'auris_phase_barrier', 'auris_phase_cataclysm', 'auris_chrono_reset', 'auris_reroll_prism',
+      'auris_dice_recast', 'auris_quantum_cascade', 'auris_tri_dice_burst', 'auris_quantum_storm',
+      'auris_void_slice', 'auris_void_execute', 'auris_event_horizon', 'auris_omega_decree',
+    ],
+    // 尼克斯：主动炸炉阴阳反噬循环流 + 乾坤极性归元斩杀流
+    nyx: [
+      'nyx_yin_strike', 'nyx_yang_ward', 'nyx_taiji_push', 'nyx_furnace_spark',
+      'nyx_monochrome_arc', 'nyx_void_breath', 'nyx_ink_pierce', 'nyx_polar_flip',
+      'nyx_dual_palm', 'nyx_meditate_zero', 'nyx_yin_catalyst', 'nyx_yang_revival',
+      'nyx_bagua_array', 'nyx_overload_siphon', 'nyx_eclipse_cleave', 'nyx_dice_trigram',
+      'nyx_taiji_singularity', 'nyx_wuji_verdict', 'nyx_heaven_earth_cycle', 'nyx_omega_furnace',
+    ],
+  });
+
+  const CURATED_BLACK_MARKET_ORDER = deepFreeze([
+    'bm_pressure_lock',
+    'bm_mirror_module',
+    'bm_phase_calibrator',
+    'bm_wreck_overclock',
+    'bm_nano_welder',
+    'bm_void_capacitor',
+    'bm_deep_triage',
+    'bm_tactical_brief',
+    'bm_quantum_reroll',
+    'bm_phase_compass',
+    'bm_orbital_beacon',
+    'bm_omega_weld_core',
+  ]);
+
   function getRewardPool(options = null) {
     const owner = options && typeof options === 'object'
       ? (options.owner || options.characterId || null)
@@ -3127,8 +3195,10 @@
     if (!owner || !Object.hasOwn(CARD_OWNERS, owner)) {
       return CARD_ORDER.filter((id) => CARDS[id].rarity !== 'starter');
     }
+    if (!strict && Object.hasOwn(CURATED_CLASS_POOLS, owner)) {
+      return CURATED_CLASS_POOLS[owner];
+    }
     const ownOnly = CARD_ORDER.filter((id) => CARDS[id].rarity !== 'starter' && getCardOwner(id) === owner);
-    // Once a class has a full bespoke pool (>=24 cards), reward choices are 100% pure class cards!
     const includeShared = !strict && !(options && typeof options === 'object' && options.includeShared === false) && ownOnly.length < 24;
     if (!includeShared) return ownOnly;
     return CARD_ORDER.filter((id) => {
@@ -3186,7 +3256,7 @@
 
   function drawShopChoices(count = 3, rng = Math.random, excludeIds = []) {
     const excluded = new Set(Array.isArray(excludeIds) ? excludeIds : []);
-    const pool = BLACK_MARKET_ORDER.filter((id) => !excluded.has(id));
+    const pool = CURATED_BLACK_MARKET_ORDER.filter((id) => !excluded.has(id));
     const safeCount = Number.isFinite(count) ? count : 3;
     const n = Math.max(0, Math.min(pool.length, Math.floor(safeCount)));
     const shuffled = pool.slice();
@@ -3211,6 +3281,8 @@
     STATUS_CARDS,
     BLACK_MARKET_CARDS,
     BLACK_MARKET_ORDER,
+    CURATED_CLASS_POOLS,
+    CURATED_BLACK_MARKET_ORDER,
     CARD_ORDER,
     CARD_OWNERS,
     CARD_OWNER_MAP,

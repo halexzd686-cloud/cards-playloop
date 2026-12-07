@@ -54,7 +54,7 @@
 
   function createRunMap(act = 1, rng = Math.random) {
     const isHidden = act === HIDDEN_ACT_NUMBER;
-    const restCol = isHidden ? 4 : 8;
+    const restCol = isHidden ? 3 : 5;
     const createNode = (col, row, type = null) => ({
       id: `a${act}_c${col}_r${row}`, act, col, row, type, nextIds: [], visited: false,
     });
@@ -81,15 +81,15 @@
     for (const node of columns[restCol]) node.nextIds.push(boss.id);
 
     if (isHidden) {
-      // Compact high-pressure hidden abyss gauntlet: guaranteed elites & black market before final rest + True Boss.
+      // Compact 5-column high-pressure hidden abyss gauntlet: guaranteed elites & black market before final rest + True Boss.
       const openNodes = columns.slice(1, restCol).flat();
-      for (const type of ['elite', 'elite', 'elite', 'shop', 'event']) {
+      for (const type of ['elite', 'elite', 'shop', 'event']) {
         if (!openNodes.length) break;
         const [node] = openNodes.splice(randomIndex(openNodes.length, rng), 1);
         node.type = type;
       }
       for (const node of openNodes) {
-        node.type = randomIndex(10, rng) < 4 ? 'elite' : 'combat';
+        node.type = randomIndex(10, rng) < 5 ? 'elite' : 'combat';
       }
       return columns.flat();
     }
@@ -99,7 +99,7 @@
     const [rest] = openNodes.splice(randomIndex(openNodes.length, rng), 1);
     rest.type = 'rest';
     openNodes.push(...columns[restCol - 1]);
-    for (const type of ['shop', 'event', 'event', 'elite', 'elite']) {
+    for (const type of ['shop', 'event', 'elite', 'elite']) {
       const [node] = openNodes.splice(randomIndex(openNodes.length, rng), 1);
       node.type = type;
     }

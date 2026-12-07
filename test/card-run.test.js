@@ -73,8 +73,8 @@ test('exports the same standalone engine to CommonJS and the browser', () => {
     'getAvailableNodeIds', 'getBattleWreckageReward', 'getRemovalPrice', 'getWeldSigilFromCard',
     'loadActiveRun', 'resolveCardWithWeld', 'resolveRunEventChoice', 'saveActiveRun', 'selectMapNode',
   ]);
-  assert.equal(context.AbyssCardRun.createRunMap(1, first).length, 28);
-  assert.equal(context.AbyssCardRun.createRunMap(6, first).length, 16);
+  assert.equal(context.AbyssCardRun.createRunMap(1, first).length, 19);
+  assert.equal(context.AbyssCardRun.createRunMap(6, first).length, 13);
 });
 
 test('defines frozen metadata for five regular acts plus hidden act 6 and node types', () => {
@@ -99,7 +99,7 @@ test('defines frozen metadata for five regular acts plus hidden act 6 and node t
 
 function assertValidMap(map, act) {
   const isHidden = act === CardRun.HIDDEN_ACT_NUMBER;
-  const restCol = isHidden ? 4 : 8;
+  const restCol = isHidden ? 3 : 5;
   const totalCols = restCol + 2;
   const expectedLen = (restCol + 1) * 3 + 1;
   assert.equal(map.length, expectedLen);
@@ -113,7 +113,7 @@ function assertValidMap(map, act) {
   const middleTypes = columns.slice(1, restCol).flat().map(node => node.type);
   assert.ok(!middleTypes.includes('boss'));
   if (isHidden) {
-    assert.ok(middleTypes.filter(type => type === 'elite').length >= 3);
+    assert.ok(middleTypes.filter(type => type === 'elite').length >= 2);
     assert.ok(middleTypes.includes('shop'));
   } else {
     for (const type of ['shop', 'rest', 'event']) assert.ok(middleTypes.includes(type), type);
@@ -155,7 +155,7 @@ test('maps are seeded branching DAGs with full coverage and separated shops and 
   assert.deepEqual(map, createRunMap(1, seededRng(82)));
   assert.notDeepEqual(map, createRunMap(1, seededRng(83)));
   assert.ok(map.some(node => node.nextIds.length === 2));
-  assert.ok(map.some(node => node.col < 6 && node.nextIds.length === 1));
+  assert.ok(map.some(node => node.col < 5 && node.nextIds.length === 1));
   assert.equal(createRunMap()[0].act, 1);
 });
 
@@ -190,13 +190,13 @@ test('selects only available nodes, tracks a path to the boss and leaves old run
   }
   const chosenIds = [];
   let run = initial;
-  for (let col = 0; col < 10; col++) {
+  for (let col = 0; col < 7; col++) {
     const [id] = getAvailableNodeIds(run);
     const original = run;
     const result = selectMapNode(run, id);
     assert.equal(result.ok, true);
     assert.equal(result.node.col, col);
-    if (col === 8) assert.equal(result.node.type, 'rest');
+    if (col === 5) assert.equal(result.node.type, 'rest');
     assert.equal(result.node.visited, true);
     assert.equal(original.map.find(node => node.id === id).visited, false);
     run = freeze(result.run);
@@ -207,9 +207,9 @@ test('selects only available nodes, tracks a path to the boss and leaves old run
     assert.deepEqual(getAvailableNodeIds(run), result.node.nextIds);
     assert.equal(selectMapNode(run, id).ok, false);
   }
-  assert.equal(run.currentNodeId, 'a1_c9_r1');
+  assert.equal(run.currentNodeId, 'a1_c6_r1');
   assert.deepEqual(getAvailableNodeIds(run), []);
-  assert.equal(run.map.filter(node => node.visited).length, 10);
+  assert.equal(run.map.filter(node => node.visited).length, 7);
   assert.deepEqual(initial.completedNodeIds, []);
 
   const started = selectMapNode(initial, startIds[0]).run;

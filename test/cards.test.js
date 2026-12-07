@@ -1336,7 +1336,26 @@ test('drawShopChoices sanitizes count and defaults to 3', () => {
   assert.equal(Cards.drawShopChoices(0, makeRng(1)).length, 0);
   assert.equal(Cards.drawShopChoices(-5, makeRng(1)).length, 0);
   assert.equal(Cards.drawShopChoices(1.9, makeRng(1)).length, 1);
-  assert.equal(Cards.drawShopChoices(100, makeRng(1)).length, 25);
+  assert.equal(Cards.drawShopChoices(100, makeRng(1)).length, Cards.CURATED_BLACK_MARKET_ORDER.length);
+});
+
+test('V9.0 curated 2-archetype class pools and black market pool contain valid unique cards', () => {
+  assert.equal(Cards.CURATED_BLACK_MARKET_ORDER.length, 12);
+  assert.equal(new Set(Cards.CURATED_BLACK_MARKET_ORDER).size, 12);
+  for (const id of Cards.CURATED_BLACK_MARKET_ORDER) {
+    assert.ok(Cards.BLACK_MARKET_ORDER.includes(id), `unknown curated black market card: ${id}`);
+  }
+  for (const classId of ['selene', 'noah', 'hephaestus', 'vela', 'auris', 'nyx']) {
+    const pool = Cards.CURATED_CLASS_POOLS[classId];
+    assert.equal(pool.length, 20, `${classId} curated pool should have 20 cards`);
+    assert.equal(new Set(pool).size, 20, `${classId} curated pool should have unique cards`);
+    for (const id of pool) {
+      assert.ok(Cards.CARDS[id], `${classId} curated card missing in catalog: ${id}`);
+      assert.equal(Cards.getCardOwner(id), classId, `${id} should belong to ${classId}`);
+    }
+    const rewardPool = Cards.getRewardPool(classId);
+    assert.deepEqual(rewardPool, pool);
+  }
 });
 
 test('drawShopChoices depletes to empty when every black market card is excluded', () => {
