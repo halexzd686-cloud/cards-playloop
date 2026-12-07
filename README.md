@@ -2,7 +2,7 @@
 
 这是个在浏览器里玩的深海卡牌肉鸽，选一名干员，边打边换牌，自己挑路往下潜。打起来要盯着反应堆的侵蚀度，用卡牌和骰子把它推过刻度线，就有不耗电的技能可用。
 
-[在线试玩（PC 网页直开）](https://slaute.howard-ai.cloud) · [玩法特点](#gameplay) · [6 位干员](#crew) · [本地运行与测试](#local) · [怪物模型展厅](https://slaute.howard-ai.cloud/public/models.html) · [特效陈列台](https://slaute.howard-ai.cloud/public/vfx-gallery.html)
+[在线试玩（PC 网页直开）](https://salute.howard-ai.cloud) · [玩法特点](#gameplay) · [6 位干员](#crew) · [本地运行与测试](#local) · [怪物模型展厅](https://salute.howard-ai.cloud/public/models.html) · [特效陈列台](https://salute.howard-ai.cloud/public/vfx-gallery.html)
 
 <a name="gameplay"></a>
 
