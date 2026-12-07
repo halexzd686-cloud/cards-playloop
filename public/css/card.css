@@ -3593,15 +3593,22 @@ html, body {
   gap: 10px;
 }
 .core-rig {
-  width: 160px;
-  height: 160px;
-  margin-top: 26px;
+  width: 172px;
+  height: 172px;
+  margin-top: 22px;
   margin-bottom: 0;
   flex: none;
 }
+.core-rig .core-halo {
+  inset: 0;
+}
+.core-rig .core-svg-host {
+  width: 140px;
+  height: 140px;
+}
 .core-img {
-  width: 152px;
-  height: 156px;
+  width: 140px;
+  height: 140px;
 }
 .player-side > .core-tag {
   position: static;
@@ -3885,6 +3892,27 @@ html, body {
   z-index: 50;
   transition: opacity 120ms ease, transform 120ms ease;
 }
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.modal-footer .hud-btn,
+.modal-footer .end-turn-btn {
+  height: 42px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.modal-footer .end-turn-btn {
+  padding: 0 24px;
+  border-radius: 10px;
+}
+
 .hand-stage .protocol-card:hover:not(.dragging) .card-keyword-tip,
 .shop-item .protocol-card:hover .card-keyword-tip,
 .reward-cards .protocol-card:hover .card-keyword-tip {
