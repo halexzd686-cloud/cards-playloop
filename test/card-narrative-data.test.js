@@ -9,6 +9,9 @@ const { runInNewContext } = require('node:vm');
 const Narrative = require('../src/card-narrative-data.js');
 
 const {
+  DECREE_TIERS,
+  DECREE_CURSES,
+  DECREE_CURSE_IDS,
   DECREE_OBJECTIVE_TYPES,
   DECREES,
   DECREE_IDS,
@@ -17,27 +20,30 @@ const {
   ENDINGS,
   ENDING_ORDER,
   getDecreeDef,
+  getDecreeCurseDef,
   getDecreesForAct,
   getBlackBoxLog,
   getEndingDef,
 } = Narrative;
 
 const DECREE_CATEGORIES = ['hunt', 'protocol', 'sacrifice'];
-const DECREE_STATUS_IDS = ['overheat_warning', 'siren_whisper', 'signal_jam'];
-const ALL_ACTS = [1, 2, 3, 4];
+const DECREE_STATUS_IDS = ['status_overheat', 'status_siren_echo', 'status_jam'];
+const ALL_ACTS = [1, 2, 3, 4, 5, 6];
 
 const DECREE_KEYS = [
   'acts', 'category', 'deadlineBattles', 'desc', 'flavor', 'icon', 'id', 'name',
-  'objectiveType', 'penalty', 'penaltyDesc', 'reward', 'rewardDesc', 'targetValue',
+  'objectiveType', 'penalty', 'penaltyDesc', 'reward', 'rewardDesc', 'targetValue', 'tier', 'turnLimit',
 ].sort();
-const REWARD_KEYS = ['blackBoxSignal', 'heal', 'maxHp', 'rareCard', 'relic', 'wreckage'].sort();
-const PENALTY_KEYS = ['hp', 'markDefied', 'nextCorruption', 'statusCardId', 'wreckage'].sort();
+const REWARD_KEYS = [
+  'blackBoxSignal', 'drawPerTurnDelta', 'heal', 'maxHp', 'maxPowerDelta', 'rareCard', 'relic', 'upgradedRareCard', 'wreckage',
+].sort();
+const PENALTY_KEYS = ['curseId', 'hp', 'markDefied', 'nextCorruption', 'statusCardId', 'wreckage'].sort();
 const BLACK_BOX_KEYS = [
   'act', 'code', 'depth', 'frequency', 'id', 'speaker', 'summary', 'title', 'transcript', 'unlockHint',
 ].sort();
 const ENDING_KEYS = [
-  'accent', 'choiceHint', 'choiceLabel', 'code', 'epilogue', 'icon', 'id', 'name',
-  'quote', 'subtitle', 'unlockConditionHint',
+  'accent', 'choiceHint', 'choiceLabel', 'code', 'epilogue', 'hiddenBossFlavor', 'hiddenBossTitle', 'icon', 'id', 'name',
+  'quote', 'subtitle', 'trueEpilogue', 'unlockConditionHint',
 ].sort();
 
 const ENDING_SPECS = {
@@ -59,28 +65,34 @@ test('exports the same standalone catalog to CommonJS and the browser', () => {
   const context = {};
   runInNewContext(readFileSync(join(__dirname, '../src/card-narrative-data.js'), 'utf8'), context);
   assert.deepEqual(Object.keys(context.AbyssCardNarrativeData).sort(), [
-    'BLACK_BOX_IDS', 'BLACK_BOX_LOGS', 'DECREES', 'DECREE_IDS', 'DECREE_OBJECTIVE_TYPES',
-    'ENDINGS', 'ENDING_ORDER', 'getBlackBoxLog', 'getDecreeDef', 'getDecreesForAct', 'getEndingDef',
+    'BLACK_BOX_IDS', 'BLACK_BOX_LOGS', 'DECREES', 'DECREE_CURSES', 'DECREE_CURSE_IDS', 'DECREE_IDS',
+    'DECREE_OBJECTIVE_TYPES', 'DECREE_TIERS', 'ENDINGS', 'ENDING_ORDER',
+    'getBlackBoxLog', 'getDecreeCurseDef', 'getDecreeDef', 'getDecreesForAct', 'getEndingDef',
   ]);
 });
 
-test('DECREE_OBJECTIVE_TYPES exposes the 8 strict enum values and is deep frozen', () => {
+test('DECREE_OBJECTIVE_TYPES exposes the 10 strict enum values and is deep frozen', () => {
   assert.deepEqual(DECREE_OBJECTIVE_TYPES, [
     'kill_elite',
     'win_low_corruption',
     'win_high_corruption',
+    'win_mid_corruption',
     'win_fast',
     'win_no_damage',
+    'win_no_dice',
     'sacrifice_rare_card',
     'visit_shop_or_event',
     'trigger_virtue',
   ]);
-  assert.equal(new Set(DECREE_OBJECTIVE_TYPES).size, 8);
+  assert.equal(new Set(DECREE_OBJECTIVE_TYPES).size, 10);
   assertDeepFrozen(DECREE_OBJECTIVE_TYPES);
+  assert.equal(DECREE_CURSE_IDS.length, 6);
+  assertDeepFrozen(DECREE_CURSES);
+  assertDeepFrozen(DECREE_TIERS);
 });
 
-test('DECREES catalog has 12 valid, deep-frozen timed decree definitions', () => {
-  assert.equal(DECREE_IDS.length, 12);
+test('DECREES catalog has 15 valid, deep-frozen timed decree definitions with real status cards and curses', () => {
+  assert.equal(DECREE_IDS.length, 15);
   assert.deepEqual(DECREE_IDS, Object.keys(DECREES));
   assertDeepFrozen(DECREES);
   assertDeepFrozen(DECREE_IDS);
@@ -124,7 +136,12 @@ test('DECREES catalog has 12 valid, deep-frozen timed decree definitions', () =>
       decree.penalty.statusCardId === null || DECREE_STATUS_IDS.includes(decree.penalty.statusCardId),
       `${key} statusCardId`
     );
+    assert.ok(
+      decree.penalty.curseId === null || DECREE_CURSE_IDS.includes(decree.penalty.curseId),
+      `${key} curseId`
+    );
     assert.equal(decree.penalty.markDefied, true);
+    assert.ok(Object.hasOwn(DECREE_TIERS, decree.tier), `${key} tier`);
   }
 });
 
@@ -168,8 +185,8 @@ test('BLACK_BOX_LOGS contains exactly ABYSS-01..06 with a cohesive arc and deep-
   });
 
   const coveredActs = new Set(BLACK_BOX_LOGS.map((log) => log.act));
-  for (const act of ALL_ACTS) assert.ok(coveredActs.has(act), `black box act ${act} missing`);
-  assert.deepEqual(BLACK_BOX_LOGS.map((log) => log.act), [1, 1, 2, 2, 3, 4]);
+  for (const act of [1, 2, 3, 4, 5]) assert.ok(coveredActs.has(act), `black box act ${act} missing`);
+  assert.deepEqual(BLACK_BOX_LOGS.map((log) => log.act), [1, 1, 2, 3, 4, 5]);
 });
 
 test('ENDINGS exposes exactly 4 fates with matching codes, icons, accents and 3-part epilogues', () => {
@@ -216,6 +233,9 @@ test('getters resolve defs/ids and fall back to null or empty arrays for unknown
   assert.equal(getBlackBoxLog('ABYSS-06'), BLACK_BOX_LOGS[5]);
   assert.equal(getBlackBoxLog('nope'), null);
   assert.equal(getBlackBoxLog(null), null);
+
+  assert.equal(getDecreeCurseDef('curse_card_cap'), DECREE_CURSES.curse_card_cap);
+  assert.equal(getDecreeCurseDef('nope'), null);
 
   assert.equal(getEndingDef('truth_return'), ENDINGS.truth_return);
   assert.equal(getEndingDef('nope'), null);

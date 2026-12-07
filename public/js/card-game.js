@@ -18,6 +18,7 @@
   let battleVirtuesTriggered = 0;
   let pendingRadioLog = null;
   let decreeModalOnClose = null;
+  let pendingCleanseEvent = null;
   let radioModalOnClose = null;
   let currentArchiveTab = 'endings';
   let pendingVictoryUnlockNote = '';
@@ -135,6 +136,7 @@
   }
 
   // Full-screen Cinematic VFX Canvas
+  const enemyVfxEngine = globalThis.AbyssEnemyVfx?.createEngine?.() || null;
   const vfxCanvas = $('vfx-canvas');
   const vfxCtx = vfxCanvas.getContext('2d');
   const activeBeams = [];
@@ -492,8 +494,16 @@
 
     // 3. Staggered Enemy Turn Choreography (600ms per enemy!)
     const enemyActs = (events || []).filter((e) => e.kind === 'enemy_action');
-    const rangedKinds = new Set(['jelly', 'eel', 'jammer', 'phantom', 'splitter', 'boss_siren']);
+    const rangedKinds = new Set(['jelly', 'eel', 'jammer', 'phantom', 'splitter', 'boss_siren', 'boss_abyss_zero', 'boss_abyss_omega', 'hidden_inquisitor', 'hidden_phase_watcher']);
     let runningShield = prevPlayer ? prevPlayer.shield : 0;
+    let runningHp = prevPlayer ? prevPlayer.hp : (battle?.player?.hp || 0);
+    const maxHpForHud = prevPlayer?.maxHp || battle?.player?.maxHp || 1;
+    const syncPlayerVitalsDuringHits = (displayShield) => {
+      $('player-hp-text').textContent = `${runningHp} / ${maxHpForHud}`;
+      $('player-hp-fill').style.width = `${Math.max(0, (runningHp / Math.max(1, maxHpForHud)) * 100)}%`;
+      $('player-shield-text').textContent = String(displayShield);
+      $('core-shield-ring').hidden = displayShield <= 0;
+    };
 
     enemyActs.forEach((ev, idx) => {
       setTimeout(() => {
@@ -528,9 +538,50 @@
           const fireSingleEnemyStrike = (strikeAmt) => {
             const blocked = runningShield >= strikeAmt;
             const hpDmg = Math.max(0, strikeAmt - runningShield);
-            runningShield = Math.max(0, runningShield - strikeAmt);
+            const shieldAfter = Math.max(0, runningShield - strikeAmt);
+            runningShield = shieldAfter;
+
+            if (eEl) {
+              eEl.classList.remove('lunge');
+              void eEl.offsetWidth;
+              eEl.classList.add('lunge');
+            }
+
+            if (enemyVfxEngine) {
+              const isUlt = ev.intentKind === 'boss_tidal_maw' || ev.intentKind === 'boss_siren_song'
+                || ev.intentKind === 'titan_overheat_barrage' || ev.intentKind === 'doomsday_beam';
+              enemyVfxEngine.fireAttack({
+                templateId: tid,
+                endingRoute: eData?.endingRoute || null,
+                ePos,
+                pPos: corePos,
+                isUlt,
+                blocked,
+                onBanner: (text) => showPhaseBanner(text, 'abyss'),
+                onHit: (meta) => {
+                  if (hpDmg > 0) runningHp = Math.max(0, runningHp - hpDmg);
+                  syncPlayerVitalsDuringHits(shieldAfter);
+                  if (blocked) {
+                    spawnHexShield(corePos.x, corePos.y, '#62e8ff');
+                    spawnFloatNum(coreEl, `格挡 ${strikeAmt}!`, '#7ef6ff');
+                    audio?.playUpgrade?.();
+                  } else {
+                    coreEl.classList.remove('hit');
+                    void coreEl.offsetWidth;
+                    coreEl.classList.add('hit');
+                    spawnFloatNum(coreEl, `-${hpDmg}`, meta?.color || '#ff5c6c');
+                    triggerShake(Boolean(meta?.heavy) || hpDmg >= 14);
+                    if (meta?.flash) triggerEdgeFlash(meta.flash);
+                    audio?.playCoreHit?.();
+                  }
+                },
+              });
+              return;
+            }
 
             const deliverHit = () => {
+              if (hpDmg > 0) runningHp = Math.max(0, runningHp - hpDmg);
+              syncPlayerVitalsDuringHits(shieldAfter);
               if (blocked) {
                 spawnHexShield(corePos.x, corePos.y, '#62e8ff');
                 spawnFloatNum(coreEl, `格挡 ${strikeAmt}!`, '#7ef6ff');
@@ -1064,14 +1115,19 @@
     const hasActive = Boolean(
       (dragState && dragState.targetType === 'enemy') ||
       activeZones.length || activeBeams.length || activeProjectiles.length ||
-      activeSlashes.length || activeSparks.length || activeRings.length
+      activeSlashes.length || activeSparks.length || activeRings.length ||
+      enemyVfxEngine?.hasActive?.()
     );
     if (!hasActive) {
       if (vfxCanvasDirty) {
         vfxCtx.clearRect(0, 0, vfxStageW, vfxStageH);
         vfxCanvasDirty = false;
       }
-      requestAnimationFrame(renderVfxLoop);
+      if (enemyVfxEngine?.hasActive?.()) {
+      enemyVfxEngine.stepAndRender(vfxCtx, vfxStageW, vfxStageH, { skipClear: true });
+    }
+
+    requestAnimationFrame(renderVfxLoop);
       return;
     }
 
@@ -1423,6 +1479,10 @@
       if (rg.alpha <= 0) activeRings.splice(i, 1);
     }
 
+    if (enemyVfxEngine?.hasActive?.()) {
+      enemyVfxEngine.stepAndRender(vfxCtx, vfxStageW, vfxStageH, { skipClear: true });
+    }
+
     requestAnimationFrame(renderVfxLoop);
   }
 
@@ -1674,7 +1734,8 @@
           hpLost,
           endCorruption: battle.player.corruption || 0,
           virtuesTriggered: battleVirtuesTriggered,
-        }, { cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData });
+          diceUsed: battle.diceUsedThisBattle || 0,
+        }, { cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData, deferRewardOnCleanseOption: true });
         run = nRes.run;
         const ev = nRes.decreeEvent;
         if (ev) {
@@ -1683,29 +1744,53 @@
           if (ev.type === 'snapped') {
             narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'snapped', undefined, NarrativeData).archive;
             postHealNote += ` · 📜 命令折断【${dName}】！`;
-            if (ev.gainedRelicId) {
-              const rName = Relics?.getRelicDef?.(ev.gainedRelicId)?.name || ev.gainedRelicId;
-              postHealNote += ` 获遗物【${rName}】`;
-            }
-            if (ev.gainedCardId) {
-              const cName = Cards.getCardDef(ev.gainedCardId)?.name || ev.gainedCardId;
-              postHealNote += ` 获稀有牌《${cName}》`;
+            if (ev.awaitingCleanseChoice) {
+              pendingCleanseEvent = ev;
+              postHealNote += '（可自选净化永久诅咒或领奖）';
+            } else {
+              if (ev.gainedRelicId) {
+                const rName = Relics?.getRelicDef?.(ev.gainedRelicId)?.name || ev.gainedRelicId;
+                postHealNote += ` 获遗物【${rName}】`;
+              }
+              if (ev.gainedCardId) {
+                const cName = Cards.getCardDef(ev.gainedCardId, Boolean(ev.reward?.upgradedRareCard))?.name || ev.gainedCardId;
+                postHealNote += ` 获稀有牌《${cName}》`;
+              }
             }
             if (ev.reward?.blackBoxSignal) tryUnlockBlackBox(run.act);
-            showPhaseBanner(`📜 命令折断！【${dName}】高额奖励已发放！`, 'purify');
+            showPhaseBanner(`📜 命令折断！【${dName}】${ev.awaitingCleanseChoice ? '可选择净化诅咒或领奖！' : '高额奖励已发放！'}`, 'purify');
+            playDecreeOutcomeVfx('snapped', dName, ev.awaitingCleanseChoice ? '可在弹窗中自选净化 1 条永久诅咒或领取全额奖励！' : (dDef?.rewardDesc || '高额折断奖励已发放！'));
           } else if (ev.type === 'defied') {
             narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'defied', undefined, NarrativeData).archive;
-            postHealNote += ` · ⚠️ 命令违抗【${dName}】！暗线惩罚生效`;
-            showPhaseBanner(`⚠️ 命令违抗！【${dName}】触发深渊暗线惩罚！`, 'abyss');
+            const cDef = ev.appliedCurseId ? NarrativeData?.getDecreeCurseDef?.(ev.appliedCurseId) : null;
+            postHealNote += ` · ⚠️ 命令违抗【${dName}】！${cDef ? `永久烙印【${cDef.name}】` : '暗线惩罚生效'}`;
+            showPhaseBanner(`⚠️ 命令违抗！【${dName}】${cDef ? `永久烙印【${cDef.name}】！` : '触发深渊惩罚！'}`, 'abyss');
+            playDecreeOutcomeVfx('defied', dName, cDef ? `${cDef.icon} ${cDef.name}：${cDef.desc}` : (dDef?.penaltyDesc || '触发深渊暗线惩罚！'));
           }
         }
       }
       updateRunHud();
       if (currentNode?.type === 'boss') {
         tryUnlockBlackBox(run.act);
-        if (run.act < Run.ACTS.length) {
+        const regularCount = Run.REGULAR_ACT_COUNT || 5;
+        const hiddenActNum = Run.HIDDEN_ACT_NUMBER || 6;
+        if (run.act < regularCount) {
           pendingActAdvance = true;
           openRewardModal(gainedWreck, 'boss', postHealNote);
+        } else if (run.act === hiddenActNum) {
+          const charDef = getActiveCharDef();
+          const routeId = run.hiddenEndingRoute || 'silent_vigil';
+          const ending = NarrativeData?.getEndingDef?.(routeId) || NarrativeData?.ENDINGS?.silent_vigil;
+          if (Narrative?.recordUnlockedEnding && ending) {
+            narrativeArchive = Narrative.recordUnlockedEnding(
+              narrativeArchive,
+              ending.id,
+              { characterId: charDef.id, trueClear: true },
+              undefined,
+              NarrativeData,
+            ).archive;
+          }
+          showEndingVictoryModal(ending, { trueClear: true });
         } else {
           const charDef = getActiveCharDef();
           let unlockNote = '';
@@ -1723,7 +1808,10 @@
           }
           pendingVictoryUnlockNote = unlockNote;
           if (Narrative?.getFinalDecisionChoices) {
-            const openDecision = () => openFinalDecisionModal();
+            const openDecision = () => {
+              activeSparks.length = 0;
+              requestAnimationFrame(() => openFinalDecisionModal());
+            };
             if (pendingRadioLog) {
               const log = pendingRadioLog;
               pendingRadioLog = null;
@@ -1735,7 +1823,7 @@
             $('end-emblem').textContent = '🏆';
             $('end-kicker').hidden = true;
             $('end-epilogue-box').hidden = true;
-            $('end-title').textContent = `${charDef.title} · ${charDef.name} — 四大海域全征服！`;
+            $('end-title').textContent = `${charDef.title} · ${charDef.name} — 五大海域全征服！`;
             $('end-sub').textContent = `成功击溃初代母巢核心 ABYSS-00！最终牌组 ${run.deck.length} 张协议，持有 ${run.relicIds?.length || 0} 件深海遗物，剩余残骸 ⚙️ ${run.wreckage}。${unlockNote}`;
             $('end-modal').hidden = false;
           }
@@ -1782,6 +1870,18 @@
     let drewNewActDecree = false;
     if (pendingActAdvance) {
       pendingActAdvance = false;
+      if (Narrative?.settleUnfinishedDecreeOnActEnd) {
+        const sRes = Narrative.settleUnfinishedDecreeOnActEnd(run, {
+          cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData,
+        });
+        run = sRes.run;
+        if (sRes.decreeEvent?.type === 'defied') {
+          narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'defied', undefined, NarrativeData).archive;
+          const dDef = NarrativeData?.getDecreeDef?.(sRes.decreeEvent.decreeId);
+          const cDef = sRes.decreeEvent.appliedCurseId ? NarrativeData?.getDecreeCurseDef?.(sRes.decreeEvent.appliedCurseId) : null;
+          playDecreeOutcomeVfx('defied', dDef?.name || '深海敕令', cDef ? `${cDef.icon} ${cDef.name}：${cDef.desc}` : '跨越海域未完成敕令，触发永久诅咒！');
+        }
+      }
       run = Run.advanceToNextAct(run);
       const nextAct = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
       showPhaseBanner(`🌊 突破海域主宰 · 潜入第 ${nextAct.act} 海域 ${nextAct.name}！`, 'purify');
@@ -1801,13 +1901,22 @@
         openMapModal({ peekMode: false });
       }
     };
-    if (pendingRadioLog) {
-      const log = pendingRadioLog;
-      pendingRadioLog = null;
-      openRadioModal(log, proceedToMap);
+    const afterCleanse = () => {
+      if (pendingRadioLog) {
+        const log = pendingRadioLog;
+        pendingRadioLog = null;
+        openRadioModal(log, proceedToMap);
+        return;
+      }
+      proceedToMap();
+    };
+    if (pendingCleanseEvent && run?.narrative?.pendingCleanseDecree) {
+      const ev = pendingCleanseEvent;
+      pendingCleanseEvent = null;
+      openDecreeModal({ mode: 'cleanse', event: ev, onClose: afterCleanse });
       return;
     }
-    proceedToMap();
+    afterCleanse();
   }
 
   function openRewardModal(gainedWreck = 30, mode = 'combat', bonusNote = '', droppedRelicId = null) {
@@ -1875,10 +1984,13 @@
     const traitHtml = enemy.trait
       ? `<div class="enemy-trait-chip" title="${enemy.trait.desc}">${enemy.trait.icon} ${enemy.trait.name}</div>`
       : '';
+    const spriteHtml = globalThis.AbyssEnemySvg?.hasCustomSvg?.(enemy.templateId)
+      ? `<div class="enemy-sprite enemy-svg-host" role="img" aria-label="${enemy.name}">${globalThis.AbyssEnemySvg.renderEnemySvg(enemy.templateId, { endingRoute: enemy.endingRoute })}</div>`
+      : `<img class="enemy-sprite" src="${enemy.sprite}" alt="${enemy.name}">`;
     div.innerHTML = `
       ${enemy.isElite ? '<span class="elite-crest">☠️ 精英</span>' : ''}
       <div class="intent-badge"></div>
-      <img class="enemy-sprite" src="${enemy.sprite}" alt="${enemy.name}">
+      ${spriteHtml}
       <div class="enemy-name">${enemy.name}</div>
       ${traitHtml}
       <div class="enemy-hp-track"><div class="enemy-hp-fill"></div></div>
@@ -1913,6 +2025,7 @@
     $('shop-wreckage-text').textContent = String(run.wreckage);
     renderRelicBar();
     renderDecreeHud();
+    renderCurseBar();
   }
 
   function render({ dealAnim = false } = {}) {
@@ -1928,6 +2041,10 @@
 
     // Player buffs & self-debuffs (including Hephaestus turrets & thorns stacks)
     const pDebuffs = [];
+    const cardCap = Battle.getEffectiveCardCap ? Battle.getEffectiveCardCap(battle) : null;
+    if (cardCap != null) {
+      pDebuffs.push(`<span class="status-chip vuln" title="本回合出牌上限：最多打出 ${cardCap} 张牌">⏳ 出牌 ${player.cardsPlayedThisTurn || 0}/${cardCap}</span>`);
+    }
     if (player.turrets > 0) pDebuffs.push(`<span class="status-chip turret" title="浮游炮台：每回合末自动齐射 ${player.turrets} 发（每发 3 伤）">🔫 炮台 ×${player.turrets}</span>`);
     if (player.thorns > 0) pDebuffs.push(`<span class="status-chip thorns" title="铁壁反刺：受敌人攻击时反击 ${player.thorns} 点伤害">🌵 反刺 ×${player.thorns}</span>`);
     if (player.vulnerable > 0) pDebuffs.push(`<span class="status-chip vuln" title="受敌方伤害 +50%">易伤 ${player.vulnerable}</span>`);
@@ -2175,16 +2292,25 @@
     updateRunHud();
     const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
     $('deck-app').dataset.zone = actMeta.zone || 'shallow';
-    $('map-kicker').textContent = `🗺️ 第 ${actMeta.act} / ${Run.ACTS.length} 海域 · ${actMeta.name} (${actMeta.depth})`;
-    $('map-title').textContent = peekMode ? '3D 全息海图航线（预览模式）' : '展开全息海图 · 选择下一段潜航航线';
+    const isHidden = Boolean(actMeta.isHidden);
+    $('map-kicker').textContent = isHidden
+      ? `🕳️ 隐藏终局裂隙 · ${actMeta.name} (${actMeta.depth})`
+      : `🗺️ 第 ${actMeta.act} / ${Run.REGULAR_ACT_COUNT || 5} 海域 · ${actMeta.name} (${actMeta.depth})`;
+    $('map-title').textContent = peekMode
+      ? '3D 全息海图航线（预览模式）'
+      : isHidden
+        ? '⚠️ 终局裂隙已开启 · 迎战原初奇点 ABYSS-Ω'
+        : '展开全息海图 · 选择下一段潜航航线';
     $('map-close-btn').hidden = !peekMode;
 
     const mapNodes = Array.isArray(run.map) ? run.map : (run.map?.nodes || []);
-    const maxCol = mapNodes.reduce((m, n) => Math.max(m, n.col || 0), 7);
+    const maxCol = mapNodes.reduce((m, n) => Math.max(m, n.col || 0), 0);
     const availSet = new Set(peekMode ? [] : Run.getAvailableNodeIds(run));
     const colsWrap = $('route-cols');
     colsWrap.replaceChildren();
-    colsWrap.style.gridTemplateColumns = `repeat(${maxCol + 1}, minmax(0, 1fr))`;
+    const colCount = maxCol + 1;
+    $('route-canvas-inner').style.width = '100%';
+    colsWrap.style.gridTemplateColumns = `repeat(${colCount}, minmax(0, 1fr))`;
     const nodeElMap = new Map();
     let focusEl = null;
 
@@ -2274,8 +2400,10 @@
         run = vRes.run;
         if (vRes.decreeEvent?.type === 'snapped') {
           narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'snapped', undefined, NarrativeData).archive;
-          const dName = NarrativeData?.getDecreeDef?.(vRes.decreeEvent.decreeId)?.name || '深海命令';
+          const dDef = NarrativeData?.getDecreeDef?.(vRes.decreeEvent.decreeId);
+          const dName = dDef?.name || '深海命令';
           showPhaseBanner(`📜 命令折断！【${dName}】奖励已入库！`, 'purify');
+          playDecreeOutcomeVfx('snapped', dName, dDef?.rewardDesc || '高额折断奖励已入库！');
           if (vRes.decreeEvent.reward?.blackBoxSignal) tryUnlockBlackBox(run.act);
         }
         updateRunHud();
@@ -2758,9 +2886,13 @@
       node.type,
       Math.random,
       node.type === 'boss' ? actMeta.bossTemplateId : undefined,
+      { endingRoute: run.hiddenEndingRoute },
     );
     battleStartHp = run.hp;
     battleVirtuesTriggered = 0;
+    const narrativeMods = Narrative?.getRunNarrativeBattleModifiers
+      ? Narrative.getRunNarrativeBattleModifiers(run, NarrativeData)
+      : null;
     battle = Battle.createBattleState({
       characterId: run.characterId || 'noah',
       relicIds: run.relicIds || [],
@@ -2769,6 +2901,7 @@
       hp: run.hp,
       maxHp: run.maxHp,
       maxPower: getActiveCharDef().maxPower || 3,
+      modifiers: narrativeMods,
     });
     if (run.pendingNextBattleBuffs) {
       if (run.pendingNextBattleBuffs.shield > 0) battle.player.shield += run.pendingNextBattleBuffs.shield;
@@ -2946,11 +3079,13 @@
     selectedHandIdx = null;
     emitVfx(res.vfxEvents, { prevPlayer, nextPlayer: battle.player, prevEnemies });
     const enemyActCount = (res.vfxEvents || []).filter((e) => e.kind === 'enemy_action').length;
+    const endedImmediately = battle.phase !== 'player' && enemyActCount === 0;
+    const delayMs = endedImmediately ? 300 : Math.max(480, enemyActCount * 560 + 420);
     setTimeout(() => {
       busyTurn = false;
-      render({ dealAnim: true });
+      render({ dealAnim: battle.phase === 'player' });
       checkBattleEnd();
-    }, Math.max(520, enemyActCount * 600 + 480));
+    }, delayMs);
   });
 
   $('skip-reward-btn').addEventListener('click', () => {
@@ -3141,6 +3276,67 @@
     return res.unlockedLog;
   }
 
+  let decreeFxTimer = null;
+  function playDecreeOutcomeVfx(outcome, decreeName, detailText = '') {
+    const overlay = $('decree-fx-overlay');
+    const card = $('decree-fx-card');
+    if (!overlay || !card) return;
+    const isDefied = outcome === 'defied';
+    card.className = `decree-fx-card${isDefied ? ' is-defied' : ''}`;
+    $('decree-fx-seal').textContent = isDefied ? '🩸' : '✨';
+    $('decree-fx-kicker').textContent = isDefied ? '⚠️ 违抗深海敕令 · 永久诅咒烙印' : '✨ 深海敕令已折断 · 高额赏赐';
+    $('decree-fx-title').textContent = `【${decreeName || '深海敕令'}】`;
+    $('decree-fx-detail').textContent = detailText;
+    overlay.hidden = false;
+    overlay.style.animation = 'none';
+    card.style.animation = 'none';
+    void overlay.offsetWidth;
+    overlay.style.animation = '';
+    card.style.animation = '';
+    const stageEl = $('battle-stage');
+    if (stageEl) {
+      const cx = stageEl.clientWidth / 2;
+      const cy = stageEl.clientHeight / 2;
+      if (isDefied) {
+        triggerEdgeFlash('red');
+        $('deck-app')?.classList.remove('heavy-shaking');
+        void $('deck-app')?.offsetWidth;
+        $('deck-app')?.classList.add('heavy-shaking');
+        activeRings.push({ x: cx, y: cy, r: 16, maxR: 280, color: '#fb7185', alpha: 0.95, decay: 0.015, width: 7 });
+        spawnSparks(cx, cy, '#fb7185', 42, 1.4);
+        audio?.playBacklash?.() || audio?.playHit?.();
+      } else {
+        activeRings.push({ x: cx, y: cy, r: 18, maxR: 260, color: '#ffd166', alpha: 0.96, decay: 0.016, width: 6 });
+        activeRings.push({ x: cx, y: cy, r: 10, maxR: 180, color: '#38bdf8', alpha: 0.9, decay: 0.02, width: 4 });
+        spawnSparks(cx, cy, '#ffd166', 44, 1.35);
+        audio?.playUpgrade?.();
+      }
+    }
+    if (decreeFxTimer) clearTimeout(decreeFxTimer);
+    decreeFxTimer = setTimeout(() => { overlay.hidden = true; }, 2250);
+  }
+
+  function renderCurseBar() {
+    const bar = $('curse-bar');
+    if (!bar) return;
+    const curses = run?.narrative?.activeCurses || [];
+    const boons = run?.narrative?.boons || {};
+    const chips = [];
+    for (const cId of curses) {
+      const def = NarrativeData?.getDecreeCurseDef?.(cId);
+      if (!def) continue;
+      chips.push(`<span class="curse-pill" title="${def.desc}">${def.icon} 诅咒·${def.name}</span>`);
+    }
+    if (boons.maxPowerDelta > 0) {
+      chips.push(`<span class="boon-pill" title="敕令永久赐福：每回合最大电力上限 +${boons.maxPowerDelta}">⚡ 敕令赐福 电力+${boons.maxPowerDelta}</span>`);
+    }
+    if (boons.drawPerTurnDelta > 0) {
+      chips.push(`<span class="boon-pill" title="敕令永久赐福：每回合抽牌 +${boons.drawPerTurnDelta}">🃏 敕令赐福 抽牌+${boons.drawPerTurnDelta}</span>`);
+    }
+    bar.hidden = chips.length === 0;
+    bar.innerHTML = chips.join('');
+  }
+
   function renderDecreeHud() {
     const btn = $('decree-btn');
     const txt = $('decree-hud-text');
@@ -3172,12 +3368,16 @@
     const frame = $('decree-card-frame');
     const sacSection = $('decree-sacrifice-section');
     const sacGrid = $('decree-sacrifice-grid');
+    const cleanseSection = $('decree-cleanse-section');
+    const cleanseGrid = $('decree-cleanse-grid');
     if (!def || !frame) {
       closeDecreeModal();
       return;
     }
     const isSnapped = event?.type === 'snapped';
     const isDefied = event?.type === 'defied';
+    const awaitingCleanse = Boolean(run?.narrative?.pendingCleanseDecree) && (run?.narrative?.activeCurses?.length > 0);
+    const tierMeta = NarrativeData?.DECREE_TIERS?.[def.tier || 'bronze'] || { badge: '青铜', color: '#cd8c52' };
     const progress = event ? event.progress : (active?.progress ?? 0);
     const targetValue = event ? event.targetValue : (active?.targetValue ?? def.targetValue);
     const battlesLeft = event ? event.battlesLeft : (active?.battlesLeft ?? def.deadlineBattles);
@@ -3186,7 +3386,7 @@
     $('decree-modal-kicker').textContent = isSnapped
       ? '✨ 深海命令折断 · 指挥部高额奖赏'
       : isDefied
-        ? '⚠️ 深海命令违抗 · 深渊暗线惩罚'
+        ? '⚠️ 深海命令违抗 · 永久深渊诅咒烙印'
         : mode === 'new'
           ? `📜 第 ${run.act} 海域开场 · 限时深海命令颁布`
           : `📜 当前海域执行中 · 限时深海命令`;
@@ -3195,6 +3395,7 @@
       : isDefied
         ? `【${def.name}】已违抗！`
         : def.name;
+    $('decree-ack-btn').hidden = awaitingCleanse;
     $('decree-ack-btn').innerHTML = mode === 'new'
       ? '<strong>⚓ 接领命令 · 展开海图</strong>'
       : '<strong>确认返回</strong>';
@@ -3205,7 +3406,7 @@
         <div class="decree-card-id">
           <div class="decree-card-icon">${def.icon}</div>
           <div>
-            <h2 class="decree-card-name">${def.name}</h2>
+            <h2 class="decree-card-name">${def.name}<span class="decree-tier-badge" style="color:${tierMeta.color}">${tierMeta.badge}</span></h2>
             <p class="decree-card-flavor">「${def.flavor}」</p>
           </div>
         </div>
@@ -3226,25 +3427,74 @@
     sacSection.hidden = !canSacrifice;
     sacGrid.replaceChildren();
     if (canSacrifice) {
-      for (const inst of run.deck) {
-        const cDef = Run.resolveCardWithWeld ? Run.resolveCardWithWeld(inst, Cards) : Cards.getCardDef(inst.id, inst.upgraded);
-        if (!cDef) continue;
-        const el = createCardElement(cDef, { playable: true, upgraded: inst.upgraded, welded: inst.welded });
-        el.addEventListener('click', () => {
-          const sRes = Narrative.sacrificeCardForDecree(run, inst.uid, {
-            cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData,
+      const rareCards = run.deck.filter((inst) => Cards.getCardDef(inst.id, inst.upgraded)?.rarity === 'rare');
+      const hintEl = $('decree-sacrifice-hint');
+      if (rareCards.length === 0) {
+        if (hintEl) hintEl.textContent = '⚠️ 当前牌组尚未持有稀有卡牌，请先通过战斗奖励或黑市获取稀有牌后再来献祭。';
+      } else {
+        if (hintEl) hintEl.textContent = '🔥 点击下方一张稀有卡牌执行献祭，立即折断当前法令并领取奖励（牌组须大于 5 张）：';
+        for (const inst of rareCards) {
+          const cDef = resolveCardInst(inst);
+          if (!cDef) continue;
+          const el = createCardElement(inst, cDef, { playable: true });
+          el.addEventListener('click', () => {
+            const sRes = Narrative.sacrificeCardForDecree(run, inst.uid, {
+              cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData, deferRewardOnCleanseOption: true,
+            });
+            if (!sRes.ok) return;
+            run = sRes.run;
+            audio?.playUpgrade?.();
+            if (sRes.decreeEvent?.type === 'snapped') {
+              narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'snapped', undefined, NarrativeData).archive;
+              if (sRes.decreeEvent.reward?.blackBoxSignal) tryUnlockBlackBox(run.act);
+              playDecreeOutcomeVfx('snapped', def.name, sRes.decreeEvent.awaitingCleanseChoice ? '可选择净化 1 条永久诅咒或领取奖励！' : def.rewardDesc);
+            }
+            updateRunHud();
+            openDecreeModal({ mode: 'inspect', event: sRes.decreeEvent, onClose: decreeModalOnClose });
           });
-          if (!sRes.ok) return;
-          run = sRes.run;
-          audio?.playUpgrade?.();
-          if (sRes.decreeEvent?.type === 'snapped') {
-            narrativeArchive = Narrative.recordDecreeArchiveStat(narrativeArchive, 'snapped', undefined, NarrativeData).archive;
-            if (sRes.decreeEvent.reward?.blackBoxSignal) tryUnlockBlackBox(run.act);
-          }
-          updateRunHud();
-          openDecreeModal({ mode: 'inspect', event: sRes.decreeEvent, onClose: decreeModalOnClose });
-        });
-        sacGrid.appendChild(el);
+          sacGrid.appendChild(el);
+        }
+      }
+    }
+
+    if (cleanseSection && cleanseGrid) {
+      cleanseSection.hidden = !awaitingCleanse;
+      cleanseGrid.replaceChildren();
+      if (awaitingCleanse) {
+        for (const cId of run.narrative.activeCurses) {
+          const cDef = NarrativeData?.getDecreeCurseDef?.(cId);
+          if (!cDef) continue;
+          const cBtn = document.createElement('button');
+          cBtn.type = 'button';
+          cBtn.className = 'decree-cleanse-card';
+          cBtn.innerHTML = `<strong>💠 净化【${cDef.icon} ${cDef.name}】</strong><small>${cDef.desc}</small>`;
+          cBtn.addEventListener('click', () => {
+            const res = Narrative.resolvePendingCleanseChoice(run, { mode: 'cleanse', curseId: cId }, {
+              cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData,
+            });
+            if (!res.ok) return;
+            run = res.run;
+            audio?.playUpgrade?.();
+            showPhaseBanner(`💠 永久诅咒【${cDef.name}】已被彻底净化！`, 'purify');
+            updateRunHud();
+            closeDecreeModal();
+          });
+          cleanseGrid.appendChild(cBtn);
+        }
+        const claimBtn = $('decree-claim-reward-btn');
+        if (claimBtn) {
+          claimBtn.onclick = () => {
+            const res = Narrative.resolvePendingCleanseChoice(run, { mode: 'reward' }, {
+              cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData,
+            });
+            if (!res.ok) return;
+            run = res.run;
+            audio?.playUpgrade?.();
+            showPhaseBanner(`🎁 已领取【${def.name}】全额折断奖励！`, 'purify');
+            updateRunHud();
+            closeDecreeModal();
+          };
+        }
       }
     }
     $('decree-modal').hidden = false;
@@ -3310,7 +3560,7 @@
                   <h3>${unlocked ? def.name : '未解密结局'}</h3>
                 </div>
               </div>
-              <span class="radio-chip">${unlocked ? `已达成 ×${rec.count}` : '未解锁'}</span>
+              <span class="radio-chip">${unlocked ? `已达成 ×${rec.count}` : '未解锁'}${rec?.trueClear ? '<span class="true-ending-badge">👑 真结局</span>' : ''}</span>
             </div>
             ${unlocked
               ? `<p>${def.subtitle}</p><p class="archive-quote">「${def.quote}」</p><p class="decision-reason">最近通关干员：${charName || '未知'}</p>`
@@ -3349,53 +3599,88 @@
     grid.replaceChildren();
     for (const item of choices) {
       const def = item.ending;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'decision-card';
-      btn.style.setProperty('--ending-accent', def.accent || '#38bdf8');
-      btn.disabled = !item.unlocked;
-      btn.innerHTML = `
-        <div class="decision-card-head">
-          <strong>${def.icon} ${def.choiceLabel || def.name}</strong>
-          <span class="decision-tag">${item.recommended ? '★ 推荐命运' : item.unlocked ? '已解锁' : '🔒 未满足'}</span>
+      const card = document.createElement('div');
+      card.className = `decision-card${item.unlocked ? '' : ' is-locked'}`;
+      card.style.setProperty('--ending-accent', def.accent || '#38bdf8');
+      card.innerHTML = `
+        <div>
+          <div class="decision-card-head">
+            <strong>${def.icon} ${def.choiceLabel || def.name}</strong>
+            <span class="decision-tag">${item.recommended ? '★ 推荐命运' : item.unlocked ? '已解锁' : '🔒 未满足'}</span>
+          </div>
+          <p>${def.choiceHint || def.subtitle}</p>
+          <p class="decision-reason">${item.unlocked ? (def.hiddenBossFlavor || def.subtitle) : `解锁条件：${item.reason}`}</p>
         </div>
-        <p>${def.choiceHint || def.subtitle}</p>
-        <p class="decision-reason">${item.unlocked ? def.subtitle : `解锁条件：${item.reason}`}</p>
+        <div class="decision-card-actions">
+          <button type="button" class="decision-action-btn finish-btn" ${item.unlocked ? '' : 'disabled'}>✓ 达成常规结局</button>
+          <button type="button" class="decision-action-btn rift rift-btn" ${item.unlocked ? '' : 'disabled'}>🕳️ 潜入终局裂隙（隐藏第6海域）</button>
+        </div>
       `;
-      btn.addEventListener('click', () => {
-        const resolved = Narrative.resolveEnding(run, item.id, narrativeArchive, NarrativeData);
-        run = resolved.run;
-        const charDef = getActiveCharDef();
-        narrativeArchive = Narrative.recordUnlockedEnding(
-          narrativeArchive,
-          resolved.endingId,
-          { characterId: charDef.id },
-          undefined,
-          NarrativeData,
-        ).archive;
-        $('decision-modal').hidden = true;
-        showEndingVictoryModal(resolved.ending);
-      });
-      grid.appendChild(btn);
+      if (item.unlocked) {
+        card.querySelector('.finish-btn').addEventListener('click', () => {
+          const resolved = Narrative.resolveEnding(run, item.id, narrativeArchive, NarrativeData);
+          run = resolved.run;
+          const charDef = getActiveCharDef();
+          narrativeArchive = Narrative.recordUnlockedEnding(
+            narrativeArchive,
+            resolved.endingId,
+            { characterId: charDef.id, trueClear: false },
+            undefined,
+            NarrativeData,
+          ).archive;
+          $('decision-modal').hidden = true;
+          showEndingVictoryModal(resolved.ending, { trueClear: false });
+        });
+        card.querySelector('.rift-btn').addEventListener('click', () => {
+          const resolved = Narrative.resolveEnding(run, item.id, narrativeArchive, NarrativeData);
+          run = resolved.run;
+          if (Narrative?.settleUnfinishedDecreeOnActEnd) {
+            run = Narrative.settleUnfinishedDecreeOnActEnd(run, {
+              cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData,
+            }).run;
+          }
+          run = Run.enterHiddenAct(run, resolved.endingId);
+          $('decision-modal').hidden = true;
+          let drewHiddenDecree = false;
+          if (Narrative?.drawActDecree) {
+            const dRes = Narrative.drawActDecree(run, Math.random, NarrativeData);
+            if (dRes.ok) {
+              run = dRes.run;
+              drewHiddenDecree = true;
+            }
+          }
+          updateRunHud();
+          showPhaseBanner(`🕳️ 终局裂隙开启 · 迎战【${def.hiddenBossTitle || '原初奇点 · ABYSS-Ω'}】！`, 'abyss');
+          if (drewHiddenDecree) {
+            openDecreeModal({ mode: 'new', onClose: () => openMapModal({ peekMode: false }) });
+          } else {
+            openMapModal({ peekMode: false });
+          }
+        });
+      }
+      grid.appendChild(card);
     }
     $('decision-modal').hidden = false;
   }
 
-  function showEndingVictoryModal(ending) {
+  function showEndingVictoryModal(ending, { trueClear = false } = {}) {
     const charDef = getActiveCharDef();
-    $('end-emblem').textContent = ending.icon || '🏆';
+    $('end-emblem').textContent = trueClear ? '👑' : (ending.icon || '🏆');
     const kicker = $('end-kicker');
     if (kicker) {
       kicker.hidden = false;
-      kicker.textContent = `${ending.code} · ${charDef.title} ${charDef.name} — 四大海域全征服`;
+      kicker.textContent = trueClear
+        ? `👑 TRUE ENDING · ${ending.code} · ${charDef.title} ${charDef.name} — 终局裂隙全征服`
+        : `${ending.code} · ${charDef.title} ${charDef.name} — 五大海域全征服`;
     }
-    $('end-title').textContent = ending.name;
+    $('end-title').textContent = trueClear ? `${ending.name} · 真结局` : ending.name;
     $('end-sub').textContent = `牌组 ${run.deck.length} 张 · 遗物 ${run.relicIds?.length || 0} 件 · 残骸 ⚙️ ${run.wreckage} · 命令折断 ${run.narrative?.snappedCount || 0} / 违抗 ${run.narrative?.defiedCount || 0}${pendingVictoryUnlockNote}`;
     const box = $('end-epilogue-box');
     if (box) {
       box.hidden = false;
       box.style.setProperty('--ending-accent', ending.accent || '#38bdf8');
-      box.innerHTML = `${(ending.epilogue || []).map((p) => `<p>${p}</p>`).join('')}<p class="end-epilogue-quote">「${ending.quote || ''}」</p>`;
+      const paras = (trueClear && ending.trueEpilogue?.length) ? ending.trueEpilogue : (ending.epilogue || []);
+      box.innerHTML = `${paras.map((p) => `<p>${p}</p>`).join('')}<p class="end-epilogue-quote">「${ending.quote || ''}」</p>`;
     }
     $('end-modal').hidden = false;
   }

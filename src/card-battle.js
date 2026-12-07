@@ -135,7 +135,100 @@
         desc: '攻击前先吞噬玩家 50% 当前护盾再造成伤害！' },
       intents: [{ kind: 'heavy_attack', value: 20 }, { kind: 'attack_defend', attack: 15, defend: 12 }],
     },
+    elite_abyss_arbiter: {
+      name: '终局裁决者', sprite: 'art/sprite/enemy-giant.png', fallbackSprite: ENEMY_TEMPLATES.giant.sprite,
+      hp: 295, isElite: true, isHidden: true,
+      trait: { id: 'shield_siphon', name: '护盾虹吸', icon: '⚖️',
+        desc: '【隐藏精英】攻击前吸取玩家 50% 护盾并等额转化为额外伤害！' },
+      intents: [{ kind: 'heavy_attack', value: 24 }, { kind: 'corrupt', attack: 18, corruption: 22 },
+        { kind: 'attack_defend', attack: 20, defend: 18 }],
+    },
+    elite_singularity_hive: {
+      name: '奇点母体', sprite: 'art/sprite/enemy-jammer.png', fallbackSprite: ENEMY_TEMPLATES.jammer.sprite,
+      hp: 315, isElite: true, isHidden: true,
+      trait: { id: 'singularity_regen', name: '奇点再生', icon: '🧬',
+        desc: '【隐藏精英】每回合塞入过热与幻音；若单回合受击少于 2 次则回复 14 HP！' },
+      intents: [{ kind: 'boss_siren_song', attack: 18, corruption: 20, statusCardId: 'status_siren_echo' },
+        { kind: 'titan_overheat_barrage', attack: 20 }, { kind: 'multi_attack', value: 9, hits: 3 }],
+    },
   };
+  const HIDDEN_ENEMY_TEMPLATES = {
+    hidden_echo_wraith: {
+      name: '回响残影', sprite: 'art/sprite/enemy-phantom.png', fallbackSprite: ENEMY_TEMPLATES.phantom.sprite,
+      hp: 145, isHidden: true,
+      trait: { id: 'echo_counter', name: '回响反噬', icon: '🪞',
+        desc: '【隐藏敌】每次受到卡牌攻击时获得 4 护盾并反弹 3 点伤害！' },
+      intents: [{ kind: 'multi_attack', value: 9, hits: 2 }, { kind: 'attack_defend', attack: 16, defend: 14 }],
+    },
+    hidden_inquisitor: {
+      name: '律令审判官', sprite: 'art/sprite/enemy-jammer.png', fallbackSprite: ENEMY_TEMPLATES.jammer.sprite,
+      hp: 155, isHidden: true,
+      trait: { id: 'decree_tax', name: '审判律令', icon: '📜',
+        desc: '【隐藏敌】攻击塞入《信号干扰》，并压制玩家下回合最多只能打出 4 张牌！' },
+      intents: [{ kind: 'corrupt', attack: 16, corruption: 18 }, { kind: 'heavy_attack', value: 22 }],
+    },
+    hidden_phase_watcher: {
+      name: '双相观测体', sprite: 'art/sprite/enemy-aegis.png', fallbackSprite: ENEMY_TEMPLATES.aegis.sprite,
+      hp: 160, isHidden: true,
+      trait: { id: 'phase_barrier', name: '双相护幕', icon: '👁️',
+        desc: '【隐藏敌】玩家侵蚀 <50% 时受直接伤害 -35%；≥50% 时每回合额外 +12 护盾！' },
+      intents: [{ kind: 'attack_defend', attack: 17, defend: 12 }, { kind: 'heavy_attack', value: 24 }],
+    },
+  };
+  const OMEGA_ASPECTS = Object.freeze({
+    truth_return: Object.freeze({
+      name: '审判方舟 · ABYSS-Ω',
+      trait: Object.freeze({
+        id: 'omega_ark', name: '归航裁决态', icon: '🌅',
+        desc: '【真结局 BOSS】开场 60 护盾，有盾时反伤 4 点；≤50% HP 开启灭口炮击！',
+      }),
+      bonusShield: 60,
+      phase2Intents: [
+        Object.freeze({ kind: 'boss_charge', defend: 28 }),
+        Object.freeze({ kind: 'boss_tidal_maw', value: 38, stunnedValue: 14 }),
+        Object.freeze({ kind: 'multi_attack', value: 12, hits: 3 }),
+      ],
+    }),
+    abyss_assimilation: Object.freeze({
+      name: '原初母巢 · ABYSS-Ω',
+      trait: Object.freeze({
+        id: 'omega_hive', name: '同化胎动态', icon: '🌀',
+        desc: '【真结局 BOSS】高额侵蚀潮汐与双重塞牌；≤50% HP 每回合额外吞噬 8 HP 与 +12% 侵蚀！',
+      }),
+      bonusShield: 35,
+      phase2Intents: [
+        Object.freeze({ kind: 'boss_siren_song', attack: 22, corruption: 26, statusCardId: 'status_siren_echo' }),
+        Object.freeze({ kind: 'titan_overheat_barrage', attack: 24 }),
+        Object.freeze({ kind: 'corrupt', attack: 20, corruption: 24 }),
+      ],
+    }),
+    machine_ascension: Object.freeze({
+      name: '铁律主脑 · ABYSS-Ω',
+      trait: Object.freeze({
+        id: 'omega_mainframe', name: '飞升奇点态', icon: '⚙️',
+        desc: '【真结局 BOSS】每逢偶数回合压制玩家下回合最多出 4 张牌，并释放过热弹幕！',
+      }),
+      bonusShield: 50,
+      phase2Intents: [
+        Object.freeze({ kind: 'titan_overheat_barrage', attack: 24 }),
+        Object.freeze({ kind: 'boss_charge', defend: 30 }),
+        Object.freeze({ kind: 'heavy_attack', value: 34 }),
+      ],
+    }),
+    silent_vigil: Object.freeze({
+      name: '无名守门人 · ABYSS-Ω',
+      trait: Object.freeze({
+        id: 'omega_vigil', name: '静默潮汐态', icon: '⚓',
+        desc: '【真结局 BOSS】常驻 25% 减伤外壳；蓄力灭世潮汐若未破盾将造成 48 点毁灭伤害！',
+      }),
+      bonusShield: 45,
+      phase2Intents: [
+        Object.freeze({ kind: 'boss_charge', defend: 32 }),
+        Object.freeze({ kind: 'boss_tidal_maw', value: 48, stunnedValue: 16 }),
+        Object.freeze({ kind: 'attack_defend', attack: 24, defend: 20 }),
+      ],
+    }),
+  });
   const BOSS_TEMPLATES = {
     boss_leviathan: ENEMY_TEMPLATES.boss_leviathan,
     boss_siren: ENEMY_TEMPLATES.boss_siren,
@@ -148,18 +241,40 @@
         { kind: 'heavy_attack', value: 22 }],
       phase2Intents: [{ kind: 'titan_overheat_barrage', attack: 18 }, { kind: 'heavy_attack', value: 26 }],
     },
+    boss_warden: {
+      name: '铁律巨像 · 反应堆守卫', sprite: 'art/sprite/boss-leviathan.png',
+      fallbackSprite: ENEMY_TEMPLATES.boss_leviathan.sprite, hp: 360, isBoss: true,
+      trait: { id: 'reactor_bastion', name: '铁律壁垒', icon: '🏛️',
+        desc: '高甲守卫！有盾时反伤 3 点；≤50% HP 启动双联超载炮并塞入《反应堆过热》！' },
+      intents: [{ kind: 'boss_charge', defend: 22 }, { kind: 'boss_tidal_maw', value: 30, stunnedValue: 12 },
+        { kind: 'attack_defend', attack: 18, defend: 16 }],
+      phase2Intents: [{ kind: 'titan_overheat_barrage', attack: 22 }, { kind: 'multi_attack', value: 11, hits: 3 },
+        { kind: 'boss_charge', defend: 26 }],
+    },
     boss_abyss_zero: {
       name: 'ABYSS-00 · 初代母巢核心', sprite: 'art/sprite/boss-siren.png',
-      fallbackSprite: ENEMY_TEMPLATES.boss_siren.sprite, hp: 420, isBoss: true,
+      fallbackSprite: ENEMY_TEMPLATES.boss_siren.sprite, hp: 440, isBoss: true,
       trait: { id: 'abyss_law', name: '深渊法则', icon: '🌌',
         desc: '终极主宰！≤50% HP 二阶段发动侵蚀潮；玩家每次释放节点技能对其反炸 15 点真伤！' },
-      intents: [{ kind: 'corrupt', attack: 15, corruption: 18 }, { kind: 'attack_defend', attack: 16, defend: 16 },
-        { kind: 'multi_attack', value: 9, hits: 2 }],
-      phase2Intents: [{ kind: 'boss_siren_song', attack: 16, corruption: 24, statusCardId: 'status_siren_echo' },
-        { kind: 'boss_charge', defend: 22 }, { kind: 'boss_tidal_maw', value: 32, stunnedValue: 12 }],
+      intents: [{ kind: 'corrupt', attack: 16, corruption: 18 }, { kind: 'attack_defend', attack: 18, defend: 16 },
+        { kind: 'multi_attack', value: 10, hits: 2 }],
+      phase2Intents: [{ kind: 'boss_siren_song', attack: 18, corruption: 24, statusCardId: 'status_siren_echo' },
+        { kind: 'boss_charge', defend: 24 }, { kind: 'boss_tidal_maw', value: 34, stunnedValue: 12 }],
+    },
+    boss_abyss_omega: {
+      name: '原初奇点 · ABYSS-Ω', sprite: 'art/sprite/boss-siren.png',
+      fallbackSprite: ENEMY_TEMPLATES.boss_siren.sprite, hp: 560, isBoss: true, isHidden: true,
+      trait: { id: 'omega_vigil', name: '奇点形态', icon: '🕳️',
+        desc: '终局裂隙真 BOSS！会根据所选结局觉醒专属终局形态与二阶段毁灭协议！' },
+      intents: [{ kind: 'corrupt', attack: 20, corruption: 20 }, { kind: 'multi_attack', value: 11, hits: 3 },
+        { kind: 'attack_defend', attack: 22, defend: 22 }],
+      phase2Intents: [{ kind: 'boss_charge', defend: 30 }, { kind: 'boss_tidal_maw', value: 44, stunnedValue: 16 },
+        { kind: 'boss_siren_song', attack: 22, corruption: 26, statusCardId: 'status_siren_echo' }],
     },
   };
-  const ALL_ENEMY_TEMPLATES = Object.freeze({ ...ENEMY_TEMPLATES, ...ELITE_TEMPLATES, ...BOSS_TEMPLATES });
+  const ALL_ENEMY_TEMPLATES = Object.freeze({
+    ...ENEMY_TEMPLATES, ...HIDDEN_ENEMY_TEMPLATES, ...ELITE_TEMPLATES, ...BOSS_TEMPLATES,
+  });
   for (const template of Object.values(ALL_ENEMY_TEMPLATES)) {
     template.intents.forEach(Object.freeze);
     Object.freeze(template.intents);
@@ -171,6 +286,7 @@
     Object.freeze(template);
   }
   Object.freeze(ENEMY_TEMPLATES);
+  Object.freeze(HIDDEN_ENEMY_TEMPLATES);
   Object.freeze(ELITE_TEMPLATES);
   Object.freeze(BOSS_TEMPLATES);
 
@@ -309,13 +425,16 @@
 
   const LEGACY_BOSS_IDS = ['boss_leviathan', 'boss_siren'];
   const ENEMY_IDS = Object.keys(ENEMY_TEMPLATES).filter(id => !LEGACY_BOSS_IDS.includes(id));
+  const HIDDEN_ENEMY_IDS = Object.keys(HIDDEN_ENEMY_TEMPLATES);
   const ELITE_IDS_BY_ACT = [
     ['elite_furnace_crab', 'elite_volt_matriarch'],
     ['elite_bone_swarm', 'elite_void_eye'],
     ['elite_dreadnought', 'elite_twin_wraiths'],
     ['elite_abyss_weaver', 'elite_void_maw'],
+    ['elite_abyss_weaver', 'elite_void_maw'],
+    ['elite_abyss_arbiter', 'elite_singularity_hive'],
   ];
-  const BOSS_IDS_BY_ACT = [undefined, 'boss_siren', 'boss_titan', 'boss_abyss_zero'];
+  const BOSS_IDS_BY_ACT = [undefined, 'boss_siren', 'boss_titan', 'boss_warden', 'boss_abyss_zero', 'boss_abyss_omega'];
 
   function randomIndex(length, rng) {
     const sample = rng();
@@ -323,44 +442,61 @@
     return Math.max(0, Math.min(length - 1, index));
   }
 
-  function createEncounter(act = 1, type = 'combat', rng = Math.random, forcedBossId) {
-    const stage = Math.min(4, Math.max(1, Math.trunc(act) || 1));
+  function createEncounter(act = 1, type = 'combat', rng = Math.random, forcedBossId, opts = {}) {
+    const stage = Math.min(6, Math.max(1, Math.trunc(act) || 1));
     const actIndex = stage - 1;
+    const isHiddenAct = stage === 6;
     let templateIds;
     let shield;
     if (type === 'boss') {
       const bossId = Object.hasOwn(BOSS_TEMPLATES, forcedBossId) ? forcedBossId : BOSS_IDS_BY_ACT[actIndex];
       templateIds = [bossId ?? LEGACY_BOSS_IDS[randomIndex(LEGACY_BOSS_IDS.length, rng)]];
-      shield = [0, 0, 30, 40][actIndex];
+      shield = [0, 0, 30, 36, 44, 50][actIndex];
     } else if (type === 'elite') {
       const pool = ELITE_IDS_BY_ACT[actIndex];
       const eliteId = pool[randomIndex(pool.length, rng)];
       templateIds = eliteId === 'elite_twin_wraiths' ? [eliteId, eliteId] : [eliteId];
-      shield = [0, 0, 16, 24][actIndex];
+      shield = [0, 0, 16, 22, 26, 30][actIndex];
+    } else if (isHiddenAct) {
+      templateIds = Array.from({ length: 2 }, () => HIDDEN_ENEMY_IDS[randomIndex(HIDDEN_ENEMY_IDS.length, rng)]);
+      shield = 18;
     } else {
-      const count = type === 'combat' ? [1, 2, 2, 3][actIndex] : 1;
+      const count = type === 'combat' ? [1, 2, 2, 3, 3, 2][actIndex] : 1;
       templateIds = Array.from({ length: count }, () => ENEMY_IDS[randomIndex(ENEMY_IDS.length, rng)]);
-      shield = [0, 0, 6, 10][actIndex];
+      shield = [0, 0, 6, 10, 12, 18][actIndex];
     }
 
-    const hpScale = [1.0, 1.45, 2.15, 3.1][actIndex];
-    const damageScale = [1.0, 1.25, 1.55, 1.9][actIndex];
+    const hpScale = [1.0, 1.45, 2.05, 2.65, 3.25, 1.0][actIndex];
+    const damageScale = [1.0, 1.25, 1.5, 1.75, 2.0, 1.0][actIndex];
     return templateIds.map((templateId, index) => {
       const { hp: baseHp, sprite, fallbackSprite, ...template } = ALL_ENEMY_TEMPLATES[templateId];
-      const fixedStats = template.isElite || template.isBoss;
+      const fixedStats = template.isElite || template.isBoss || template.isHidden;
       const hp = fixedStats ? baseHp : Math.round(baseHp * hpScale);
       const intents = template.intents.map(intent => {
         if (fixedStats || intent.kind === 'defend') return { ...intent };
         if ('attack' in intent) return { ...intent, attack: Math.round(intent.attack * damageScale) };
         return { ...intent, value: Math.round(intent.value * damageScale) };
       });
-      const name = templateId === 'elite_twin_wraiths' ? `${template.name}·${index === 0 ? '左' : '右'}` : template.name;
+      let name = templateId === 'elite_twin_wraiths' ? `${template.name}·${index === 0 ? '左' : '右'}` : template.name;
+      let trait = { ...template.trait };
+      let phase2Intents = template.phase2Intents?.map(intent => ({ ...intent }));
+      let enemyShield = shield;
+      let endingRoute = null;
+      if (templateId === 'boss_abyss_omega') {
+        const routeKey = Object.hasOwn(OMEGA_ASPECTS, opts?.endingRoute) ? opts.endingRoute : 'silent_vigil';
+        const aspect = OMEGA_ASPECTS[routeKey];
+        endingRoute = routeKey;
+        name = aspect.name;
+        trait = { ...aspect.trait };
+        phase2Intents = aspect.phase2Intents.map(intent => ({ ...intent }));
+        enemyShield = aspect.bonusShield;
+      }
       return {
         ...template, id: `${templateId}-${index + 1}`, templateId, name, sprite: fallbackSprite ?? sprite,
-        trait: { ...template.trait }, phase: 1, hasSplit: false, charged: false,
+        trait, phase: 1, hasSplit: false, charged: false, endingRoute, hitsTakenThisTurn: 0,
         isBoss: type === 'boss', act: stage,
-        phase2Intents: template.phase2Intents?.map(intent => ({ ...intent })),
-        hp, maxHp: hp, shield, vulnerable: 0, weak: 0, burn: 0,
+        phase2Intents,
+        hp, maxHp: hp, shield: enemyShield, vulnerable: 0, weak: 0, burn: 0,
         intents, intentIndex: 0, intent: intents[0],
       };
     });
@@ -500,7 +636,10 @@
     }
     for (const enemy of state.enemies) {
       if (enemy.trait?.id === 'regen_swarm') enemy.hitByAoeThisTurn = false;
+      enemy.hitsTakenThisTurn = 0;
     }
+    state.turnCardCap = state.nextTurnCardCap ?? null;
+    state.nextTurnCardCap = null;
     let drawCount = state.drawPerTurn;
     if (hasRelic(state, 'relic_abyss_heart') && player.corruption >= RESONANCE_THRESHOLD) {
       drawCount += 1;
@@ -521,11 +660,31 @@
   }
 
   function createBattleState({
-    deck = [], enemies = [], characterId = 'noah', relicIds = [], maxHp, hp, maxPower, drawPerTurn = 5, rng = Math.random,
+    deck = [], enemies = [], characterId = 'noah', relicIds = [], maxHp, hp, maxPower, drawPerTurn = 5,
+    modifiers = null, rng = Math.random,
   } = {}) {
     const charDef = resolveCharacterDef(characterId);
     const resolvedMaxHp = maxHp ?? charDef.maxHp;
-    const resolvedMaxPower = maxPower ?? charDef.maxPower;
+    const modPowerDelta = Number(modifiers?.maxPowerDelta) || 0;
+    const modDrawDelta = Number(modifiers?.drawPerTurnDelta) || 0;
+    const modDiceDelta = Number(modifiers?.diceCountDelta) || 0;
+    const modCardCap = Number.isInteger(modifiers?.maxCardsPerTurn) && modifiers.maxCardsPerTurn > 0
+      ? modifiers.maxCardsPerTurn : null;
+    const modShieldMult = Number.isFinite(modifiers?.shieldMultiplier) && modifiers.shieldMultiplier > 0
+      ? modifiers.shieldMultiplier : 1;
+    const modStartCorruption = Math.max(0, Number(modifiers?.startCorruptionBonus) || 0);
+
+    const baseMaxPower = maxPower ?? charDef.maxPower;
+    const resolvedMaxPower = modPowerDelta < 0
+      ? Math.max(2, baseMaxPower + modPowerDelta)
+      : baseMaxPower + modPowerDelta;
+    const resolvedDrawPerTurn = modDrawDelta < 0
+      ? Math.max(3, drawPerTurn + modDrawDelta)
+      : drawPerTurn + modDrawDelta;
+    const baseDiceIds = Array.isArray(charDef.diceIds) ? [...charDef.diceIds] : [];
+    const diceCount = Math.max(1, baseDiceIds.length + modDiceDelta);
+    const resolvedDiceIds = baseDiceIds.slice(0, diceCount);
+
     const drawPile = normalizeDeck(deck);
     shuffle(drawPile, rng);
     const state = {
@@ -537,28 +696,46 @@
       resonanceDamageMult: charDef.resonanceDamageMult,
       rerollsPerTurn: charDef.rerollsPerTurn,
       virtueNodes: getCharacterVirtues(charDef.id),
-      diceIds: charDef.diceIds,
+      diceIds: resolvedDiceIds,
+      maxCardsPerTurn: modCardCap,
+      turnCardCap: null,
+      nextTurnCardCap: null,
+      shieldMultiplier: modShieldMult,
+      diceUsedThisBattle: 0,
       player: {
         hp: Math.max(0, Math.min(hp ?? resolvedMaxHp, resolvedMaxHp)), maxHp: resolvedMaxHp,
         shield: 0, power: resolvedMaxPower, maxPower: resolvedMaxPower,
-        corruption: 0, vulnerable: 0, weak: 0, cardsPlayedThisTurn: 0,
+        corruption: Math.min(95, modStartCorruption), vulnerable: 0, weak: 0, cardsPlayedThisTurn: 0,
         turrets: 0, thorns: 0,
       },
       enemies: enemies.map((enemy, index) => {
         const intents = (enemy.intents ?? (enemy.intent ? [enemy.intent] : [])).map(intent => ({ ...intent }));
         const intentIndex = intents.length ? (enemy.intentIndex ?? 0) % intents.length : 0;
         return {
-          id: `enemy-${index + 1}`, maxHp: enemy.hp, shield: 0, vulnerable: 0, weak: 0, burn: 0,
+          id: `enemy-${index + 1}`, maxHp: enemy.hp, shield: 0, vulnerable: 0, weak: 0, burn: 0, hitsTakenThisTurn: 0,
           ...enemy, intents, intentIndex, intent: intents[intentIndex] ?? null,
         };
       }),
-      phase: 'player', turn: 1, drawPerTurn,
+      phase: 'player', turn: 1, drawPerTurn: resolvedDrawPerTurn,
       drawPile, hand: [], discardPile: [], exhaustPile: [], vfxEvents: [],
     };
     startPlayerTurn(state, rng);
     applyBattleStartRelics(state, rng);
     updatePhase(state);
     return state;
+  }
+
+  function getEffectiveCardCap(state) {
+    const perm = Number.isInteger(state?.maxCardsPerTurn) && state.maxCardsPerTurn > 0 ? state.maxCardsPerTurn : null;
+    const temp = Number.isInteger(state?.turnCardCap) && state.turnCardCap > 0 ? state.turnCardCap : null;
+    if (perm != null && temp != null) return Math.min(perm, temp);
+    return perm ?? temp;
+  }
+
+  function gainPlayerShield(state, rawAmount) {
+    const amount = Math.max(0, Math.round(rawAmount * (state.shieldMultiplier ?? 1)));
+    state.player.shield += amount;
+    return amount;
   }
 
   function copyForAction(state) {
@@ -597,6 +774,10 @@
 
   function validatePlay(state, handIndex, targetEnemyId, catalog) {
     if (state.phase !== 'player') return { reason: 'battle-ended' };
+    const cardCap = getEffectiveCardCap(state);
+    if (cardCap != null && (state.player.cardsPlayedThisTurn || 0) >= cardCap) {
+      return { reason: 'card-limit-reached' };
+    }
     const card = Number.isInteger(handIndex) ? state.hand[handIndex] : null;
     if (!card) return { reason: 'invalid-card' };
     const def = resolveCard(card, catalog);
@@ -637,6 +818,8 @@
     enemy.weak = 0;
     if (enemy.templateId === 'boss_leviathan') enemy.shield += 16;
     if (enemy.templateId === 'boss_siren') enemy.shield += 12;
+    if (enemy.templateId === 'boss_warden') enemy.shield += 24;
+    if (enemy.templateId === 'boss_abyss_omega') enemy.shield += 30;
     enemy.intents = enemy.phase2Intents;
     enemy.intentIndex = 0;
     enemy.intent = enemy.intents[0];
@@ -652,10 +835,13 @@
       enemy.hp = Math.max(0, enemy.hp - amount);
     } else {
       if (trait === 'phase_shift' && state.turn % 2 === 1) amount = Math.round(amount * 0.6);
+      if (trait === 'phase_barrier' && state.player.corruption < RESONANCE_THRESHOLD) amount = Math.round(amount * 0.65);
+      if (trait === 'omega_vigil') amount = Math.round(amount * 0.75);
       if (trait === 'void_mirror' && state.player.corruption >= RESONANCE_THRESHOLD) amount = Math.round(amount * 1.4);
       if (trait === 'titan_meltdown' && enemy.phase >= 2) amount = Math.round(amount * 1.25);
       takeDamage(enemy, amount);
     }
+    if (amount > 0) enemy.hitsTakenThisTurn = (enemy.hitsTakenThisTurn || 0) + 1;
     if (trait === 'regen_swarm' && aoe && amount > 0) enemy.hitByAoeThisTurn = true;
     const shieldBroken = hadShield && enemy.shield === 0;
     const furnaceBurst = shieldBroken && trait === 'furnace_shell' && enemy.hp > 0;
@@ -671,8 +857,13 @@
     if (furnaceBurst) {
       state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '💥 外壳爆裂 -14 & 眩晕!' });
     }
-    const thorns = trait === 'thorns' && hadShield ? 3
+    const thorns = (trait === 'thorns' || trait === 'reactor_bastion') && hadShield ? 3
+      : trait === 'omega_ark' && hadShield ? 4
+      : trait === 'echo_counter' && fromCard ? 3
       : trait === 'volt_film' && fromCard && enemy.filmStacks > 0 ? 2 : 0;
+    if (trait === 'echo_counter' && fromCard && amount > 0 && enemy.hp > 0) {
+      enemy.shield += 4;
+    }
     if (thorns > 0 && amount > 0) {
       takeDamage(state.player, thorns);
       state.vfxEvents.push({ kind: 'thorns', enemyId: enemy.id, amount: thorns });
@@ -836,7 +1027,7 @@
         attackEnemy(state, target, Math.round(player.shield * effect.mult), def.vfx, { fromCard });
         break;
       case 'shield':
-        player.shield += value;
+        gainPlayerShield(state, value);
         break;
       case 'gain_turrets':
         player.turrets = Math.min(MAX_TURRETS, (player.turrets || 0) + value);
@@ -846,7 +1037,7 @@
         fireTurrets(state, value || 4, rng, { target: def.target === 'enemy' ? target : undefined });
         break;
       case 'shield_per_turret':
-        player.shield += value * (player.turrets || 0);
+        gainPlayerShield(state, value * (player.turrets || 0));
         break;
       case 'gain_thorns':
         player.thorns = (player.thorns || 0) + value;
@@ -857,15 +1048,15 @@
         if (effect.cap !== undefined) player.shield = Math.min(player.shield, effect.cap);
         break;
       case 'shield_per_card_played':
-        player.shield += (effect.base || 0) + (effect.perCard || 2) * (player.cardsPlayedThisTurn || 0);
+        gainPlayerShield(state, (effect.base || 0) + (effect.perCard || 2) * (player.cardsPlayedThisTurn || 0));
         break;
       case 'shield_if_pure':
-        player.shield += player.corruption < RESONANCE_THRESHOLD ? effect.pure : effect.base;
+        gainPlayerShield(state, player.corruption < RESONANCE_THRESHOLD ? effect.pure : effect.base);
         break;
       case 'purify_to_shield': {
         const actual = Math.min(player.corruption, effect.purify);
         player.corruption -= actual;
-        player.shield += Math.floor(actual / 10) * effect.shieldPerTen;
+        gainPlayerShield(state, Math.floor(actual / 10) * effect.shieldPerTen);
         break;
       }
       case 'draw':
@@ -897,6 +1088,7 @@
         const unusedDice = state.dice.filter(die => !die.used);
         for (const die of unusedDice) {
           if (!effect.keepUnused) die.used = true;
+          state.diceUsedThisBattle = (state.diceUsedThisBattle || 0) + 1;
           applyEffects(state, { ...die.face, target: 'all' }, undefined, rng);
         }
         if (unusedDice.length > 0) state.vfxEvents.push({ kind: 'dice_burst', count: unusedDice.length });
@@ -1099,6 +1291,7 @@
     const die = state.dice[dieIndex];
     next.dice = [...state.dice];
     next.dice[dieIndex] = { ...die, used: true };
+    next.diceUsedThisBattle = (next.diceUsedThisBattle || 0) + 1;
     applyEffects(next, { ...die.face, target: 'all' }, undefined, rng);
     if (hasRelic(next, 'relic_auris_astrolabe') && !next.relicState?.firstDieUsedThisTurn) {
       next.relicState.firstDieUsedThisTurn = true;
@@ -1135,6 +1328,14 @@
       enemy.hp = Math.min(enemy.maxHp, enemy.hp + 10);
       enemy.bonusAttack = (enemy.bonusAttack ?? 0) + 3;
       state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🦴 再生 +10 HP & 攻击+3!' });
+    }
+    if (trait === 'singularity_regen' && (enemy.hitsTakenThisTurn || 0) < 2) {
+      enemy.hp = Math.min(enemy.maxHp, enemy.hp + 14);
+      state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🧬 奇点再生 +14 HP!' });
+    }
+    if (trait === 'phase_barrier' && state.player.corruption >= RESONANCE_THRESHOLD) {
+      enemy.shield += 12;
+      state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '👁️ 双相护幕 +12 护盾!' });
     }
     const intent = enemy.intent;
     if (!intent) return;
@@ -1192,6 +1393,12 @@
       state.player.shield = Math.floor(state.player.shield / 2);
       state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🦷 吞噬护盾!' });
     }
+    if (trait === 'shield_siphon' && attackAmount > 0 && state.player.shield > 0) {
+      const stolen = Math.floor(state.player.shield / 2);
+      state.player.shield -= stolen;
+      attackAmount += stolen;
+      state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: `⚖️ 护盾虹吸 +${stolen} 伤害!` });
+    }
     if (state.passiveId === 'bastion_turret' && attackAmount > 0 && state.player.shield > 0) {
       hitEnemy(state, enemy, 4, 'laser');
       state.vfxEvents.push({
@@ -1220,8 +1427,21 @@
     if (trait === 'furnace_shell' || intent.kind === 'titan_overheat_barrage') addStatusCards(state, 'status_overheat');
 
     if (trait === 'bio_toxin' && attackAmount > 0) addCorruption(state, 8);
-    if (trait === 'signal_jam' || (trait === 'shock_leak' && attackAmount !== undefined)) {
+    if (trait === 'signal_jam' || trait === 'decree_tax' || (trait === 'shock_leak' && attackAmount !== undefined)) {
       addStatusCards(state, 'status_jam');
+    }
+    if (trait === 'decree_tax') {
+      state.nextTurnCardCap = state.nextTurnCardCap == null ? 4 : Math.min(state.nextTurnCardCap, 4);
+      state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '📜 审判律令 · 下回合限出4牌!' });
+    }
+    if (trait === 'omega_mainframe' && state.turn % 2 === 0) {
+      state.nextTurnCardCap = state.nextTurnCardCap == null ? 4 : Math.min(state.nextTurnCardCap, 4);
+      state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '⚙️ 铁律主脑 · 下回合限出4牌!' });
+    }
+    if (trait === 'omega_hive' && enemy.phase >= 2) {
+      state.player.hp = Math.max(0, state.player.hp - 8);
+      addCorruption(state, 12);
+      state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🌀 胎动吞噬 -8 HP / +12% 侵蚀!' });
     }
     if (trait === 'carapace' && enemy.hp > 0 && enemy.shield === 0) enemy.shield += 3;
     if (trait === 'soul_bond') {
@@ -1232,7 +1452,8 @@
       }
     }
     if (state.turn % 2 === 0 && enemy.hp > 0 && enemy.isBoss &&
-        (enemy.act >= 3 || enemy.templateId === 'boss_titan' || enemy.templateId === 'boss_abyss_zero')) {
+        (enemy.act >= 3 || enemy.templateId === 'boss_titan' || enemy.templateId === 'boss_warden' ||
+          enemy.templateId === 'boss_abyss_zero' || enemy.templateId === 'boss_abyss_omega')) {
       enemy.bonusAttack = (enemy.bonusAttack ?? 0) + 2;
       state.vfxEvents.push({ kind: 'elite_trigger', enemyId: enemy.id, label: '🔥 深海狂压 · 攻击+2!' });
     }
@@ -1315,7 +1536,8 @@
   }
 
   const API = {
-    ENEMY_TEMPLATES, ELITE_TEMPLATES, BOSS_TEMPLATES, createEncounter, createBattleState, canPlayCard, playCard, endPlayerTurn,
+    ENEMY_TEMPLATES, HIDDEN_ENEMY_TEMPLATES, ELITE_TEMPLATES, BOSS_TEMPLATES, OMEGA_ASPECTS,
+    createEncounter, createBattleState, canPlayCard, getEffectiveCardCap, playCard, endPlayerTurn,
     getEffectiveCardCost, VIRTUE_NODES, activateVirtue, DICE_CATALOG, playDie, rerollDie,
   };
   globalThis.AbyssCardBattle = API;

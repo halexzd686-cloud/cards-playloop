@@ -84,6 +84,7 @@ test('initializes independent run state and upgrades runs created before the nar
   const second = createNarrativeRunState();
   assert.deepEqual(upgraded.narrative, {
     activeDecree: null, decreeHistory: [], snappedCount: 0, defiedCount: 0,
+    activeCurses: [], boons: { maxPowerDelta: 0, drawPerTurnDelta: 0 }, pendingCleanseDecree: null,
     unlockedBlackBoxIdsRun: [],
     battleMetrics: {
       totalBattles: 0, highCorruptionBattles: 0, lowCorruptionBattles: 0,
@@ -99,19 +100,19 @@ test('initializes independent run state and upgrades runs created before the nar
   }
 });
 
-test('runs standalone with all eight objectives, six logs, and four endings', () => {
+test('runs standalone with all ten objectives, six logs, and four endings', () => {
   const context = {};
   runInNewContext(source, context);
   const api = context.AbyssCardNarrative;
-  const objectives = Array.from({ length: 8 }, (_, index) => {
-    const result = api.drawActDecree(makeRun({ act: 4 }), () => index / 8);
+  const objectives = Array.from({ length: 10 }, (_, index) => {
+    const result = api.drawActDecree(makeRun({ act: 4 }), () => index / 10);
     assert.ok(result.ok);
     assert.equal(result.run.narrative.activeDecree.battlesLeft, 3);
     return result.decree.objectiveType;
   });
   assert.deepEqual(objectives, [
-    'kill_elite', 'win_low_corruption', 'win_high_corruption', 'win_fast', 'win_no_damage',
-    'sacrifice_rare_card', 'visit_shop_or_event', 'trigger_virtue',
+    'kill_elite', 'win_low_corruption', 'win_high_corruption', 'win_mid_corruption', 'win_fast', 'win_no_damage',
+    'win_no_dice', 'sacrifice_rare_card', 'visit_shop_or_event', 'trigger_virtue',
   ]);
   assert.deepEqual(Array.from(api.getFinalDecisionChoices(makeRun()), choice => choice.ending.id), ENDING_IDS);
   let { run, archive } = { run: makeRun(), archive: api.getDefaultArchive() };
@@ -160,7 +161,7 @@ test('draws only eligible decrees and prefers an unused decree across acts', () 
   } }), zero, dataApi);
   assert.equal(draw.decree, second);
   assert.deepEqual(draw.run.narrative.activeDecree, {
-    id: second.id, act: 2, battlesLeft: 4, maxBattles: 4, progress: 0, targetValue: 2, status: 'active',
+    id: second.id, act: 2, tier: 'bronze', battlesLeft: 4, maxBattles: 4, progress: 0, targetValue: 2, status: 'active',
   });
   assert.equal(draw.run.narrative.decreeHistory.length, 1);
   assert.deepEqual(drawActDecree(draw.run, zero, dataApi), { ok: false, run: draw.run, decree: null });
@@ -182,17 +183,20 @@ test('reuses eligible decrees when exhausted and guards against second draws aft
 
 for (const [objective, misses, hits] of [
   ['kill_elite', { nodeType: 'boss' }, { nodeType: 'elite' }],
-  ['win_low_corruption', { endCorruption: 50 }, { endCorruption: 49 }],
-  ['win_high_corruption', { endCorruption: 49 }, { endCorruption: 50 }],
+  ['win_low_corruption', { endCorruption: 40 }, { endCorruption: 39 }],
+  ['win_high_corruption', { endCorruption: 69 }, { endCorruption: 70 }],
+  ['win_mid_corruption', { endCorruption: 30 }, { endCorruption: 55 }],
   ['win_fast', { turns: 5 }, { turns: 4 }],
   ['win_no_damage', { hpLost: 1 }, { hpLost: 0 }],
+  ['win_no_dice', { diceUsed: 1 }, { diceUsed: 0 }],
 ]) {
   test(`${objective} evaluates the right battle condition and can snap on the deadline`, () => {
     const { def, run, opts } = startDecree(objective, { deadlineBattles: 2 });
     const first = recordBattleOutcome(run, { ...victory, ...misses }, opts);
     assert.deepEqual(first.decreeEvent, {
-      type: 'progress', decreeId: def.id, progress: 0, targetValue: 1, battlesLeft: 1,
+      type: 'progress', decreeId: def.id, tier: 'bronze', progress: 0, targetValue: 1, battlesLeft: 1,
       gainedRelicId: null, gainedCardId: null, reward: null, penalty: null,
+      appliedCurseId: null, canCleanseCurse: false, awaitingCleanseChoice: false,
     });
     const second = recordBattleOutcome(first.run, { ...victory, ...hits }, opts);
     assert.equal(second.decreeEvent.type, 'snapped');
@@ -276,8 +280,9 @@ test('snap rewards heal, grow HP, add unowned relics, and prefer a rare class re
   assert.deepEqual(result.run.relicIds, ['relic_noah_compass', 'relic_crimson_coral']);
   assert.deepEqual(result.run.deck.at(-1), { uid: 'run_8', id: 'rare_reward', upgraded: false, welded: null });
   assert.deepEqual(result.decreeEvent, {
-    type: 'snapped', decreeId: def.id, progress: 1, targetValue: 1, battlesLeft: 3,
+    type: 'snapped', decreeId: def.id, tier: 'bronze', progress: 1, targetValue: 1, battlesLeft: 3,
     gainedRelicId: 'relic_crimson_coral', gainedCardId: 'rare_reward', reward, penalty: null,
+    appliedCurseId: null, canCleanseCurse: false, awaitingCleanseChoice: false,
   });
 });
 
@@ -328,8 +333,9 @@ test('defiance clamps HP and wreckage, preserves buffs, and adds a recognized st
   assert.equal(outcome.run.narrative.defiedCount, 1);
   assert.deepEqual(outcome.run.narrative.decreeHistory, [{ id: def.id, act: 1, outcome: 'defied' }]);
   assert.deepEqual(outcome.decreeEvent, {
-    type: 'defied', decreeId: def.id, progress: 0, targetValue: 1, battlesLeft: 0,
+    type: 'defied', decreeId: def.id, tier: 'bronze', progress: 0, targetValue: 1, battlesLeft: 0,
     gainedRelicId: null, gainedCardId: null, reward: null, penalty,
+    appliedCurseId: null, canCleanseCurse: false, awaitingCleanseChoice: false,
   });
   assert.equal(recordBattleOutcome(outcome.run, victory, opts).run.narrative.defiedCount, 1);
 });
@@ -365,7 +371,7 @@ test('shop and event visits advance the proper objective without using a battle'
 
 test('a sacrifice removes only the selected card and can snap a decree out of battle', () => {
   const { run, opts } = startDecree('sacrifice_rare_card', { reward: { heal: 5 } });
-  const result = sacrificeCardForDecree(run, 'run_1', { ...opts, cardsApi: Cards });
+  const result = sacrificeCardForDecree(run, 'run_1', opts);
   assert.equal(result.ok, true);
   assert.equal(result.sacrificedCardId, 'pulse_shot');
   assert.equal(result.decreeEvent.type, 'snapped');
@@ -498,8 +504,8 @@ test('archive sanitization removes invalid IDs and unsafe entries and normalizes
   assert.deepEqual(sanitizeArchive(raw, DATA), {
     unlockedBlackBoxIds: ['abyss_02', 'abyss_01'],
     unlockedEndings: {
-      truth_return: { count: 2, firstCharacterId: 'noah', lastCharacterId: 'selene', lastUnlockedAt: 100 },
-      silent_vigil: { count: 1, firstCharacterId: null, lastCharacterId: null, lastUnlockedAt: 0 },
+      truth_return: { count: 2, trueClear: false, trueClearCount: 0, firstCharacterId: 'noah', lastCharacterId: 'selene', lastUnlockedAt: 100 },
+      silent_vigil: { count: 1, trueClear: false, trueClearCount: 0, firstCharacterId: null, lastCharacterId: null, lastUnlockedAt: 0 },
     },
     totalSnapped: 10, totalDefied: 0,
   });
@@ -521,7 +527,7 @@ test('archive record helpers persist deduplicated logs, ending counts, and decre
   }, storage, DATA);
   assert.equal(secondEnding.ok, true);
   assert.deepEqual(secondEnding.archive.unlockedEndings.truth_return, {
-    count: 2, firstCharacterId: 'noah', lastCharacterId: 'selene', lastUnlockedAt: 200,
+    count: 2, trueClear: false, trueClearCount: 0, firstCharacterId: 'noah', lastCharacterId: 'selene', lastUnlockedAt: 200,
   });
   assert.equal(firstEnding.archive.unlockedEndings.truth_return.count, 1);
   const snapped = recordDecreeArchiveStat(secondEnding.archive, 'snapped', storage, DATA);
@@ -566,4 +572,63 @@ test('storage helpers tolerate missing, malformed, and inaccessible storage', ()
   runInNewContext(source, context);
   assert.equal(JSON.stringify(context.AbyssCardNarrative.loadNarrativeArchive()), JSON.stringify(defaults));
   assert.equal(context.AbyssCardNarrative.saveNarrativeArchive(raw).ok, false);
+});
+
+test('defying a decree inflicts a permanent curse that aggregates into battle modifiers and can be cleansed by snapping a high-tier decree', () => {
+  const NarrativeData = require('../src/card-narrative-data.js');
+  const cursedDef = makeDecree('kill_elite', {
+    deadlineBattles: 1,
+    tier: 'silver',
+    penalty: { hp: -10, curseId: 'curse_card_cap', statusCardId: 'status_jam', markDefied: true },
+  });
+  const silverDef = makeDecree('win_no_damage', {
+    id: 'test_silver_cleanse',
+    acts: [2],
+    deadlineBattles: 2,
+    tier: 'silver',
+    reward: { wreckage: 120, maxPowerDelta: 1 },
+  });
+  const dataApi = { ...NarrativeData, DECREES: { [cursedDef.id]: cursedDef, [silverDef.id]: silverDef } };
+  const drawn = drawActDecree(makeRun({ act: 1 }), zero, dataApi);
+  const defied = recordBattleOutcome(drawn.run, { ...victory, nodeType: 'combat' }, { dataApi, cardsApi: Cards });
+  assert.equal(defied.decreeEvent.type, 'defied');
+  assert.equal(defied.decreeEvent.appliedCurseId, 'curse_card_cap');
+  assert.deepEqual(defied.run.narrative.activeCurses, ['curse_card_cap']);
+  assert.equal(Narrative.getRunNarrativeBattleModifiers(defied.run, dataApi).maxCardsPerTurn, 3);
+
+  const act2Run = { ...defied.run, act: 2 };
+  const drawn2 = drawActDecree(act2Run, zero, dataApi);
+  const snapped = recordBattleOutcome(drawn2.run, victory, { dataApi, deferRewardOnCleanseOption: true });
+  assert.equal(snapped.decreeEvent.type, 'snapped');
+  assert.equal(snapped.decreeEvent.awaitingCleanseChoice, true);
+  assert.ok(snapped.run.narrative.pendingCleanseDecree);
+
+  const cleansed = Narrative.resolvePendingCleanseChoice(snapped.run, { mode: 'cleanse', curseId: 'curse_card_cap' }, { dataApi });
+  assert.equal(cleansed.ok, true);
+  assert.deepEqual(cleansed.run.narrative.activeCurses, []);
+  assert.equal(cleansed.run.narrative.pendingCleanseDecree, null);
+  assert.equal(Narrative.getRunNarrativeBattleModifiers(cleansed.run, dataApi).maxCardsPerTurn, null);
+
+  const rewarded = Narrative.resolvePendingCleanseChoice(snapped.run, { mode: 'reward' }, { dataApi });
+  assert.equal(rewarded.ok, true);
+  assert.equal(rewarded.run.wreckage, snapped.run.wreckage + 120);
+  assert.equal(Narrative.getRunNarrativeBattleModifiers(rewarded.run, dataApi).maxPowerDelta, 1);
+});
+
+test('sacrificeCardForDecree enforces rare rarity when cardsApi is provided and settles unfinished decrees on act end', () => {
+  const { run, opts } = startDecree('sacrifice_rare_card', { deadlineBattles: 3, penalty: { curseId: 'curse_power_drain' } });
+  const nonRareReject = sacrificeCardForDecree(run, 'run_0', { ...opts, cardsApi: Cards });
+  assert.equal(nonRareReject.ok, false);
+
+  const rareId = Cards.getRewardPool({ characterId: 'noah' }).find(id => Cards.getCardDef(id)?.rarity === 'rare');
+  assert.ok(rareId);
+  const runWithRare = { ...run, deck: [...run.deck, { uid: 'run_rare', id: rareId, upgraded: false, welded: null }] };
+  const accepted = sacrificeCardForDecree(runWithRare, 'run_rare', { ...opts, cardsApi: Cards });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.sacrificedCardId, rareId);
+
+  const settled = Narrative.settleUnfinishedDecreeOnActEnd(run, { ...opts, cardsApi: Cards });
+  assert.equal(settled.decreeEvent.type, 'defied');
+  assert.equal(settled.run.narrative.activeDecree, null);
+  assert.deepEqual(settled.run.narrative.activeCurses, ['curse_power_drain']);
 });

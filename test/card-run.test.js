@@ -66,26 +66,29 @@ test('exports the same standalone engine to CommonJS and the browser', () => {
   const context = {};
   runInNewContext(readFileSync(join(__dirname, '../src/card-run.js'), 'utf8'), context);
   assert.deepEqual(Object.keys(context.AbyssCardRun).sort(), [
-    'ACTS', 'NODE_TYPES', 'RUN_EVENTS', 'WELD_SIGILS', 'addRunRelic', 'advanceToNextAct',
+    'ACTS', 'HIDDEN_ACT_NUMBER', 'NODE_TYPES', 'REGULAR_ACT_COUNT', 'RUN_EVENTS', 'WELD_SIGILS', 'addRunRelic', 'advanceToNextAct',
     'applyEliteBonusUpgrade', 'applyPostBattleRelicHeal', 'applyRestHeal',
     'applyRestUpgrade', 'applyRestWeld', 'buyShopCard', 'buyShopHeal', 'buyShopRelic', 'buyShopRemoveCard',
-    'createRunMap', 'createRunState', 'createShopInventory', 'drawEliteRelicReward', 'drawRunEvent',
+    'createRunMap', 'createRunState', 'createShopInventory', 'drawEliteRelicReward', 'drawRunEvent', 'enterHiddenAct',
     'getAvailableNodeIds', 'getBattleWreckageReward', 'getRemovalPrice', 'getWeldSigilFromCard',
     'resolveCardWithWeld', 'resolveRunEventChoice', 'selectMapNode',
   ]);
-  assert.equal(context.AbyssCardRun.createRunMap(1, first).length, 22);
+  assert.equal(context.AbyssCardRun.createRunMap(1, first).length, 28);
+  assert.equal(context.AbyssCardRun.createRunMap(6, first).length, 16);
 });
 
-test('defines frozen metadata for all four acts and node types', () => {
+test('defines frozen metadata for five regular acts plus hidden act 6 and node types', () => {
   assert.deepEqual(ACTS, [
-    { act: 1, name: '浅海前哨', depth: '200m → 1000m', zone: 'shallow', bossTemplateId: 'boss_leviathan' },
-    { act: 2, name: '暮光暗流', depth: '1000m → 3000m', zone: 'twilight', bossTemplateId: 'boss_siren' },
-    { act: 3, name: '午夜海沟', depth: '3000m → 6000m', zone: 'midnight', bossTemplateId: 'boss_titan' },
-    { act: 4, name: '绝对深渊', depth: '6000m+', zone: 'abyss', bossTemplateId: 'boss_abyss_zero' },
+    { act: 1, name: '浅海前哨', depth: '200m → 1000m', zone: 'shallow', bossTemplateId: 'boss_leviathan', isHidden: false },
+    { act: 2, name: '暮光暗流', depth: '1000m → 2500m', zone: 'twilight', bossTemplateId: 'boss_siren', isHidden: false },
+    { act: 3, name: '午夜海沟', depth: '2500m → 4500m', zone: 'midnight', bossTemplateId: 'boss_titan', isHidden: false },
+    { act: 4, name: '沉没反应堆', depth: '4500m → 6500m', zone: 'reactor', bossTemplateId: 'boss_warden', isHidden: false },
+    { act: 5, name: '绝对深渊', depth: '6500m → 9000m', zone: 'abyss', bossTemplateId: 'boss_abyss_zero', isHidden: false },
+    { act: 6, name: '终局裂隙 · 里深渊', depth: '∞ · 奇点深渊', zone: 'hidden_abyss', bossTemplateId: 'boss_abyss_omega', isHidden: true },
   ]);
   assertDeepFrozen(ACTS);
   assertDeepFrozen(NODE_TYPES);
-  assert.ok(ACTS.slice(0, 2).every(act => Battle.ENEMY_TEMPLATES[act.bossTemplateId]));
+  assert.ok(ACTS.every(act => Battle.BOSS_TEMPLATES[act.bossTemplateId]));
   assert.deepEqual(Object.keys(NODE_TYPES).sort(), ['boss', 'combat', 'elite', 'event', 'rest', 'shop']);
   for (const [id, type] of Object.entries(NODE_TYPES)) {
     assert.deepEqual(Object.keys(type).sort(), ['desc', 'icon', 'id', 'name']);
@@ -95,21 +98,30 @@ test('defines frozen metadata for all four acts and node types', () => {
 });
 
 function assertValidMap(map, act) {
-  assert.equal(map.length, 22);
+  const isHidden = act === CardRun.HIDDEN_ACT_NUMBER;
+  const restCol = isHidden ? 4 : 8;
+  const totalCols = restCol + 2;
+  const expectedLen = (restCol + 1) * 3 + 1;
+  assert.equal(map.length, expectedLen);
   const byId = new Map(map.map(node => [node.id, node]));
   assert.equal(byId.size, map.length);
-  const columns = Array.from({ length: 8 }, (_, col) => map.filter(node => node.col === col));
+  const columns = Array.from({ length: totalCols }, (_, col) => map.filter(node => node.col === col));
   for (const [col, nodes] of columns.entries()) {
-    assert.deepEqual(nodes.map(node => node.row).sort(), col === 7 ? [1] : [0, 1, 2]);
+    assert.deepEqual(nodes.map(node => node.row).sort(), col === restCol + 1 ? [1] : [0, 1, 2]);
   }
   assert.ok(columns[0].every(node => node.type === 'combat'));
-  const middleTypes = columns.slice(1, 6).flat().map(node => node.type);
+  const middleTypes = columns.slice(1, restCol).flat().map(node => node.type);
   assert.ok(!middleTypes.includes('boss'));
-  for (const type of ['shop', 'rest', 'event']) assert.ok(middleTypes.includes(type), type);
-  assert.ok(middleTypes.filter(type => type === 'elite').length >= 2);
-  assert.ok(columns[6].every(node => node.type === 'rest'));
+  if (isHidden) {
+    assert.ok(middleTypes.filter(type => type === 'elite').length >= 3);
+    assert.ok(middleTypes.includes('shop'));
+  } else {
+    for (const type of ['shop', 'rest', 'event']) assert.ok(middleTypes.includes(type), type);
+    assert.ok(middleTypes.filter(type => type === 'elite').length >= 2);
+  }
+  assert.ok(columns[restCol].every(node => node.type === 'rest'));
 
-  const [boss] = columns[7];
+  const [boss] = columns[restCol + 1];
   assert.equal(boss.type, 'boss');
   assert.deepEqual(boss.nextIds, []);
   for (const node of map) {
@@ -118,15 +130,15 @@ function assertValidMap(map, act) {
     assert.equal(node.act, act);
     assert.equal(node.visited, false);
     assert.ok(Object.hasOwn(NODE_TYPES, node.type));
-    if (node.col < 6) assert.ok(node.nextIds.length >= 1 && node.nextIds.length <= 2);
-    if (node.col === 6) assert.deepEqual(node.nextIds, [boss.id]);
+    if (node.col < restCol) assert.ok(node.nextIds.length >= 1 && node.nextIds.length <= 2);
+    if (node.col === restCol) assert.deepEqual(node.nextIds, [boss.id]);
     assert.equal(new Set(node.nextIds).size, node.nextIds.length);
     for (const id of node.nextIds) {
       const next = byId.get(id);
       assert.ok(next, id);
       assert.equal(next.col, node.col + 1);
       assert.ok(Math.abs(next.row - node.row) <= 1);
-      if (node.type === 'shop' || node.type === 'rest') assert.notEqual(next.type, node.type);
+      if (!isHidden && (node.type === 'shop' || node.type === 'rest')) assert.notEqual(next.type, node.type);
     }
     if (node.col > 0) {
       assert.ok(columns[node.col - 1].some(prev => prev.nextIds.includes(node.id)), node.id);
@@ -160,7 +172,7 @@ test('creates run instances with exact defaults and preserves existing upgrades 
       { uid: 'run_1', id: 'pulse_shot', upgraded: false, welded: null },
     ],
     map: createRunMap(1, first), currentNodeId: null, completedNodeIds: [],
-    seenEventIds: [], pendingNextBattleBuffs: { shield: 0, corruption: 0 }, status: 'map',
+    seenEventIds: [], pendingNextBattleBuffs: { shield: 0, corruption: 0 }, hiddenEndingRoute: null, status: 'map',
   });
   assert.notEqual(run.deck[0], deck[0]);
   const custom = makeRun({ act: 2, hp: 32, maxHp: 100, wreckage: 0 });
@@ -177,13 +189,13 @@ test('selects only available nodes, tracks a path to the boss and leaves old run
   }
   const chosenIds = [];
   let run = initial;
-  for (let col = 0; col < 8; col++) {
+  for (let col = 0; col < 10; col++) {
     const [id] = getAvailableNodeIds(run);
     const original = run;
     const result = selectMapNode(run, id);
     assert.equal(result.ok, true);
     assert.equal(result.node.col, col);
-    if (col === 6) assert.equal(result.node.type, 'rest');
+    if (col === 8) assert.equal(result.node.type, 'rest');
     assert.equal(result.node.visited, true);
     assert.equal(original.map.find(node => node.id === id).visited, false);
     run = freeze(result.run);
@@ -194,9 +206,9 @@ test('selects only available nodes, tracks a path to the boss and leaves old run
     assert.deepEqual(getAvailableNodeIds(run), result.node.nextIds);
     assert.equal(selectMapNode(run, id).ok, false);
   }
-  assert.equal(run.currentNodeId, 'a1_c7_r1');
+  assert.equal(run.currentNodeId, 'a1_c9_r1');
   assert.deepEqual(getAvailableNodeIds(run), []);
-  assert.equal(run.map.filter(node => node.visited).length, 8);
+  assert.equal(run.map.filter(node => node.visited).length, 10);
   assert.deepEqual(initial.completedNodeIds, []);
 
   const started = selectMapNode(initial, startIds[0]).run;
@@ -207,13 +219,13 @@ test('selects only available nodes, tracks a path to the boss and leaves old run
   assert.equal(selectMapNode(visitedRun, visited).ok, false);
 });
 
-test('advances through all four acts with fresh maps and rounded, capped healing', () => {
+test('advances through all five regular acts and enters hidden act 6 on demand', () => {
   let run = {
     ...makeRun({ maxHp: 82, wreckage: 113 }),
     seenEventIds: ['sunken_armory'], pendingNextBattleBuffs: { shield: 12, corruption: 15 },
     removalCount: 2,
   };
-  for (const [act, hp, healedHp] of [[2, 44, 73], [3, 80, 82], [4, 20, 49]]) {
+  for (const [act, hp, healedHp] of [[2, 44, 73], [3, 80, 82], [4, 20, 49], [5, 30, 59]]) {
     const [startId] = getAvailableNodeIds(run);
     const previous = freeze(selectMapNode({ ...run, hp }, startId).run);
     assert.equal(previous.currentNodeId, startId);
@@ -225,6 +237,11 @@ test('advances through all four acts with fresh maps and rounded, capped healing
   }
   const noRoll = () => assert.fail('The final act should consume no RNG');
   assert.equal(advanceToNextAct(run, noRoll), run);
+  const hidden = CardRun.enterHiddenAct({ ...run, hp: 20 }, 'truth_return', last);
+  assert.equal(hidden.act, 6);
+  assert.equal(hidden.hiddenEndingRoute, 'truth_return');
+  assert.equal(hidden.hp, 61);
+  assertValidMap(hidden.map, 6);
 });
 
 test('awards deterministic integer wreckage within both inclusive battle ranges', () => {

@@ -9,11 +9,16 @@
     return value;
   }
 
+  const REGULAR_ACT_COUNT = 5;
+  const HIDDEN_ACT_NUMBER = 6;
+
   const ACTS = deepFreeze([
-    { act: 1, name: '浅海前哨', depth: '200m → 1000m', zone: 'shallow', bossTemplateId: 'boss_leviathan' },
-    { act: 2, name: '暮光暗流', depth: '1000m → 3000m', zone: 'twilight', bossTemplateId: 'boss_siren' },
-    { act: 3, name: '午夜海沟', depth: '3000m → 6000m', zone: 'midnight', bossTemplateId: 'boss_titan' },
-    { act: 4, name: '绝对深渊', depth: '6000m+', zone: 'abyss', bossTemplateId: 'boss_abyss_zero' },
+    { act: 1, name: '浅海前哨', depth: '200m → 1000m', zone: 'shallow', bossTemplateId: 'boss_leviathan', isHidden: false },
+    { act: 2, name: '暮光暗流', depth: '1000m → 2500m', zone: 'twilight', bossTemplateId: 'boss_siren', isHidden: false },
+    { act: 3, name: '午夜海沟', depth: '2500m → 4500m', zone: 'midnight', bossTemplateId: 'boss_titan', isHidden: false },
+    { act: 4, name: '沉没反应堆', depth: '4500m → 6500m', zone: 'reactor', bossTemplateId: 'boss_warden', isHidden: false },
+    { act: 5, name: '绝对深渊', depth: '6500m → 9000m', zone: 'abyss', bossTemplateId: 'boss_abyss_zero', isHidden: false },
+    { act: 6, name: '终局裂隙 · 里深渊', depth: '∞ · 奇点深渊', zone: 'hidden_abyss', bossTemplateId: 'boss_abyss_omega', isHidden: true },
   ]);
 
   const NODE_TYPES = deepFreeze({
@@ -48,7 +53,8 @@
   }
 
   function createRunMap(act = 1, rng = Math.random) {
-    const restCol = 6;
+    const isHidden = act === HIDDEN_ACT_NUMBER;
+    const restCol = isHidden ? 4 : 8;
     const createNode = (col, row, type = null) => ({
       id: `a${act}_c${col}_r${row}`, act, col, row, type, nextIds: [], visited: false,
     });
@@ -74,12 +80,26 @@
     }
     for (const node of columns[restCol]) node.nextIds.push(boss.id);
 
+    if (isHidden) {
+      // Compact high-pressure hidden abyss gauntlet: guaranteed elites & black market before final rest + True Boss.
+      const openNodes = columns.slice(1, restCol).flat();
+      for (const type of ['elite', 'elite', 'elite', 'shop', 'event']) {
+        if (!openNodes.length) break;
+        const [node] = openNodes.splice(randomIndex(openNodes.length, rng), 1);
+        node.type = type;
+      }
+      for (const node of openNodes) {
+        node.type = randomIndex(10, rng) < 4 ? 'elite' : 'combat';
+      }
+      return columns.flat();
+    }
+
     // Reserve the early rest stop before adding the column that leads to mandatory rest stops.
     const openNodes = columns.slice(1, restCol - 1).flat();
     const [rest] = openNodes.splice(randomIndex(openNodes.length, rng), 1);
     rest.type = 'rest';
     openNodes.push(...columns[restCol - 1]);
-    for (const type of ['shop', 'event', 'elite', 'elite']) {
+    for (const type of ['shop', 'event', 'event', 'elite', 'elite']) {
       const [node] = openNodes.splice(randomIndex(openNodes.length, rng), 1);
       node.type = type;
     }
@@ -147,6 +167,7 @@
       completedNodeIds: [],
       seenEventIds: [],
       pendingNextBattleBuffs: { shield: 0, corruption: 0 },
+      hiddenEndingRoute: null,
       status: 'map',
     };
   }
@@ -177,12 +198,25 @@
   }
 
   function advanceToNextAct(run, rng = Math.random) {
-    if (run.act >= ACTS.length) return run;
+    if (run.act >= REGULAR_ACT_COUNT) return run;
     const act = run.act + 1;
     return {
       ...run,
       act,
       hp: changeHp(run, Math.round(run.maxHp * 0.35)),
+      map: createRunMap(act, rng),
+      currentNodeId: null,
+      completedNodeIds: [],
+    };
+  }
+
+  function enterHiddenAct(run, endingRoute = 'silent_vigil', rng = Math.random) {
+    const act = HIDDEN_ACT_NUMBER;
+    return {
+      ...run,
+      act,
+      hiddenEndingRoute: endingRoute || 'silent_vigil',
+      hp: changeHp(run, Math.round(run.maxHp * 0.5)),
       map: createRunMap(act, rng),
       currentNodeId: null,
       completedNodeIds: [],
@@ -549,8 +583,8 @@
   }
 
   const API = {
-    ACTS, NODE_TYPES, createRunMap, createRunState, getAvailableNodeIds, selectMapNode,
-    advanceToNextAct, getBattleWreckageReward, applyEliteBonusUpgrade, getRemovalPrice, createShopInventory, buyShopCard,
+    ACTS, REGULAR_ACT_COUNT, HIDDEN_ACT_NUMBER, NODE_TYPES, createRunMap, createRunState, getAvailableNodeIds, selectMapNode,
+    advanceToNextAct, enterHiddenAct, getBattleWreckageReward, applyEliteBonusUpgrade, getRemovalPrice, createShopInventory, buyShopCard,
     buyShopRelic, buyShopHeal, buyShopRemoveCard, addRunRelic, drawEliteRelicReward, applyPostBattleRelicHeal,
     RUN_EVENTS, drawRunEvent, resolveRunEventChoice,
     WELD_SIGILS, getWeldSigilFromCard, applyRestHeal, applyRestUpgrade, applyRestWeld, resolveCardWithWeld,

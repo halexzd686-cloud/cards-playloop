@@ -631,6 +631,8 @@ html, body {
   place-items: center;
   background: rgba(2, 10, 18, 0.88);
 }
+#decree-modal, #radio-modal { z-index: 50; }
+#archive-modal { z-index: 65; }
 .modal-panel {
   width: min(92vw, 680px);
   padding: 26px 28px;
@@ -1030,7 +1032,7 @@ html, body {
 
 /* Branching Route Chart with 3D Holographic Unrolling Scroll */
 .map-panel {
-  width: min(96vw, 1220px);
+  width: min(96vw, 1340px);
   padding: 20px 24px 16px;
   text-align: left;
   background: radial-gradient(circle at 50% 45%, rgba(6, 26, 42, 0.72), rgba(2, 10, 18, 0.88));
@@ -1060,12 +1062,17 @@ html, body {
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 2;
-  width: 84%;
+  width: 86%;
   height: 78%;
   overflow: hidden;
-  padding: 12px 18px;
+  padding: 12px 14px;
   transform-style: preserve-3d;
   transition: opacity 280ms ease;
+}
+.route-scroll-viewport::-webkit-scrollbar { height: 6px; }
+.route-scroll-viewport::-webkit-scrollbar-thumb {
+  background: rgba(98, 232, 255, 0.42);
+  border-radius: 999px;
 }
 .route-scroll-viewport.unrolling {
   animation: scrollReveal 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -1076,7 +1083,7 @@ html, body {
 }
 .route-canvas-inner {
   position: relative;
-  width: 100%;
+  min-width: 100%;
   height: 100%;
 }
 .route-svg {
@@ -1090,8 +1097,9 @@ html, body {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 6px;
   align-items: center;
   height: 100%;
 }
@@ -1105,8 +1113,8 @@ html, body {
 }
 .route-node {
   position: relative;
-  width: 76px;
-  padding: 8px 4px;
+  width: 68px;
+  padding: 7px 4px;
   border-radius: 12px;
   border: 1.5px solid rgba(130, 175, 195, 0.35);
   background: rgba(6, 22, 36, 0.86);
@@ -1141,7 +1149,7 @@ html, body {
 }
 .route-node.available:hover { transform: translateY(-4px) scale(1.08); }
 .route-node.is-boss {
-  width: 96px;
+  width: 82px;
   border-color: rgba(255, 92, 108, 0.72);
   color: #ffd0db;
 }
@@ -2770,3 +2778,311 @@ html, body {
   color: #f8fafc !important;
 }
 
+
+/* ===== V8.6 Permanent Decree Curses, Boons, Cleanse UI & Hidden Abyss Theme ===== */
+.curse-bar {
+  position: fixed;
+  top: 102px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  pointer-events: none;
+  z-index: 16;
+}
+.curse-bar[hidden] {
+  display: none;
+}
+.curse-pill, .boon-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.curse-pill {
+  background: rgba(153, 27, 27, 0.55);
+  border: 1px solid rgba(248, 113, 113, 0.72);
+  color: #fecaca;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
+}
+.boon-pill {
+  background: rgba(146, 64, 14, 0.45);
+  border: 1px solid rgba(251, 191, 36, 0.75);
+  color: #fde68a;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.25);
+}
+#decree-ack-btn {
+  white-space: nowrap;
+  min-width: 240px;
+  padding-left: 26px;
+  padding-right: 26px;
+}
+.decree-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  margin-left: 8px;
+  border: 1px solid currentColor;
+  background: rgba(15, 23, 42, 0.65);
+  vertical-align: middle;
+}
+.decree-cleanse-section {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+}
+.decree-cleanse-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.decree-cleanse-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(127, 29, 29, 0.35);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  color: #fee2e2;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.decree-cleanse-card:hover {
+  transform: translateY(-2px);
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.45);
+}
+.decree-cleanse-card small {
+  color: #cbd5e1;
+  font-size: 12px;
+}
+.decree-cleanse-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+}
+.decision-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.decision-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.decision-action-btn {
+  flex: 1 1 130px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.decision-action-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--ending-accent, #38bdf8);
+  background: rgba(30, 41, 59, 0.92);
+}
+.decision-action-btn.rift {
+  border-color: rgba(244, 63, 94, 0.75);
+  background: linear-gradient(135deg, rgba(136, 19, 55, 0.78), rgba(88, 28, 135, 0.78));
+  color: #ffe4e6;
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.25);
+}
+.decision-action-btn.rift:hover:not(:disabled) {
+  border-color: #fda4af;
+  box-shadow: 0 0 20px rgba(244, 63, 94, 0.48);
+}
+.true-ending-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #fb7185);
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 900;
+  margin-left: 6px;
+}
+/* Act 4 Reactor & Act 6 Hidden Abyss Distinct Atmospheric Palettes */
+.deck-app[data-zone="reactor"] .sea-shade {
+  background: radial-gradient(circle at 50% 28%, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.84) 72%);
+}
+.deck-app[data-zone="hidden_abyss"] .sea-shade {
+  background: radial-gradient(circle at 50% 24%, rgba(244, 63, 94, 0.24), rgba(59, 7, 100, 0.65) 48%, rgba(4, 4, 14, 0.94) 85%);
+}
+.deck-app[data-zone="hidden_abyss"] .hud-bar {
+  border-bottom-color: rgba(244, 63, 94, 0.52);
+  box-shadow: 0 4px 24px rgba(244, 63, 94, 0.22);
+}
+.deck-app[data-zone="hidden_abyss"] .route-node.available {
+  border-color: #fb7185;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.55);
+}
+
+/* ===== V8.6 Decree Snapped & Cursed Ritual VFX Overlay ===== */
+.decree-fx-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(2, 10, 20, 0.52), rgba(2, 6, 14, 0.16) 65%, transparent);
+  animation: decreeFxFade 2.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.decree-fx-overlay[hidden] { display: none; }
+.decree-fx-card {
+  position: relative;
+  min-width: 340px;
+  max-width: 520px;
+  padding: 22px 32px;
+  border-radius: 18px;
+  text-align: center;
+  border: 2px solid #ffd166;
+  background: linear-gradient(155deg, rgba(12, 34, 52, 0.96), rgba(6, 16, 28, 0.98));
+  box-shadow: 0 0 42px rgba(255, 209, 102, 0.45), 0 18px 48px rgba(0, 0, 0, 0.78);
+  animation: decreeSnapPop 2.15s cubic-bezier(0.18, 0.92, 0.28, 1) forwards;
+}
+.decree-fx-card.is-defied {
+  border-color: #fb7185;
+  background: linear-gradient(155deg, rgba(64, 10, 24, 0.97), rgba(18, 6, 18, 0.98));
+  box-shadow: 0 0 48px rgba(244, 63, 94, 0.62), 0 18px 48px rgba(0, 0, 0, 0.85);
+  animation: decreeCurseStamp 2.25s cubic-bezier(0.18, 0.92, 0.28, 1) forwards;
+}
+.decree-fx-seal {
+  font-size: 46px;
+  line-height: 1;
+  margin-bottom: 6px;
+  filter: drop-shadow(0 0 14px rgba(255, 209, 102, 0.75));
+}
+.decree-fx-card.is-defied .decree-fx-seal {
+  filter: drop-shadow(0 0 18px rgba(244, 63, 94, 0.9));
+}
+.decree-fx-kicker {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #ffd166;
+}
+.decree-fx-card.is-defied .decree-fx-kicker { color: #fda4af; }
+.decree-fx-title {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.decree-fx-detail {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+@keyframes decreeFxFade {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes decreeSnapPop {
+  0% { transform: scale(0.65) rotate(-3deg); opacity: 0; }
+  16% { transform: scale(1.08) rotate(1deg); opacity: 1; }
+  26% { transform: scale(1) rotate(0deg); }
+  82% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.12) translateY(-16px); opacity: 0; }
+}
+@keyframes decreeCurseStamp {
+  0% { transform: scale(1.45); opacity: 0; }
+  14% { transform: scale(0.95) rotate(-2deg); opacity: 1; }
+  22% { transform: scale(1.03) rotate(1.5deg); }
+  30% { transform: scale(1) rotate(0deg); }
+  82% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.94) translateY(10px); opacity: 0; }
+}
+
+/* ===== V8.6 Custom Layered Animated SVG Enemy & Boss Models ===== */
+.enemy-svg-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: none !important;
+  animation: none;
+}
+.enemy-q-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.enemy-unit.is-boss .enemy-svg-host {
+  width: 236px;
+  height: 236px;
+}
+.enemy-unit.is-elite .enemy-svg-host {
+  width: 162px;
+  height: 162px;
+}
+.esvg-float {
+  animation: esvgFloat 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.esvg-breathe {
+  animation: esvgBreathe 3.2s ease-in-out infinite;
+}
+.esvg-pulse {
+  animation: esvgPulse 1.7s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.esvg-spin-slow {
+  animation: esvgSpin 11s linear infinite;
+}
+.esvg-spin-rev {
+  animation: esvgSpinRev 15s linear infinite;
+}
+@keyframes esvgFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes esvgBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+}
+@keyframes esvgPulse {
+  0%, 100% { opacity: 0.88; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.07); }
+}
+@keyframes esvgSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes esvgSpinRev {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}

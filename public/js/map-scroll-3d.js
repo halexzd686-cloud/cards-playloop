@@ -232,8 +232,8 @@ function createMapScrollStage(canvas, { onPose } = {}) {
 
   function rebuildScrollGeometry(horizontal) {
     isHorizontal = Boolean(horizontal);
-    sheetW = isHorizontal ? 7.60 : 4.05;
-    sheetH = isHorizontal ? 3.55 : 5.45;
+    sheetW = isHorizontal ? 9.40 : 4.05;
+    sheetH = isHorizontal ? 3.50 : 5.45;
     uniforms.uWidth.value = sheetW;
     uniforms.uHeight.value = sheetH;
     uniforms.uHorizontal.value = isHorizontal ? 1.0 : 0.0;

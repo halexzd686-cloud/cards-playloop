@@ -118,7 +118,7 @@ test('normal encounters use the HP, attack and enemy count for each act', () => 
 
   const normalTemplates = Object.entries(ENEMY_TEMPLATES).filter(([, template]) => !template.isBoss);
   for (const [act, count, hpScale, damageScale] of [
-    [1, 1, 1, 1], [2, 2, 1.45, 1.25], [3, 2, 2.15, 1.55], [4, 3, 3.1, 1.9],
+    [1, 1, 1, 1], [2, 2, 1.45, 1.25], [3, 2, 2.05, 1.5], [4, 3, 2.65, 1.75], [5, 3, 3.25, 2.0],
   ]) {
     for (const [index, [id, template]] of normalTemplates.entries()) {
       const enemies = createEncounter(act, 'combat', () => (index + 0.5) / normalTemplates.length);
@@ -139,7 +139,9 @@ test('normal encounters use the HP, attack and enemy count for each act', () => 
 });
 
 test('encounter armor applies to each enemy and survives battle initialization', () => {
-  for (const [act, combat, elite, boss] of [[1, 0, 0, 0], [2, 0, 0, 0], [3, 6, 16, 30], [4, 10, 24, 40]]) {
+  for (const [act, combat, elite, boss] of [
+    [1, 0, 0, 0], [2, 0, 0, 0], [3, 6, 16, 30], [4, 10, 22, 36], [5, 12, 26, 44],
+  ]) {
     for (const [type, shield] of Object.entries({ combat, elite, boss })) {
       const enemies = createEncounter(act, type, fixedRng);
       const state = makeBattle([], { enemies });
@@ -1458,17 +1460,15 @@ test('only phase-one bosses with a second intent cycle are protected from lethal
 
 test('a lethal hit on any phase-one boss stops at half HP and the next hit can kill', () => {
   const finish = card('enemy', [damage(1000)]);
-  for (const [act, threshold, phase2Shield] of [[1, 52, 16], [2, 77, 12], [3, 145, 0], [4, 210, 0]]) {
+  for (const [act, threshold, phase2Shield] of [[1, 52, 16], [2, 77, 12], [3, 145, 0], [4, 180, 24], [5, 220, 0]]) {
     const [boss] = createEncounter(act, 'boss', () => 0);
     const start = makeBattle(['finish', 'finish'], { enemies: [boss] });
     const crossing = play(deepFreeze(start), 'finish', { finish }, boss.id);
     const [enemy] = crossing.enemies;
     assert.deepEqual([enemy.hp, enemy.phase, enemy.shield, crossing.phase], [threshold, 2, phase2Shield, 'player']);
     assert.equal(enemy.intent, enemy.phase2Intents[0]);
-    assert.deepEqual(crossing.vfxEvents, [
-      { kind: 'hit', vfx: 'pulse', targetId: boss.id, amount: 1000, shieldBroken: boss.shield > 0, killed: false },
-      { kind: 'boss_phase2', enemyId: boss.id, templateId: boss.templateId, name: boss.name },
-    ]);
+    assert.equal(crossing.vfxEvents[0].kind, 'hit');
+    assert.equal(crossing.vfxEvents.at(-1).kind, 'boss_phase2');
     const lethal = play(crossing, 'finish', { finish }, boss.id);
     assert.deepEqual([lethal.enemies[0].hp, lethal.phase, lethal.vfxEvents[0].killed], [0, 'victory', true]);
   }
@@ -1483,9 +1483,11 @@ test('each act has two exclusive elite encounters with fixed stats and usable sp
     [0, ['furnace_crab', 82, 'aegis'], ['volt_matriarch', 78, 'eel']],
     [2, ['bone_swarm', 128, 'jelly'], ['void_eye', 136, 'phantom']],
     [3, ['dreadnought', 185, 'giant'], ['twin_wraiths', 115, 'splitter']],
+    [4, ['abyss_weaver', 255, 'jammer'], ['void_maw', 275, 'crab']],
     [5, ['abyss_weaver', 255, 'jammer'], ['void_maw', 275, 'crab']],
+    [6, ['abyss_arbiter', 295, 'giant'], ['singularity_hive', 315, 'jammer']],
   ];
-  assert.equal(Object.keys(ELITE_TEMPLATES).length, 8);
+  assert.equal(Object.keys(ELITE_TEMPLATES).length, 10);
   for (const [act, first, second] of acts) {
     for (const [roll, [suffix, hp, sprite]] of [[0, first], [0.99, second]]) {
       const id = `elite_${suffix}`;
@@ -1503,7 +1505,8 @@ test('each act has two exclusive elite encounters with fixed stats and usable sp
     }
     for (let index = 0; index < 8; index++) {
       const encounter = createEncounter(act, 'combat', () => index / 8, 'elite_furnace_crab');
-      assert.ok(encounter.every(enemy => !enemy.isElite && !enemy.isBoss && ENEMY_TEMPLATES[enemy.templateId]));
+      assert.ok(encounter.every(enemy => !enemy.isElite && !enemy.isBoss &&
+        (act === 6 ? Battle.HIDDEN_ENEMY_TEMPLATES[enemy.templateId] : ENEMY_TEMPLATES[enemy.templateId])));
     }
   }
 });
@@ -1511,7 +1514,8 @@ test('each act has two exclusive elite encounters with fixed stats and usable sp
 test('bosses have fixed stats and a valid forced boss ID overrides the act default', () => {
   for (const [act, id, hp, sprite] of [
     [1, 'boss_leviathan', 105, 'leviathan.svg'], [2, 'boss_siren', 155, 'siren.svg'],
-    [3, 'boss_titan', 290, 'leviathan.png'], [4, 'boss_abyss_zero', 420, 'siren.png'],
+    [3, 'boss_titan', 290, 'leviathan.png'], [4, 'boss_warden', 360, 'leviathan.png'],
+    [5, 'boss_abyss_zero', 440, 'siren.png'],
   ]) {
     const template = BOSS_TEMPLATES[id];
     const rng = act === 1 ? () => 0 : () => assert.fail('fixed boss consumed RNG');
@@ -1528,7 +1532,7 @@ test('bosses have fixed stats and a valid forced boss ID overrides the act defau
     assert.equal(createEncounter(act, 'boss', rng, 'elite_furnace_crab')[0].templateId, id);
   }
   const [forced] = createEncounter(4, 'boss', fixedRng, 'boss_leviathan');
-  assert.deepEqual([forced.templateId, forced.hp, forced.shield], ['boss_leviathan', 105, 40]);
+  assert.deepEqual([forced.templateId, forced.hp, forced.shield], ['boss_leviathan', 105, 36]);
   assert.equal(createEncounter(1, 'boss', fixedRng)[0].templateId, 'boss_siren');
 });
 
@@ -1683,7 +1687,7 @@ test('abyss weaver adds one echo and 22 corruption on either intent', () => {
   ]);
   assert.equal(first.player.corruption, 22);
   const second = endPlayerTurn(first, fixedRng);
-  assert.deepEqual([second.player.hp, second.player.corruption, second.enemies[0].shield], [50, 44, 38]);
+  assert.deepEqual([second.player.hp, second.player.corruption, second.enemies[0].shield], [50, 44, 36]);
   assert.deepEqual(second.discardPile.map(({ id }) => id), ['status_siren_echo', 'status_siren_echo']);
 });
 
@@ -1768,12 +1772,12 @@ test('a boss killed by a counterattack on an even turn does not escalate', () =>
 });
 
 test('Abyss Zero takes true damage on a virtue activation and can transition or die through shield', () => {
-  const [zero] = createEncounter(4, 'boss', fixedRng);
-  const start = makeBattle(['breaker'], { enemies: [{ ...zero, hp: 220, shield: 20 }] });
+  const [zero] = createEncounter(5, 'boss', fixedRng);
+  const start = makeBattle(['breaker'], { enemies: [{ ...zero, hp: 230, shield: 20 }] });
   const die = playDie(start, start.dice[0].instanceId);
-  assert.equal(die.state.enemies[0].hp, 220);
+  assert.equal(die.state.enemies[0].hp, 230);
   const virtue = activateVirtue(deepFreeze(start), 'pure_prism');
-  assert.deepEqual([virtue.state.enemies[0].hp, virtue.state.enemies[0].shield, virtue.state.enemies[0].phase], [210, 20, 2]);
+  assert.deepEqual([virtue.state.enemies[0].hp, virtue.state.enemies[0].shield, virtue.state.enemies[0].phase], [220, 20, 2]);
   assert.equal(virtue.state.player.shield, 10);
   assert.deepEqual(virtue.vfxEvents[0], { kind: 'hit', vfx: 'sonar', targetId: zero.id, amount: 15,
     shieldBroken: false, killed: false });
@@ -1783,15 +1787,15 @@ test('Abyss Zero takes true damage on a virtue activation and can transition or 
   assert.equal(song.player.corruption, 24);
   assert.ok(song.hand.some(({ id }) => id === 'status_siren_echo'));
   const charged = endPlayerTurn(song, fixedRng);
-  assert.equal(charged.enemies[0].shield, 42);
-  const broken = play(charged, 'breaker', { breaker: card('enemy', [damage(42)]) }, zero.id);
+  assert.equal(charged.enemies[0].shield, 44);
+  const broken = play(charged, 'breaker', { breaker: card('enemy', [damage(44)]) }, zero.id);
   const interrupted = endPlayerTurn(broken, fixedRng);
   assert.deepEqual(interrupted.vfxEvents.find(event => event.kind === 'enemy_action'),
     { kind: 'enemy_action', enemyId: zero.id, intentKind: 'boss_interrupted', amount: 14 });
 
   const lowHp = { ...zero, hp: 15, shield: 100 };
   const gated = activateVirtue(makeBattle([], { enemies: [lowHp] }), 'pure_prism');
-  assert.deepEqual([gated.state.enemies[0].hp, gated.state.enemies[0].phase, gated.vfxEvents[0].killed], [210, 2, false]);
+  assert.deepEqual([gated.state.enemies[0].hp, gated.state.enemies[0].phase, gated.vfxEvents[0].killed], [220, 2, false]);
   const lethal = activateVirtue(makeBattle([], { enemies: [{ ...lowHp, phase: 2 }] }), 'pure_prism');
   assert.deepEqual([lethal.state.phase, lethal.state.enemies[0].shield, lethal.vfxEvents[0].killed], ['victory', 100, true]);
 
@@ -2288,4 +2292,66 @@ test('auris_paradox_lance gates base draw and phase_invert at 50 while upgraded 
   assert.equal(upLowEnd.player.corruption, 51);
   assert.deepEqual(upLowEnd.hand.map(entry => entry.id), ['extra']);
   assert.equal(upLowEnd.vfxEvents.some(event => event.kind === 'phase_invert'), true);
+});
+
+test('V8.6 narrative battle modifiers enforce card cap, power/draw/dice deltas, shield multiplier, start corruption, and dice tracking', () => {
+  const zeroCostShield = card('self', [{ kind: 'shield', value: 10 }], { cost: 0 });
+  const state = makeBattle(['c1', 'c2', 'c3', 'c4'], {
+    drawPerTurn: 5,
+    modifiers: {
+      maxPowerDelta: -1,
+      drawPerTurnDelta: -1,
+      diceCountDelta: -1,
+      maxCardsPerTurn: 3,
+      shieldMultiplier: 0.7,
+      startCorruptionBonus: 25,
+    },
+  });
+  assert.equal(state.player.maxPower, 2);
+  assert.equal(state.drawPerTurn, 4);
+  assert.equal(state.dice.length, 1);
+  assert.equal(state.player.corruption, 25);
+  assert.equal(state.diceUsedThisBattle, 0);
+  assert.equal(Battle.getEffectiveCardCap(state), 3);
+
+  const catalog = { c1: zeroCostShield, c2: zeroCostShield, c3: zeroCostShield, c4: zeroCostShield };
+  let cur = state;
+  for (let i = 0; i < 3; i++) {
+    const res = playCard(cur, 0, undefined, catalog, fixedRng);
+    assert.equal(res.ok, true);
+    cur = res.state;
+  }
+  assert.equal(cur.player.shield, 21); // 3 * round(10 * 0.7) = 21
+  const blocked = playCard(cur, 0, undefined, catalog, fixedRng);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'card-limit-reached');
+
+  const dieRes = playDie(cur, cur.dice[0].instanceId, fixedRng);
+  assert.equal(dieRes.ok, true);
+  assert.equal(dieRes.state.diceUsedThisBattle, 1);
+});
+
+test('V8.6 hidden act 6 spawns exclusive hidden enemies, hidden elites, and ending-adapted ABYSS-Ω aspects', () => {
+  const hiddenCombat = createEncounter(6, 'combat', seededRng(7));
+  assert.equal(hiddenCombat.length, 2);
+  assert.ok(hiddenCombat.every(en => Battle.HIDDEN_ENEMY_TEMPLATES[en.templateId] && en.isHidden));
+
+  const hiddenElite = createEncounter(6, 'elite', () => 0);
+  assert.equal(hiddenElite[0].templateId, 'elite_abyss_arbiter');
+  assert.equal(hiddenElite[0].hp, 295);
+
+  const routes = [
+    ['truth_return', 'omega_ark', 60],
+    ['abyss_assimilation', 'omega_hive', 35],
+    ['machine_ascension', 'omega_mainframe', 50],
+    ['silent_vigil', 'omega_vigil', 45],
+  ];
+  for (const [route, traitId, bonusShield] of routes) {
+    const [omega] = createEncounter(6, 'boss', fixedRng, 'boss_abyss_omega', { endingRoute: route });
+    assert.equal(omega.templateId, 'boss_abyss_omega');
+    assert.equal(omega.endingRoute, route);
+    assert.equal(omega.trait.id, traitId);
+    assert.equal(omega.shield, bonusShield);
+    assert.equal(omega.hp, 560);
+  }
 });

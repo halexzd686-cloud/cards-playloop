@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>ABYSS-07 · 全怪物与 BOSS 建模审阅画廊</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      color: #e2e8f0;
+      background: radial-gradient(circle at 50% 0%, #0b2238 0%, #040c16 62%, #02060d 100%);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: rgba(4, 14, 24, 0.92);
+      border-bottom: 1px solid rgba(63, 224, 196, 0.28);
+      backdrop-filter: blur(8px);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.04em;
+      color: #f8fafc;
+    }
+    header small {
+      display: block;
+      font-size: 12px;
+      color: #7dd3fc;
+      margin-top: 2px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tab-btn {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.72);
+      color: #cbd5e1;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .tab-btn:hover { border-color: #38bdf8; color: #fff; }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #0ea5e9, #14b8a6);
+      border-color: #7dd3fc;
+      color: #04111d;
+    }
+    .back-link {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      color: #fde68a;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    main {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 22px 24px 60px;
+    }
+    .section-block { margin-bottom: 34px; }
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      font-size: 17px;
+      color: #f1f5f9;
+    }
+    .section-count {
+      font-size: 12px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 14px 14px;
+      border-radius: 16px;
+      border: 1px solid rgba(100, 116, 139, 0.35);
+      background: linear-gradient(165deg, rgba(11, 28, 46, 0.88), rgba(5, 13, 24, 0.94));
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: #38bdf8;
+      box-shadow: 0 10px 28px rgba(14, 165, 233, 0.22);
+    }
+    .card.is-hidden-unit {
+      border-color: rgba(244, 63, 94, 0.48);
+      background: linear-gradient(165deg, rgba(46, 12, 36, 0.85), rgba(10, 6, 20, 0.95));
+    }
+    .stage {
+      width: 196px;
+      height: 196px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 14px;
+      background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.12), rgba(2, 8, 18, 0.55) 72%);
+      margin-bottom: 12px;
+    }
+    .card.is-hidden-unit .stage {
+      background: radial-gradient(circle at 50% 50%, rgba(244, 63, 94, 0.16), rgba(14, 4, 24, 0.62) 72%);
+    }
+    .stage svg, .stage img {
+      width: 172px;
+      height: 172px;
+      object-fit: contain;
+      overflow: visible;
+    }
+    .meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .name {
+      font-size: 15px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #94a3b8;
+      white-space: nowrap;
+    }
+    .badge.svg { border-color: rgba(52, 211, 153, 0.6); color: #6ee7b7; }
+    .badge.hidden { border-color: rgba(251, 113, 133, 0.7); color: #fda4af; }
+    .id-line {
+      width: 100%;
+      font-size: 11.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+    .desc {
+      width: 100%;
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    /* Animations matching card.css */
+    .stage .enemy-svg-boss { width: 192px; height: 192px; }
+    .esvg-float { animation: esvgFloat 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .esvg-breathe { animation: esvgBreathe 3.2s ease-in-out infinite; }
+    .esvg-pulse { animation: esvgPulse 1.7s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .esvg-spin-slow { animation: esvgSpin 11s linear infinite; }
+    .esvg-spin-rev { animation: esvgSpinRev 15s linear infinite; }
+    @keyframes esvgFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-7px); } }
+    @keyframes esvgBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+    @keyframes esvgPulse { 0%, 100% { opacity: 0.88; transform: scale(1); } 50% { opacity: 1; transform: scale(1.07); } }
+    @keyframes esvgSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes esvgSpinRev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+
+    /* Zoom Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: grid;
+      place-items: center;
+      background: rgba(2, 8, 16, 0.88);
+    }
+    .lightbox[hidden] { display: none; }
+    .lightbox-panel {
+      width: min(92vw, 520px);
+      padding: 24px 28px;
+      border-radius: 20px;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      background: linear-gradient(160deg, rgba(10, 28, 46, 0.98), rgba(4, 12, 22, 0.99));
+      text-align: center;
+    }
+    .lightbox-stage {
+      width: 320px;
+      height: 320px;
+      margin: 0 auto 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 16px;
+      background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.14), rgba(2, 8, 18, 0.65) 75%);
+    }
+    .lightbox-stage svg, .lightbox-stage img {
+      width: 286px;
+      height: 286px;
+      object-fit: contain;
+      overflow: visible;
+    }
+    .lightbox-close {
+      margin-top: 14px;
+      padding: 8px 22px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🎨 ABYSS-07 · 怪物 &amp; BOSS 建模审阅画廊</h1>
+      <small>实时加载 enemy-svg.js / char-svg.js / card-battle.js · 点击任意卡片放大检视</small>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab-btn active" data-filter="all">全部展示</button>
+      <button class="tab-btn" data-filter="boss">常规 BOSS (5)</button>
+      <button class="tab-btn" data-filter="omega">隐藏真 BOSS 四形态 (4)</button>
+      <button class="tab-btn" data-filter="elite">常规精英 (8)</button>
+      <button class="tab-btn" data-filter="hidden">隐藏关精英 &amp; 小怪 (5)</button>
+      <button class="tab-btn" data-filter="normal">常规普通怪 (8)</button>
+      <button class="tab-btn" data-filter="chars">4 角色载具 (4)</button>
+    </div>
+    <a class="back-link" href="card.html">← 返回游戏</a>
+  </header>
+
+  <main id="gallery"></main>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <div class="lightbox-panel">
+      <div class="lightbox-stage" id="lb-stage"></div>
+      <h2 id="lb-name" style="margin:0 0 6px"></h2>
+      <div id="lb-id" class="id-line" style="text-align:center"></div>
+      <p id="lb-desc" class="desc" style="text-align:center"></p>
+      <button class="lightbox-close" id="lb-close">关闭预览</button>
+    </div>
+  </div>
+
+  <script src="../src/card-characters.js"></script>
+  <script src="../src/card-battle.js"></script>
+  <script src="js/char-svg.js"></script>
+  <script src="js/enemy-svg.js"></script>
+  <script>
+    (function () {
+      const Battle = globalThis.AbyssCardBattle;
+      const EnemySvg = globalThis.AbyssEnemySvg;
+      const CharSvg = globalThis.AbyssCharSvg;
+      const Characters = globalThis.AbyssCardCharacters;
+
+      function renderVisual(templateId, fallbackSprite, endingRoute) {
+        if (EnemySvg?.hasCustomSvg(templateId)) {
+          return { html: EnemySvg.renderEnemySvg(templateId, { endingRoute }), isSvg: true };
+        }
+        return { html: `<img src="${fallbackSprite}" alt="${templateId}">`, isSvg: false };
+      }
+
+      const SECTIONS = [
+        {
+          key: 'boss',
+          title: '👑 常规 5 大海域 BOSS',
+          items: ['boss_leviathan', 'boss_siren', 'boss_titan', 'boss_warden', 'boss_abyss_zero'].map((id, i) => {
+            const t = Battle.BOSS_TEMPLATES[id];
+            const vis = renderVisual(id, t.fallbackSprite || t.sprite);
+            return {
+              id, name: t.name, badge: `第 ${i + 1} 海域 · ${t.hp} HP`, isSvg: vis.isSvg, isHidden: false,
+              visual: vis.html, desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}`,
+            };
+          }),
+        },
+        {
+          key: 'omega',
+          title: '🕳️ 隐藏第 6 海域真结局 BOSS · ABYSS-Ω 四形态',
+          items: Object.entries(Battle.OMEGA_ASPECTS).map(([route, aspect]) => {
+            const vis = renderVisual('boss_abyss_omega', '', route);
+            return {
+              id: `boss_abyss_omega (${route})`, name: aspect.name, badge: `隐藏真 BOSS · 560 HP`,
+              isSvg: true, isHidden: true, visual: vis.html,
+              desc: `${aspect.trait.icon} ${aspect.trait.name}：${aspect.trait.desc}`,
+            };
+          }),
+        },
+        {
+          key: 'elite',
+          title: '☠️ 常规海域精英怪（8 只独立建模）',
+          items: Object.entries(Battle.ELITE_TEMPLATES)
+            .filter(([, t]) => !t.isHidden)
+            .map(([id, t]) => {
+              const vis = renderVisual(id, t.fallbackSprite || t.sprite);
+              return {
+                id, name: t.name, badge: `精英 · ${t.hp} HP`, isSvg: vis.isSvg, isHidden: false,
+                visual: vis.html, desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}`,
+              };
+            }),
+        },
+        {
+          key: 'hidden',
+          title: '🌌 隐藏第 6 海域专属精英 & 小怪（5 只独立建模）',
+          items: [
+            ...Object.entries(Battle.ELITE_TEMPLATES).filter(([, t]) => t.isHidden).map(([id, t]) => {
+              const vis = renderVisual(id, t.fallbackSprite || t.sprite);
+              return {
+                id, name: t.name, badge: `隐藏精英 · ${t.hp} HP`, isSvg: vis.isSvg, isHidden: true,
+                visual: vis.html, desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}`,
+              };
+            }),
+            ...Object.entries(Battle.HIDDEN_ENEMY_TEMPLATES).map(([id, t]) => {
+              const vis = renderVisual(id, t.fallbackSprite || t.sprite);
+              return {
+                id, name: t.name, badge: `隐藏小怪 · ${t.hp} HP`, isSvg: vis.isSvg, isHidden: true,
+                visual: vis.html, desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}`,
+              };
+            }),
+          ],
+        },
+        {
+          key: 'normal',
+          title: '⚔️ 常规海域普通怪（8 只统一霓虹几何风）',
+          items: Object.entries(Battle.ENEMY_TEMPLATES)
+            .filter(([, t]) => !t.isBoss)
+            .map(([id, t]) => {
+              const vis = renderVisual(id, t.sprite);
+              return {
+                id, name: t.name, badge: `普通 · ${t.hp} HP`, isSvg: vis.isSvg, isHidden: false,
+                visual: vis.html,
+                desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}`,
+              };
+            }),
+        },
+        {
+          key: 'chars',
+          title: '🧑‍🚀 玩家 4 角色潜航载具（风格参照）',
+          items: Characters.CHARACTER_ORDER.map((id) => {
+            const c = Characters.CHARACTERS[id];
+            return {
+              id, name: `${c.title} · ${c.name}`, badge: `${c.maxHp} HP`, isSvg: true, isHidden: false,
+              visual: CharSvg?.getCharacterRigSvg ? CharSvg.getCharacterRigSvg(id, 'gal') : '',
+              desc: `${c.passive.icon} ${c.passive.name}：${c.passive.desc}`,
+            };
+          }),
+        },
+      ];
+
+      const gallery = document.getElementById('gallery');
+      const lightbox = document.getElementById('lightbox');
+
+      function openLightbox(item) {
+        document.getElementById('lb-stage').innerHTML = item.visual;
+        document.getElementById('lb-name').textContent = `${item.name}（${item.badge}）`;
+        document.getElementById('lb-id').textContent = item.id;
+        document.getElementById('lb-desc').textContent = item.desc;
+        lightbox.hidden = false;
+      }
+
+      document.getElementById('lb-close').addEventListener('click', () => { lightbox.hidden = true; });
+      lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.hidden = true; });
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape') lightbox.hidden = true; });
+
+      function render(filter = 'all') {
+        gallery.replaceChildren();
+        for (const sec of SECTIONS) {
+          if (filter !== 'all' && sec.key !== filter) continue;
+          const block = document.createElement('section');
+          block.className = 'section-block';
+          block.innerHTML = `<h2 class="section-title">${sec.title}<span class="section-count">${sec.items.length}</span></h2>`;
+          const grid = document.createElement('div');
+          grid.className = 'grid';
+          for (const item of sec.items) {
+            const card = document.createElement('article');
+            card.className = `card${item.isHidden ? ' is-hidden-unit' : ''}`;
+            card.innerHTML = `
+              <div class="stage">${item.visual}</div>
+              <div class="meta-row">
+                <span class="name">${item.name}</span>
+                <span class="badge ${item.isHidden ? 'hidden' : item.isSvg ? 'svg' : ''}">${item.badge}</span>
+              </div>
+              <div class="id-line">${item.id}${item.isSvg ? ' · 动态SVG' : ' · 原版立绘'}</div>
+              <p class="desc">${item.desc}</p>
+            `;
+            card.addEventListener('click', () => openLightbox(item));
+            grid.appendChild(card);
+          }
+          block.appendChild(grid);
+          gallery.appendChild(block);
+        }
+      }
+
+      document.getElementById('tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('.tab-btn');
+        if (!btn) return;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        render(btn.dataset.filter);
+      });
+
+      render('all');
+    })();
+  </script>
+</body>
+</html>

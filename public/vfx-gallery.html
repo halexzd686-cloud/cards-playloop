@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>ABYSS-07 · 全怪物攻击特效审阅台</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      height: 100vh;
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: 58px minmax(0, 1fr);
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      color: #e2e8f0;
+      background: #030a14;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 20px;
+      background: rgba(5, 16, 28, 0.96);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+    }
+    header h1 { margin: 0; font-size: 17px; letter-spacing: 0.04em; }
+    header .nav-links { display: flex; gap: 10px; }
+    header a {
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    header a:hover { border-color: #38bdf8; color: #fff; }
+    .layout {
+      display: grid;
+      grid-template-columns: 330px minmax(0, 1fr);
+      min-height: 0;
+    }
+    .sidebar {
+      border-right: 1px solid rgba(100, 116, 139, 0.28);
+      background: rgba(4, 12, 22, 0.92);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(100, 116, 139, 0.22);
+    }
+    .f-btn {
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.7);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .f-btn.active {
+      background: #38bdf8;
+      border-color: #7dd3fc;
+      color: #03101c;
+    }
+    .roster {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .roster-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(100, 116, 139, 0.25);
+      background: rgba(11, 25, 42, 0.72);
+      color: #e2e8f0;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.12s ease;
+    }
+    .roster-item:hover { border-color: #38bdf8; background: rgba(16, 38, 62, 0.9); }
+    .roster-item.active {
+      border-color: #ffd166;
+      background: linear-gradient(135deg, rgba(24, 52, 78, 0.95), rgba(14, 28, 48, 0.98));
+      box-shadow: 0 0 14px rgba(255, 209, 102, 0.22);
+    }
+    .roster-item.is-hidden { border-color: rgba(244, 63, 94, 0.36); }
+    .roster-name { font-size: 13px; font-weight: 800; display: block; }
+    .roster-sub { font-size: 11px; color: #94a3b8; display: block; margin-top: 2px; }
+    .roster-tag {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    .roster-tag.boss { color: #fde047; border-color: rgba(253, 224, 71, 0.55); }
+    .roster-tag.hidden { color: #fda4af; border-color: rgba(251, 113, 133, 0.6); }
+
+    /* Right Live Stage */
+    .stage-wrap {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      min-height: 0;
+      position: relative;
+      background: radial-gradient(circle at 55% 42%, #0c253d 0%, #05111f 58%, #02060d 100%);
+    }
+    .stage-wrap.shaking { animation: stageShake 280ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+    .stage-wrap.heavy-shaking { animation: heavyShake 380ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+    .stage-wrap.red-flash::after, .stage-wrap.purple-flash::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+      animation: edgeFlash 440ms ease-out forwards;
+    }
+    .stage-wrap.red-flash::after { box-shadow: inset 0 0 85px 20px rgba(255, 62, 78, 0.72); }
+    .stage-wrap.purple-flash::after { box-shadow: inset 0 0 90px 22px rgba(192, 92, 255, 0.72); }
+    @keyframes edgeFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes stageShake {
+      18% { transform: translate(-6px, 2px); }
+      45% { transform: translate(6px, -2px); }
+      75% { transform: translate(-3px, 1px); }
+    }
+    @keyframes heavyShake {
+      15% { transform: translate(-12px, 4px); }
+      35% { transform: translate(11px, -5px); }
+      58% { transform: translate(-8px, 3px); }
+      80% { transform: translate(6px, -2px); }
+    }
+
+    .arena {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 11%;
+      overflow: hidden;
+    }
+    canvas#vfx-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .float-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .float-num {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font-size: 26px;
+      font-weight: 900;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.9);
+      animation: floatUp 900ms cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
+      white-space: nowrap;
+    }
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); }
+      18% { opacity: 1; transform: translate(-50%, -65%) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -145%) scale(0.95); }
+    }
+    .unit-box {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .player-rig {
+      width: 184px;
+      height: 184px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.14s ease;
+    }
+    .player-rig.hit { animation: coreHit 320ms ease; }
+    @keyframes coreHit {
+      0% { transform: translateX(0); filter: brightness(1); }
+      25% { transform: translateX(-14px); filter: brightness(2) saturate(1.8); }
+      65% { transform: translateX(6px); }
+      100% { transform: translateX(0); filter: brightness(1); }
+    }
+    .enemy-rig {
+      width: 224px;
+      height: 224px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .enemy-rig.lunge { animation: enemyLunge 360ms cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes enemyLunge {
+      0% { transform: translateX(0) scale(1); }
+      35% { transform: translateX(-52px) scale(1.09); }
+      100% { transform: translateX(0) scale(1); }
+    }
+    .unit-label {
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(6, 18, 32, 0.85);
+      border: 1px solid rgba(100, 116, 139, 0.4);
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .banner {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 18;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background: rgba(10, 24, 42, 0.92);
+      border: 1px solid rgba(244, 63, 94, 0.65);
+      color: #ffe4e6;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    .banner[hidden] { display: none; }
+
+    /* Controls Dock */
+    .controls {
+      padding: 14px 22px 18px;
+      background: rgba(5, 14, 26, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.25);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .info-col h2 { margin: 0 0 4px; font-size: 16px; color: #f8fafc; }
+    .info-col p { margin: 0; font-size: 12.5px; color: #94a3b8; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .act-btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(14, 42, 68, 0.88);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .act-btn:hover { transform: translateY(-1px); border-color: #7dd3fc; background: rgba(20, 62, 98, 0.95); }
+    .act-btn.primary {
+      background: linear-gradient(135deg, #f97316, #ef4444);
+      border-color: #fda4af;
+    }
+    .act-btn.ult {
+      background: linear-gradient(135deg, #9333ea, #e11d48);
+      border-color: #f0abfc;
+    }
+    .act-btn.active {
+      background: linear-gradient(135deg, #10b981, #0ea5e9);
+      color: #03101c;
+    }
+
+    /* SVG idle animations */
+    .enemy-q-svg { width: 100%; height: 100%; overflow: visible; }
+    .esvg-float { animation: esvgFloat 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .esvg-breathe { animation: esvgBreathe 3.2s ease-in-out infinite; }
+    .esvg-pulse { animation: esvgPulse 1.7s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .esvg-spin-slow { animation: esvgSpin 11s linear infinite; }
+    .esvg-spin-rev { animation: esvgSpinRev 15s linear infinite; }
+    @keyframes esvgFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-7px); } }
+    @keyframes esvgBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+    @keyframes esvgPulse { 0%, 100% { opacity: 0.88; transform: scale(1); } 50% { opacity: 1; transform: scale(1.07); } }
+    @keyframes esvgSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes esvgSpinRev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚡ ABYSS-07 · 全怪物攻击特效审阅台（30 套实战 Canvas 特效）</h1>
+    <div class="nav-links">
+      <a href="models.html">🎨 建模画廊</a>
+      <a href="card.html">← 返回游戏</a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="filter-bar" id="filter-bar">
+        <button class="f-btn active" data-filter="all">全部 (30)</button>
+        <button class="f-btn" data-filter="boss">BOSS (5)</button>
+        <button class="f-btn" data-filter="omega">真BOSS (4)</button>
+        <button class="f-btn" data-filter="elite">精英 (10)</button>
+        <button class="f-btn" data-filter="hidden">隐藏小怪 (3)</button>
+        <button class="f-btn" data-filter="normal">普通怪 (8)</button>
+      </div>
+      <div class="roster" id="roster"></div>
+    </aside>
+
+    <section class="stage-wrap" id="stage-wrap">
+      <div class="arena" id="arena">
+        <canvas id="vfx-canvas"></canvas>
+        <div class="float-layer" id="float-layer"></div>
+        <div class="banner" id="banner" hidden></div>
+
+        <div class="unit-box">
+          <div class="player-rig" id="player-rig"></div>
+          <span class="unit-label">⚓ 靶标潜艇 · 诺亚</span>
+        </div>
+
+        <div class="unit-box">
+          <div class="enemy-rig" id="enemy-rig"></div>
+          <span class="unit-label" id="enemy-label">选择右侧怪物</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="info-col">
+          <h2 id="cur-title">请选择一只怪物</h2>
+          <p id="cur-desc">点击下方按钮立即释放该怪物的实时攻击弹道、命中特效与震屏反馈</p>
+        </div>
+        <div class="btn-row">
+          <button class="act-btn primary" id="btn-fire">⚔️ 释放常规攻击</button>
+          <button class="act-btn ult" id="btn-ult">💥 释放招牌重击 / 大招</button>
+          <button class="act-btn" id="btn-shield">🛡️ 模拟护盾格挡</button>
+          <button class="act-btn" id="btn-loop">🔁 自动循环</button>
+          <button class="act-btn" id="btn-tour">⏭️ 下一只</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="../src/card-battle.js"></script>
+  <script src="js/char-svg.js"></script>
+  <script src="js/enemy-svg.js"></script>
+  <script src="js/enemy-vfx.js"></script>
+  <script>
+    (function () {
+      const Battle = globalThis.AbyssCardBattle;
+      const EnemySvg = globalThis.AbyssEnemySvg;
+      const CharSvg = globalThis.AbyssCharSvg;
+      const EnemyVfx = globalThis.AbyssEnemyVfx;
+
+      // Build unified 30-entry roster
+      const ROSTER = [
+        ...['boss_leviathan', 'boss_siren', 'boss_titan', 'boss_warden', 'boss_abyss_zero'].map((id, i) => {
+          const t = Battle.BOSS_TEMPLATES[id];
+          return { key: id, templateId: id, endingRoute: null, cat: 'boss', tag: `第${i + 1}层 BOSS`, isBoss: true, isHidden: false, name: t.name, desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}` };
+        }),
+        ...Object.entries(Battle.OMEGA_ASPECTS).map(([route, aspect]) => ({
+          key: `boss_abyss_omega_${route}`, templateId: 'boss_abyss_omega', endingRoute: route, cat: 'omega', tag: '隐藏真BOSS', isBoss: true, isHidden: true,
+          name: aspect.name, desc: `${aspect.trait.icon} ${aspect.trait.name}：${aspect.trait.desc}`,
+        })),
+        ...Object.entries(Battle.ELITE_TEMPLATES).map(([id, t]) => ({
+          key: id, templateId: id, endingRoute: null, cat: 'elite', tag: t.isHidden ? '隐藏精英' : '精英', isBoss: false, isHidden: Boolean(t.isHidden),
+          name: t.name, desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}`,
+        })),
+        ...Object.entries(Battle.HIDDEN_ENEMY_TEMPLATES).map(([id, t]) => ({
+          key: id, templateId: id, endingRoute: null, cat: 'hidden', tag: '隐藏小怪', isBoss: false, isHidden: true,
+          name: t.name, desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}`,
+        })),
+        ...Object.entries(Battle.ENEMY_TEMPLATES).filter(([, t]) => !t.isBoss).map(([id, t]) => ({
+          key: id, templateId: id, endingRoute: null, cat: 'normal', tag: '普通怪', isBoss: false, isHidden: false,
+          name: t.name, desc: `${t.trait.icon} ${t.trait.name}：${t.trait.desc}`,
+        })),
+      ];
+
+      // Mount dummy player rig
+      document.getElementById('player-rig').innerHTML = CharSvg.getCharacterRigSvg('noah', 'vfx');
+
+      // Canvas VFX Engine (matching card-game.js visuals)
+      const canvas = document.getElementById('vfx-canvas');
+      const ctx = canvas.getContext('2d');
+      const arena = document.getElementById('arena');
+      const stageWrap = document.getElementById('stage-wrap');
+      const playerRig = document.getElementById('player-rig');
+      const enemyRig = document.getElementById('enemy-rig');
+      const floatLayer = document.getElementById('float-layer');
+      const bannerEl = document.getElementById('banner');
+
+      const vfxEngine = EnemyVfx.createEngine();
+
+      function fitCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(arena.clientWidth * dpr));
+        canvas.height = Math.max(1, Math.floor(arena.clientHeight * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', fitCanvas);
+      fitCanvas();
+
+      function getCenter(el) {
+        const a = arena.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2 - a.left, y: r.top + r.height / 2 - a.top };
+      }
+
+      function spawnFloat(el, text, color) {
+        const pos = getCenter(el);
+        const div = document.createElement('div');
+        div.className = 'float-num';
+        div.style.left = `${pos.x + (Math.random() - 0.5) * 34}px`;
+        div.style.top = `${pos.y - 24}px`;
+        div.style.color = color;
+        div.textContent = text;
+        floatLayer.appendChild(div);
+        setTimeout(() => div.remove(), 920);
+      }
+
+      let bannerTimer = null;
+      function showBanner(text) {
+        bannerEl.textContent = text;
+        bannerEl.hidden = false;
+        if (bannerTimer) clearTimeout(bannerTimer);
+        bannerTimer = setTimeout(() => { bannerEl.hidden = true; }, 1400);
+      }
+
+      function triggerShake(heavy = false) {
+        stageWrap.classList.remove('shaking', 'heavy-shaking');
+        void stageWrap.offsetWidth;
+        stageWrap.classList.add(heavy ? 'heavy-shaking' : 'shaking');
+      }
+
+      function triggerFlash(kind) {
+        if (!kind) return;
+        stageWrap.classList.remove('red-flash', 'purple-flash');
+        void stageWrap.offsetWidth;
+        stageWrap.classList.add(kind === 'purple' ? 'purple-flash' : 'red-flash');
+      }
+
+      function fireMonsterAttack(entry, { isUlt = false, blocked = false } = {}) {
+        const ePos = getCenter(enemyRig);
+        const pPos = getCenter(playerRig);
+        enemyRig.classList.remove('lunge');
+        void enemyRig.offsetWidth;
+        enemyRig.classList.add('lunge');
+        vfxEngine.fireAttack({
+          templateId: entry.templateId,
+          endingRoute: entry.endingRoute,
+          ePos,
+          pPos,
+          isUlt,
+          blocked,
+          onBanner: showBanner,
+          onHit: (meta) => {
+            if (!meta.blocked) {
+              playerRig.classList.remove('hit');
+              void playerRig.offsetWidth;
+              playerRig.classList.add('hit');
+              triggerShake(Boolean(meta.heavy));
+              triggerFlash(meta.flash);
+            }
+            spawnFloat(playerRig, meta.label || '-14', meta.color || '#ff5c6c');
+          },
+        });
+      }
+
+      function loop() {
+        vfxEngine.stepAndRender(ctx, arena.clientWidth, arena.clientHeight);
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+
+      // UI state — default to Bosses for Step 3 review
+      let currentFilter = 'boss';
+      let currentEntry = ROSTER.find((e) => e.cat === 'boss') || ROSTER[0];
+      let loopTimer = null;
+      document.querySelectorAll('.f-btn').forEach((b) => b.classList.toggle('active', b.dataset.filter === 'boss'));
+
+      const rosterEl = document.getElementById('roster');
+      function selectEntry(entry) {
+        currentEntry = entry;
+        enemyRig.innerHTML = EnemySvg.renderEnemySvg(entry.templateId, { endingRoute: entry.endingRoute });
+        document.getElementById('enemy-label').textContent = `${entry.name}（${entry.tag}）`;
+        document.getElementById('cur-title').textContent = `${entry.name} · ${entry.templateId}${entry.endingRoute ? ` [${entry.endingRoute}]` : ''}`;
+        document.getElementById('cur-desc').textContent = entry.desc;
+        renderRoster();
+        fireMonsterAttack(entry, { isUlt: entry.isBoss });
+      }
+
+      function renderRoster() {
+        const list = ROSTER.filter((e) => currentFilter === 'all' || e.cat === currentFilter);
+        rosterEl.replaceChildren();
+        for (const item of list) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `roster-item${item.key === currentEntry.key ? ' active' : ''}${item.isHidden ? ' is-hidden' : ''}`;
+          btn.innerHTML = `
+            <div>
+              <span class="roster-name">${item.name}</span>
+              <span class="roster-sub">${item.templateId}${item.endingRoute ? ` · ${item.endingRoute}` : ''}</span>
+            </div>
+            <span class="roster-tag ${item.isHidden ? 'hidden' : item.isBoss ? 'boss' : ''}">${item.tag}</span>
+          `;
+          btn.addEventListener('click', () => selectEntry(item));
+          rosterEl.appendChild(btn);
+        }
+      }
+
+      document.getElementById('filter-bar').addEventListener('click', (e) => {
+        const btn = e.target.closest('.f-btn');
+        if (!btn) return;
+        currentFilter = btn.dataset.filter;
+        document.querySelectorAll('.f-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderRoster();
+      });
+
+      document.getElementById('btn-fire').addEventListener('click', () => fireMonsterAttack(currentEntry, { isUlt: false }));
+      document.getElementById('btn-ult').addEventListener('click', () => fireMonsterAttack(currentEntry, { isUlt: true }));
+      document.getElementById('btn-shield').addEventListener('click', () => fireMonsterAttack(currentEntry, { blocked: true }));
+      document.getElementById('btn-tour').addEventListener('click', () => {
+        const list = ROSTER.filter((e) => currentFilter === 'all' || e.cat === currentFilter);
+        const idx = list.findIndex((e) => e.key === currentEntry.key);
+        selectEntry(list[(idx + 1) % list.length]);
+      });
+      document.getElementById('btn-loop').addEventListener('click', (e) => {
+        if (loopTimer) {
+          clearInterval(loopTimer);
+          loopTimer = null;
+          e.currentTarget.classList.remove('active');
+          e.currentTarget.textContent = '🔁 自动循环';
+        } else {
+          e.currentTarget.classList.add('active');
+          e.currentTarget.textContent = '⏹️ 停止循环';
+          fireMonsterAttack(currentEntry, { isUlt: currentEntry.isBoss });
+          loopTimer = setInterval(() => fireMonsterAttack(currentEntry, { isUlt: currentEntry.isBoss }), 1750);
+        }
+      });
+
+      selectEntry(ROSTER[0]);
+    })();
+  </script>
+</body>
+</html>
