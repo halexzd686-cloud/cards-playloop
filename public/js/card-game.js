@@ -1961,23 +1961,33 @@
     btn.type = 'button';
     const isStatus = def.type === 'status';
     const isBlackMarket = def.rarity === 'shop';
+    const cardTheme = isStatus ? 'status' : isBlackMarket ? 'blackmarket' : Cards.getCardOwner?.(def.id) || 'noah';
     const isBoosted = resonantBoost && def.type === 'attack';
     const isDiscounted = effectiveCost < def.cost;
     btn.className = `protocol-card${playable ? '' : ' unplayable'}${isBoosted ? ' resonant-boost' : ''}${isStatus ? ' is-status' : ''}${def.ultVfx ? ' is-ult' : ''}${isBlackMarket ? ' is-blackmarket' : ''}`;
-    btn.style.setProperty('--card-accent', isStatus ? '#ff5c6c' : isBlackMarket ? '#ffd166' : arch.color);
+    btn.dataset.cardTheme = cardTheme;
     if (index >= 0) {
       const mid = (total - 1) / 2;
       const offset = index - mid;
-      btn.style.setProperty('--fan-rot', `${offset * 3.8}deg`);
-      btn.style.setProperty('--fan-y', `${Math.abs(offset) * Math.abs(offset) * 3.5}px`);
+      const wideHand = total > 5;
+      const fanPosition = wideHand ? offset / mid : offset;
+      const overlap = -10 - Math.min(24, Math.max(0, total - 6) * 6);
+      btn.style.setProperty('--fan-rot', `${fanPosition * (wideHand ? 7 : 3.8)}deg`);
+      btn.style.setProperty('--fan-y', `${fanPosition ** 2 * (wideHand ? 18 : 3.5)}px`);
+      btn.style.setProperty('--card-overlap', `${overlap}px`);
     }
     const typeLabel = isStatus ? '负面状态' : def.type === 'attack' ? '攻击' : def.type === 'skill' ? '战术' : '能力';
     const weldBadge = cardInst?.welded ? `<div class="card-weld-tag">🔥 焊:${cardInst.welded.label}</div>` : '';
     const kwTip = buildCardKeywordTip(def);
+    const badges = [
+      def.ultVfx && '<span class="card-ult-tag">★ 终极协议</span>',
+      isBlackMarket && '<span class="card-bm-tag">🏷️黑市</span>',
+      isBoosted && '<span class="card-boost-tag">⚡+35%</span>',
+    ].filter(Boolean).join('');
     btn.innerHTML = `
       ${kwTip}
-      ${isBlackMarket ? '<span class="card-bm-tag">🏷️黑市</span>' : def.ultVfx ? '<span class="card-ult-tag">★大招</span>' : ''}
-      ${isBoosted ? '<span class="card-boost-tag">⚡+35%</span>' : ''}
+      ${def.ultVfx ? '<span class="card-ult-corners" aria-hidden="true"></span>' : ''}
+      ${badges ? `<span class="card-badges">${badges}</span>` : ''}
       <div class="card-top">
         <span class="card-cost${isDiscounted ? ' discounted' : ''}">${effectiveCost}</span>
         <span class="card-type-tag">${arch.icon} ${typeLabel}</span>

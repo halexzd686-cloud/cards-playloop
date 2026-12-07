@@ -355,9 +355,7 @@ html, body {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65), 0 0 18px rgba(232, 121, 249, 0.45);
 }
 .card-boost-tag {
-  position: absolute;
-  top: -9px;
-  right: 10px;
+  margin-inline-start: auto;
   padding: 2px 7px;
   border-radius: 999px;
   background: linear-gradient(90deg, #9333ea, #e879f9);
@@ -416,7 +414,7 @@ html, body {
   100% { transform: translateX(0) scale(1); }
 }
 .protocol-card.deal-in {
-  animation: cardDealIn 240ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation: cardDealIn 240ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
 }
 @keyframes cardDealIn {
   from { opacity: 0; transform: translate(-120px, 40px) scale(0.72) rotate(-14deg); }
@@ -548,9 +546,14 @@ html, body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 6px;
+  padding: 0 29px 28px;
 }
 .protocol-card {
+  --card-shine: var(--card-accent, var(--cyan));
+  --card-surface: #060d18;
+  --card-hover-lift: 34px;
+  --card-hover-scale: 1.13;
+  --card-hover-ease: 160ms cubic-bezier(0.2, 0.9, 0.25, 1);
   position: relative;
   width: 156px;
   height: 204px;
@@ -568,17 +571,85 @@ html, body {
   cursor: grab;
   transform-origin: bottom center;
   transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
-  transition: transform 160ms cubic-bezier(0.2, 0.9, 0.25, 1), box-shadow 160ms, border-color 160ms;
+  transition: transform var(--card-hover-ease), box-shadow 160ms, border-color 160ms;
 }
 .protocol-card:hover:not(.unplayable),
 .protocol-card.selected {
   z-index: 20;
-  transform: translateY(-34px) scale(1.13) rotate(0deg);
-  border-color: var(--gold);
-  box-shadow: 0 20px 42px rgba(0, 0, 0, 0.8), 0 0 24px color-mix(in srgb, var(--card-accent, var(--gold)) 55%, transparent);
+  transform: translateY(calc(-1 * var(--card-hover-lift))) scale(var(--card-hover-scale)) rotate(0deg);
+  border-color: var(--card-shine);
+  box-shadow: 0 20px 42px rgba(0, 0, 0, 0.8), 0 0 24px color-mix(in srgb, var(--card-shine) 55%, transparent);
 }
 .protocol-card.unplayable { opacity: 0.48; filter: grayscale(0.45); cursor: not-allowed; }
 .protocol-card.dragging { opacity: 0.35; }
+
+.hand-stage .protocol-card {
+  min-width: 0;
+  margin: 0;
+}
+.hand-stage .protocol-card + .protocol-card {
+  margin-inline-start: calc(2 * var(--card-overlap, -10px));
+}
+.hand-stage .protocol-card::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  transform-origin: center calc(100% - 3px);
+  transform: translateY(0) scale(1) rotate(0deg);
+  transition: transform var(--card-hover-ease);
+  pointer-events: none;
+}
+.hand-stage .protocol-card:hover:not(.unplayable)::before {
+  /* Match the resting fan position as the visible card lifts and straightens. */
+  transform: translateY(calc((var(--card-hover-lift) + var(--fan-y, 0px)) / var(--card-hover-scale)))
+    scale(calc(1 / var(--card-hover-scale))) rotate(var(--fan-rot, 0deg));
+  pointer-events: auto;
+}
+
+.protocol-card[data-card-theme]:not(.is-status) {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.34) 58%, rgba(0, 0, 0, 0.22)),
+    var(--card-frame) center / cover no-repeat,
+    var(--card-surface);
+}
+.protocol-card:is([data-card-theme="noah"], [data-card-theme="shared"]) {
+  --card-frame: url('../art/ui/cards/noah.webp');
+  --card-accent: #65d9ff;
+  --card-shine: #b9f2ff;
+}
+.protocol-card[data-card-theme="selene"] {
+  --card-frame: url('../art/ui/cards/selene.webp');
+  --card-accent: #54d6ab;
+  --card-shine: #a9f7da;
+}
+.protocol-card[data-card-theme="hephaestus"] {
+  --card-frame: url('../art/ui/cards/hephaestus.webp');
+  --card-accent: #e1ad59;
+  --card-shine: #ffe2aa;
+}
+.protocol-card[data-card-theme="vela"] {
+  --card-frame: url('../art/ui/cards/vela.webp');
+  --card-accent: #f472b6;
+  --card-shine: #c4b5fd;
+}
+.protocol-card[data-card-theme="auris"] {
+  --card-frame: url('../art/ui/cards/auris.webp');
+  --card-accent: #b691f1;
+  --card-shine: #e6ccfb;
+}
+.protocol-card[data-card-theme="nyx"] {
+  --card-frame: url('../art/ui/cards/nyx.webp');
+  --card-accent: #94a3b8;
+  --card-shine: #f8fafc;
+  --card-surface: #090b10;
+  filter: grayscale(1);
+}
+.protocol-card[data-card-theme="blackmarket"] {
+  --card-frame: url('../art/ui/cards/blackmarket.webp');
+  --card-accent: #d0ad63;
+  --card-shine: #ffe1a1;
+  --card-surface: #100e0a;
+}
 
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .card-cost {
@@ -603,7 +674,7 @@ html, body {
   place-items: center;
   height: 56px;
   border-radius: 8px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--card-accent, var(--cyan)) 24%, transparent), rgba(4, 14, 24, 0.85));
+  background: radial-gradient(circle, color-mix(in srgb, var(--card-accent, var(--cyan)) 26%, transparent), color-mix(in srgb, var(--card-surface) 85%, transparent));
   border: 1px solid color-mix(in srgb, var(--card-accent, var(--cyan)) 35%, transparent);
   font-size: 30px;
 }
@@ -801,23 +872,71 @@ html, body {
 
 /* ===== V8.2.5 Status Cards, Monster Traits, BOSS HUD & 52-Card Codex ===== */
 .protocol-card.is-status {
-  border-color: #ff5c6c;
+  --card-accent: #ff5c6c;
   background: linear-gradient(165deg, rgba(64, 14, 24, 0.96), rgba(26, 6, 14, 0.98));
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.72), 0 0 16px rgba(255, 77, 109, 0.38);
 }
-.protocol-card.is-ult {
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7), 0 0 18px rgba(255, 209, 102, 0.32);
+.protocol-card.is-ult:where(:not(.resonant-boost)) {
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7), 0 0 16px color-mix(in srgb, var(--card-shine) 42%, transparent);
+}
+@property --ult-trim-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.protocol-card.is-ult::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--ult-trim-angle, 0deg), var(--card-accent), var(--card-shine) 14%, transparent 28%,
+    var(--card-accent) 52%, var(--card-shine) 66%, transparent 80%, var(--card-accent));
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: ultimateCardTrim 9s linear infinite;
+  pointer-events: none;
+}
+@keyframes ultimateCardTrim {
+  to { --ult-trim-angle: 360deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .protocol-card.is-ult::after { animation: none; }
+}
+.card-ult-corners {
+  --corner-line: linear-gradient(var(--card-shine) 0 0);
+  position: absolute;
+  inset: 4px;
+  background:
+    var(--corner-line) left top / 10px 2px,
+    var(--corner-line) left top / 2px 10px,
+    var(--corner-line) right top / 10px 2px,
+    var(--corner-line) right top / 2px 10px,
+    var(--corner-line) left bottom / 10px 2px,
+    var(--corner-line) left bottom / 2px 10px,
+    var(--corner-line) right bottom / 10px 2px,
+    var(--corner-line) right bottom / 2px 10px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.card-badges {
+  position: absolute;
+  bottom: calc(100% - 6px);
+  left: 10px;
+  right: 10px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  pointer-events: none;
 }
 .card-ult-tag {
-  position: absolute;
-  top: -9px;
-  left: 10px;
   padding: 2px 6px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #f59e0b, #ffd166);
-  color: #1f1302;
+  background: linear-gradient(90deg, var(--card-accent), var(--card-shine));
+  color: #0a131a;
   font: 900 9.5px/1.2 var(--mono);
-  box-shadow: 0 0 10px rgba(255, 209, 102, 0.65);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--card-shine) 55%, transparent);
 }
 
 .player-debuffs {
@@ -1004,15 +1123,7 @@ html, body {
   font: 800 13px/1 var(--mono);
   white-space: nowrap;
 }
-.protocol-card.is-blackmarket {
-  border-color: #ffd166;
-  background: linear-gradient(165deg, rgba(46, 32, 10, 0.96), rgba(18, 12, 6, 0.98));
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.72), 0 0 16px rgba(255, 209, 102, 0.3);
-}
 .card-bm-tag {
-  position: absolute;
-  top: -9px;
-  left: 10px;
   padding: 2px 6px;
   border-radius: 999px;
   background: linear-gradient(90deg, #b45309, #ffd166);
