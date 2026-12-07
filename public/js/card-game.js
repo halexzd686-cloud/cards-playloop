@@ -1935,6 +1935,26 @@
     return { text: '行动中', cls: '' };
   }
 
+  const CARD_KEYWORDS = [
+    ['灼烧', '🔥 灼烧：敌方回合开始受到等量穿透伤害（无视护盾），随后层数减半'],
+    ['易伤', '🎯 易伤：受到的攻击伤害 +50%'],
+    ['虚弱', '⬇️ 虚弱：造成的攻击伤害 -25%'],
+    ['侵蚀', '🟣 深渊侵蚀：≥50% 触发共鸣增伤；跨过 0%/50%/80% 充能免费节点；满 100% 反噬'],
+    ['炮台', '🔫 浮游炮台：每回合末自动向存活敌人齐射，每层 3 伤'],
+    ['反刺', '🌵 铁壁反刺：受敌人攻击时自动反击等量伤害'],
+    ['消耗', '💨 消耗：打出后本场战斗移出牌堆，不再洗回'],
+  ];
+
+  function buildCardKeywordTip(def) {
+    const text = `${def.desc || ''} ${def.exhaust ? '消耗' : ''}`;
+    const tips = [];
+    for (const [kw, explain] of CARD_KEYWORDS) {
+      if (text.includes(kw)) tips.push(explain);
+      if (tips.length >= 2) break;
+    }
+    return tips.length ? `<div class="card-keyword-tip" aria-hidden="true">${tips.map((t) => `<span>${t}</span>`).join('')}</div>` : '';
+  }
+
   function createCardElement(cardInst, def, { playable = true, index = -1, total = 1, resonantBoost = false, effectiveCost = def.cost } = {}) {
     const arch = Cards.ARCHETYPES[def.archetype] || { name: '通用', color: '#3fe0c4', icon: '◆' };
     const btn = document.createElement('button');
@@ -1953,7 +1973,9 @@
     }
     const typeLabel = isStatus ? '负面状态' : def.type === 'attack' ? '攻击' : def.type === 'skill' ? '战术' : '能力';
     const weldBadge = cardInst?.welded ? `<div class="card-weld-tag">🔥 焊:${cardInst.welded.label}</div>` : '';
+    const kwTip = buildCardKeywordTip(def);
     btn.innerHTML = `
+      ${kwTip}
       ${isBlackMarket ? '<span class="card-bm-tag">🏷️黑市</span>' : def.ultVfx ? '<span class="card-ult-tag">★大招</span>' : ''}
       ${isBoosted ? '<span class="card-boost-tag">⚡+35%</span>' : ''}
       <div class="card-top">
@@ -2479,12 +2501,12 @@
     const pDebuffs = [];
     const cardCap = Battle.getEffectiveCardCap ? Battle.getEffectiveCardCap(battle) : null;
     if (cardCap != null) {
-      pDebuffs.push(`<span class="status-chip vuln" title="本回合出牌上限：最多打出 ${cardCap} 张牌">⏳ 出牌 ${player.cardsPlayedThisTurn || 0}/${cardCap}</span>`);
+      pDebuffs.push(`<span class="status-chip vuln" data-tip="本回合出牌上限：最多打出 ${cardCap} 张牌">⏳ 出牌 ${player.cardsPlayedThisTurn || 0}/${cardCap}</span>`);
     }
-    if (player.turrets > 0) pDebuffs.push(`<span class="status-chip turret" title="浮游炮台：每回合末自动齐射 ${player.turrets} 发（每发 3 伤）">🔫 炮台 ×${player.turrets}</span>`);
-    if (player.thorns > 0) pDebuffs.push(`<span class="status-chip thorns" title="铁壁反刺：受敌人攻击时反击 ${player.thorns} 点伤害">🌵 反刺 ×${player.thorns}</span>`);
-    if (player.vulnerable > 0) pDebuffs.push(`<span class="status-chip vuln" title="受敌方伤害 +50%">易伤 ${player.vulnerable}</span>`);
-    if (player.weak > 0) pDebuffs.push(`<span class="status-chip weak" title="自身攻击伤害 -25%">虚弱 ${player.weak}</span>`);
+    if (player.turrets > 0) pDebuffs.push(`<span class="status-chip turret" data-tip="浮游炮台：每回合末自动齐射 ${player.turrets} 发（每发 3 伤）">🔫 炮台 ×${player.turrets}</span>`);
+    if (player.thorns > 0) pDebuffs.push(`<span class="status-chip thorns" data-tip="铁壁反刺：受敌人攻击时自动反击 ${player.thorns} 点伤害">🌵 反刺 ×${player.thorns}</span>`);
+    if (player.vulnerable > 0) pDebuffs.push(`<span class="status-chip vuln" data-tip="易伤：受到的敌方攻击伤害 +50%（剩余 ${player.vulnerable} 回合）">🎯 易伤 ${player.vulnerable}</span>`);
+    if (player.weak > 0) pDebuffs.push(`<span class="status-chip weak" data-tip="虚弱：自身攻击伤害 -25%（剩余 ${player.weak} 回合）">⬇️ 虚弱 ${player.weak}</span>`);
     $('player-debuffs').innerHTML = pDebuffs.join('');
 
     // Cinema-Grade BOSS Top HUD
@@ -2567,12 +2589,12 @@
       div.querySelector('.enemy-hp-text').textContent = `${Math.max(0, enemy.hp)} / ${enemy.maxHp}`;
 
       const statuses = [];
-      if (enemy.shield > 0) statuses.push(`<span class="status-chip shield">🛡️ ${enemy.shield}</span>`);
-      if (enemy.filmStacks > 0) statuses.push(`<span class="status-chip shield">⚡护膜 ${enemy.filmStacks}</span>`);
-      if (enemy.stunned) statuses.push('<span class="status-chip weak">💫 眩晕</span>');
-      if (enemy.vulnerable > 0) statuses.push(`<span class="status-chip vuln">易伤 ${enemy.vulnerable}</span>`);
-      if (enemy.weak > 0) statuses.push(`<span class="status-chip weak">虚弱 ${enemy.weak}</span>`);
-      if (enemy.burn > 0) statuses.push(`<span class="status-chip burn">腐蚀 ${enemy.burn}</span>`);
+      if (enemy.shield > 0) statuses.push(`<span class="status-chip shield" data-tip="护盾：抵挡接下来的 ${enemy.shield} 点非穿透伤害">🛡️ ${enemy.shield}</span>`);
+      if (enemy.filmStacks > 0) statuses.push(`<span class="status-chip shield" data-tip="静电护膜：挨打反电 2 伤；触发节点技能或协议骰直接震碎并挂 2 易伤">⚡护膜 ${enemy.filmStacks}</span>`);
+      if (enemy.stunned) statuses.push('<span class="status-chip weak" data-tip="眩晕：跳过本回合敌方行动">💫 眩晕</span>');
+      if (enemy.vulnerable > 0) statuses.push(`<span class="status-chip vuln" data-tip="易伤：受到的攻击伤害 +50%（剩余 ${enemy.vulnerable} 回合）">🎯 易伤 ${enemy.vulnerable}</span>`);
+      if (enemy.weak > 0) statuses.push(`<span class="status-chip weak" data-tip="虚弱：造成的攻击伤害 -25%（剩余 ${enemy.weak} 回合）">⬇️ 虚弱 ${enemy.weak}</span>`);
+      if (enemy.burn > 0) statuses.push(`<span class="status-chip burn" data-tip="灼烧：敌方回合开始受到 ${enemy.burn} 点穿透伤害（无视护盾），随后层数减半">🔥 灼烧 ${enemy.burn}</span>`);
       div.querySelector('.enemy-statuses').innerHTML = statuses.join('');
     }
 
@@ -3331,7 +3353,8 @@
   function startBattleForNode(node) {
     const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
     $('deck-app').dataset.zone = actMeta.zone || 'shallow';
-    bgm?.setZone?.(actMeta.zone || 'shallow', node.type === 'boss');
+    bgm?.setMood?.({ zoneId: actMeta.zone || 'shallow', boss: node.type === 'boss' });
+    bgm?.randomizeTrack?.();
     const enemies = Battle.createEncounter(
       run.act,
       node.type,
@@ -3783,11 +3806,11 @@
       coreLoop: '核心循环：叠毒引爆 + 卖血控线续航，新手最稳的深渊入门干员。',
       mechanics: [
         '血脉狂潮：侵蚀 ≥70% 时攻击伤害 +60%（回合末 -4 HP），战后遗物自动回 5 HP 兜底。',
-        '负面转化：打出带自损或塞状态牌的卡牌时，额外对全体敌人施加 3 层腐蚀。',
+        '负面转化：打出带自损或塞状态牌的卡牌时，额外对全体敌人施加 3 层灼烧。',
         '节点技巧：0%「活体缝合」回血抽牌，50% 全体上毒，80% 吸血+回电+AOE。',
       ],
       builds: [
-        '🧪 剧毒引爆流：主抓腐蚀叠层、翻倍与引爆牌，靠持续伤害安全融化 BOSS。',
+        '🧪 剧毒引爆流：主抓灼烧叠层、翻倍与引爆牌，靠持续穿透伤害安全融化 BOSS。',
         '🩸 狂潮卖血流：主动压进 70% 吃 +60% 增伤，用吸血、吞噬状态与 0% 节点把血线拉回来。',
       ],
     },
@@ -4482,6 +4505,17 @@
   $('bgm-toggle').addEventListener('click', () => {
     bgm?.toggleEnabled?.();
     $('bgm-toggle').textContent = bgm?.isEnabled?.() ? '🎵 音乐' : '🔇 音乐';
+  });
+  $('bgm-next-btn')?.addEventListener('click', () => {
+    if (!bgm) return;
+    if (!bgm.isEnabled?.()) {
+      bgm.setEnabled?.(true);
+      $('bgm-toggle').textContent = '🎵 音乐';
+    }
+    bgm.start?.();
+    const track = bgm.nextTrack?.();
+    audio?.playUiClick?.();
+    if (track?.name) showBanner(`🎵 切换曲风：${track.name}`, 1200);
   });
   $('sfx-toggle').addEventListener('click', () => {
     audio?.toggleMute?.();

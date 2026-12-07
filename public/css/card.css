@@ -3560,3 +3560,259 @@ html, body {
   color: #fef08a !important;
   font-weight: 800;
 }
+
+
+/* ==========================================================================
+   V9.1 UI Designer Polish:
+   1. Fixed horizontal stage baseline (player & enemies never drift)
+   2. Docked player HP / Shield / Corruption panel directly beneath mech
+   3. Compact filled Black Market shop grid (zero right-hand dead space)
+   4. Instant [data-tip] status tooltips & card keyword glossary
+   ========================================================================== */
+
+/* 1. Compact Top HUD Bar */
+.hud-vitals-compact {
+  flex: 0 0 auto;
+  max-width: none;
+  gap: 8px;
+}
+
+/* 2. Locked Stage Baseline (Player & Enemies on the exact same horizontal line) */
+.battle-stage {
+  align-items: flex-start;
+  padding-top: 72px;
+  padding-bottom: 10px;
+}
+.deck-app.boss-fight .battle-stage {
+  padding-top: 96px;
+}
+.player-side {
+  width: 340px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.core-rig {
+  width: 176px;
+  height: 176px;
+  margin-top: 10px;
+  flex: none;
+}
+.core-img {
+  width: 162px;
+  height: 166px;
+}
+
+.enemies-row {
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 440px;
+  gap: 24px;
+}
+.enemy-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 184px;
+  padding: 0 8px 8px;
+  gap: 5px;
+}
+.enemy-unit .intent-badge {
+  min-height: 26px;
+  margin-bottom: 2px;
+  flex: none;
+}
+.enemy-unit .enemy-sprite,
+.enemy-unit.is-elite .enemy-sprite,
+.enemy-unit.is-boss .enemy-sprite {
+  width: 156px;
+  height: 156px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.enemy-unit .enemy-svg-host svg {
+  width: 124px;
+  height: 124px;
+}
+.enemy-unit.is-elite .enemy-svg-host svg {
+  width: 140px;
+  height: 140px;
+}
+.enemy-unit.is-boss .enemy-svg-host svg {
+  width: 154px;
+  height: 154px;
+}
+.enemy-statuses {
+  min-height: 22px;
+}
+
+/* 3. Docked Player Vitals Panel directly beneath Player Mech */
+.player-vitals-panel {
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(6, 20, 34, 0.84);
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+.player-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.player-hp-row .hp-box {
+  flex: 1;
+  min-width: 0;
+}
+.player-hp-row .shield-pill {
+  flex: none;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.player-vitals-panel .vital-head {
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+.player-vitals-panel .vital-track {
+  height: 8px;
+}
+.player-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 22px;
+}
+.player-side .resonance-badge {
+  font-size: 11px;
+  padding: 3px 10px;
+}
+.player-side .dice-tray {
+  margin-top: 2px;
+}
+
+/* 4. Compact Filled Black Market Shop Grid (Eliminates Empty Right Void) */
+.shop-panel {
+  width: min(92vw, 760px);
+  padding: 20px 24px;
+  gap: 14px;
+}
+.shop-cards-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.shop-cards-row.compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.shop-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: rgba(8, 24, 40, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  transition: border-color 140ms, background 140ms;
+}
+.shop-item:hover {
+  border-color: rgba(255, 209, 102, 0.55);
+  background: rgba(14, 34, 54, 0.85);
+}
+.shop-item.selected {
+  border-color: rgba(255, 209, 102, 0.9);
+  background: rgba(34, 28, 14, 0.82);
+}
+.shop-relics-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.shop-bottom-row {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+.shop-services {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shop-services .service-btn {
+  flex: 1;
+}
+
+/* 5. Instant Status Chip Tooltips & Card Keyword Glossary */
+.status-chip[data-tip],
+.shield-pill[data-tip],
+.corrupt-box[data-tip] {
+  position: relative;
+  cursor: help;
+}
+.status-chip[data-tip]::after,
+.shield-pill[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%) translateY(4px);
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(6, 15, 28, 0.97);
+  border: 1px solid rgba(94, 234, 212, 0.55);
+  color: #f1f5f9;
+  font: 600 11.5px/1.45 system-ui, sans-serif;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 60;
+  transition: opacity 110ms ease, transform 110ms ease;
+}
+.status-chip[data-tip]:hover::after,
+.shield-pill[data-tip]:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.card-keyword-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%) translateY(4px);
+  width: 220px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(6, 15, 28, 0.96);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #e2e8f0;
+  font: 500 11px/1.45 system-ui, sans-serif;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.78);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 50;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.hand-stage .protocol-card:hover:not(.dragging) .card-keyword-tip,
+.shop-item .protocol-card:hover .card-keyword-tip,
+.reward-cards .protocol-card:hover .card-keyword-tip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}

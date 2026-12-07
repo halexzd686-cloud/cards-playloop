@@ -26,6 +26,13 @@
     }),
   });
 
+  const TRACK_STYLES = Object.freeze([
+    Object.freeze({ id: 'sonar_voyage', name: '深海潜航', tempoMult: 1, transpose: 1 }),
+    Object.freeze({ id: 'azure_drift', name: '幽蓝漂流', tempoMult: 1.08, transpose: 1.125 }),
+    Object.freeze({ id: 'wreckage_echo', name: '沉船回响', tempoMult: 0.96, transpose: 0.89 }),
+    Object.freeze({ id: 'rift_pulse', name: '裂隙脉动', tempoMult: 0.88, transpose: 1.2 }),
+  ]);
+
   function getZoneProfile(zoneId) {
     return typeof zoneId === 'string' && Object.hasOwn(ZONE_PROFILES, zoneId)
       ? ZONE_PROFILES[zoneId]
@@ -84,6 +91,7 @@
     let ducked = false;
     let playing = false;
     let stepIndex = 0;
+    let trackIndex = 0;
 
     let ctx;
     let master;
@@ -93,8 +101,13 @@
     let scheduler;
     const voices = new Set();
 
+    function currentTrack() {
+      return TRACK_STYLES[trackIndex] || TRACK_STYLES[0];
+    }
+
     function stepMs() {
-      return boss ? Math.round(profile.stepMs * 0.68) : profile.stepMs;
+      const base = boss ? Math.round(profile.stepMs * 0.68) : profile.stepMs;
+      return trackIndex === 0 ? base : Math.round(base * currentTrack().tempoMult);
     }
 
     function masterLevel() {
@@ -210,8 +223,91 @@
       const time = ctx.currentTime;
       const step = stepIndex++;
       const seconds = stepMs() / 1000;
+      const track = currentTrack();
+      const pitchShift = track.transpose;
 
-      // Layer 1 — Warm Chord Pad (root drone + harmonic fifth companion).
+      if (trackIndex === 1) {
+        // Track 1 — Azure Drift: gentle pentatonic arpeggio + warm sine octaves
+        if (step % 4 === 0) {
+          tone(time, {
+            frequency: dronePitch(profile) * pitchShift, duration: seconds * 4.2, attack: seconds * 1.1,
+            peak: 0.24, type: 'sine', drone: true,
+          });
+          tone(time, {
+            frequency: dronePitch(profile) * pitchShift * 1.25, duration: seconds * 3.8, attack: seconds * 1.2,
+            peak: 0.13, type: 'triangle', drone: false,
+          });
+        }
+        if (boss || step % 2 === 0) {
+          const bassRatio = step % 8 < 4 ? 1 : 0.875;
+          tone(time, {
+            frequency: profile.rootHz * pitchShift * bassRatio,
+            duration: seconds * 0.85, attack: 0.04, peak: 0.2, type: 'sine',
+          });
+        }
+        const driftOrder = [0, 2, 3, 4, 3, 2, 1, 2];
+        const interval = profile.scale[driftOrder[step % driftOrder.length] % profile.scale.length];
+        tone(time, {
+          frequency: profile.rootHz * pitchShift * (step % 4 === 3 ? 4 : 2) * interval,
+          duration: seconds * 0.95, attack: 0.05, peak: 0.15, type: 'sine',
+        });
+        return;
+      }
+
+      if (trackIndex === 2) {
+        // Track 2 — Wreckage Echo: moody syncopated bass + metallic bell harmonics
+        if (step % 6 === 0) {
+          tone(time, {
+            frequency: dronePitch(profile) * pitchShift, duration: seconds * 5.2, attack: seconds * 1.2,
+            peak: 0.26, type: 'triangle', drone: true,
+          });
+        }
+        if (boss || step % 3 === 0 || step % 6 === 4) {
+          const bMult = step % 6 === 4 ? 0.75 : 1;
+          tone(time, {
+            frequency: profile.rootHz * pitchShift * bMult, endFrequency: profile.rootHz * pitchShift * bMult * 0.96,
+            duration: seconds * 0.55, attack: 0.02, peak: 0.26, type: profile.pulseWave,
+          });
+        }
+        if (step % 3 === 1 || step % 8 === 5) {
+          const interval = profile.scale[(step * 2) % profile.scale.length];
+          tone(time, {
+            frequency: profile.rootHz * pitchShift * 3 * interval,
+            duration: seconds * 1.35, attack: 0.015, peak: 0.16, type: 'sine',
+          });
+          tone(time, {
+            frequency: profile.rootHz * pitchShift * 4.5 * interval,
+            duration: seconds * 0.85, attack: 0.01, peak: 0.07, type: 'triangle',
+          });
+        }
+        return;
+      }
+
+      if (trackIndex === 3) {
+        // Track 3 — Rift Pulse: driving sci-fi synth pulse + climbing arpeggio
+        if (step % 4 === 0) {
+          tone(time, {
+            frequency: dronePitch(profile) * pitchShift * 0.5, duration: seconds * 3.6, attack: seconds * 0.5,
+            peak: 0.26, type: 'sawtooth', drone: true,
+          });
+        }
+        tone(time, {
+          frequency: profile.rootHz * pitchShift * (step % 2 === 0 ? 0.75 : 1),
+          endFrequency: profile.rootHz * pitchShift * 0.7,
+          duration: seconds * 0.36, attack: 0.012, peak: boss ? 0.28 : 0.2, type: 'triangle',
+        });
+        if (step % 2 === 1 || boss) {
+          const interval = profile.scale[(step + (step % 3)) % profile.scale.length];
+          const reg = step % 6 === 5 ? 4 : 2;
+          tone(time, {
+            frequency: profile.rootHz * pitchShift * reg * interval,
+            duration: seconds * 0.45, attack: 0.015, peak: 0.16, type: 'sawtooth',
+          });
+        }
+        return;
+      }
+
+      // Track 0 (Default) — Warm Chord Pad (root drone + harmonic fifth companion).
       if (step % 4 === 0) {
         tone(time, {
           frequency: dronePitch(profile), duration: seconds * 3.8, attack: seconds * 0.9,
@@ -334,6 +430,28 @@
       closeContext(context);
     }
 
+    function setTrack(index) {
+      const nextIdx = ((Math.trunc(Number(index)) || 0) % TRACK_STYLES.length + TRACK_STYLES.length) % TRACK_STYLES.length;
+      const prevStep = stepMs();
+      trackIndex = nextIdx;
+      stepIndex = 0;
+      if (scheduler && prevStep !== stepMs()) {
+        stopScheduler();
+        startScheduler(false);
+      }
+      return currentTrack();
+    }
+
+    function nextTrack() {
+      return setTrack(trackIndex + 1);
+    }
+
+    function randomizeTrack(rng = Math.random) {
+      const choices = TRACK_STYLES.map((_, i) => i).filter(i => i !== trackIndex);
+      const picked = choices[Math.floor((typeof rng === 'function' ? rng() : Math.random()) * choices.length)] ?? 0;
+      return setTrack(picked);
+    }
+
     function getState() {
       return { enabled, volume, zoneId: profile.id, boss, ducked, playing, stepMs: stepMs() };
     }
@@ -346,6 +464,10 @@
       setVolume,
       setDucked,
       setMood,
+      getTrack: () => currentTrack(),
+      setTrack,
+      nextTrack,
+      randomizeTrack,
       start,
       stop,
       dispose,
@@ -353,7 +475,7 @@
     };
   }
 
-  const API = { BGM_ENABLED_KEY, BGM_VOLUME_KEY, DEFAULT_VOLUME, DUCK_FACTOR, ZONE_PROFILES, getZoneProfile, createBgmEngine };
+  const API = { BGM_ENABLED_KEY, BGM_VOLUME_KEY, DEFAULT_VOLUME, DUCK_FACTOR, ZONE_PROFILES, TRACK_STYLES, getZoneProfile, createBgmEngine };
   globalThis.AbyssBgm = API;
   if (typeof module !== 'undefined') module.exports = API;
 })();

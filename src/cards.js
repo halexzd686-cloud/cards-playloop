@@ -297,7 +297,7 @@
       target: 'enemy',
       vfx: 'acid',
       exhaust: false,
-      desc: '造成 4 点伤害，施加 4 层腐蚀。',
+      desc: '造成 4 点伤害，施加 4 层灼烧。',
       effects: [
         { kind: 'damage', value: 4 },
         { kind: 'apply_burn', value: 4 },
@@ -305,7 +305,7 @@
       upgraded: {
         name: '强酸喷射+',
         cost: 1,
-        desc: '造成 6 点伤害，施加 6 层腐蚀。',
+        desc: '造成 6 点伤害，施加 6 层灼烧。',
         effects: [
           { kind: 'damage', value: 6 },
           { kind: 'apply_burn', value: 6 },
@@ -348,7 +348,7 @@
       target: 'all',
       vfx: 'acid',
       exhaust: false,
-      desc: '对所有敌人造成 8 点伤害，施加 5 层腐蚀和 1 层易伤。',
+      desc: '对所有敌人造成 8 点伤害，施加 5 层灼烧和 1 层易伤。',
       effects: [
         { kind: 'damage_all', value: 8 },
         { kind: 'apply_burn', value: 5 },
@@ -357,7 +357,7 @@
       upgraded: {
         name: '腐蚀深水弹+',
         cost: 2,
-        desc: '对所有敌人造成 11 点伤害，施加 7 层腐蚀和 2 层易伤。',
+        desc: '对所有敌人造成 11 点伤害，施加 7 层灼烧和 2 层易伤。',
         effects: [
           { kind: 'damage_all', value: 11 },
           { kind: 'apply_burn', value: 7 },

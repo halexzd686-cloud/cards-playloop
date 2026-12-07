@@ -25,26 +25,8 @@
         </div>
       </div>
 
-      <div class="hud-vitals">
-        <div class="vital-box hp-box">
-          <div class="vital-head">
-            <span>核心完整度</span>
-            <strong id="player-hp-text">80 / 80</strong>
-          </div>
-          <div class="vital-track"><div class="vital-fill hp-fill" id="player-hp-fill"></div></div>
-        </div>
-        <div class="shield-pill" id="player-shield-pill">🛡️ <strong id="player-shield-text">0</strong></div>
+      <div class="hud-vitals hud-vitals-compact">
         <div class="wreckage-pill" id="wreckage-pill" title="深海残骸：可在黑市商店购买专属协议牌、修复核心或精简删牌">⚙️ <strong id="wreckage-text">60</strong></div>
-        <div class="vital-box corrupt-box" id="corrupt-box" title="侵蚀度 ≥50% 全攻击伤害 +35%；达到 100% 触发深渊反噬 (-12 HP)">
-          <div class="vital-head">
-            <span>净化 ⇄ 深渊侵蚀</span>
-            <strong id="corrupt-text">0% · 稳定</strong>
-          </div>
-          <div class="vital-track">
-            <div class="corrupt-zone-mark" title="50% 深渊共鸣线" aria-hidden="true"></div>
-            <div class="vital-fill corrupt-fill" id="corrupt-fill"></div>
-          </div>
-        </div>
       </div>
 
       <div class="hud-actions">
@@ -56,6 +38,7 @@
         <button type="button" class="hud-btn" id="tutorial-btn" title="重温新手 5 步手把手引导">❓ 引导</button>
         <button type="button" class="hud-btn speed-toggle-btn" id="speed-toggle" title="切换战斗动画速度（1× 原速 / 2× 快速）">⏩ 1×</button>
         <button type="button" class="hud-btn" id="bgm-toggle" title="开关深海动态音乐">🎵 音乐</button>
+        <button type="button" class="hud-btn" id="bgm-next-btn" title="切换深海背景音乐曲风（4 首风格曲目随机/手动轮换）">⏭ 换曲</button>
         <button type="button" class="hud-btn" id="sfx-toggle" title="开关音效">🔊 音效</button>
         <button type="button" class="hud-btn" id="new-run-btn" title="切换潜航角色或重新开始远征">🧑‍🚀 选角/重开</button>
       </div>
@@ -93,8 +76,33 @@
           <div class="core-shield-ring" id="core-shield-ring" hidden></div>
           <span class="core-tag" id="player-char-tag">领航员 · 诺亚</span>
         </div>
-        <div class="player-passive-chip" id="player-passive-chip">🧭 均衡导航</div>
-        <div class="player-debuffs" id="player-debuffs"></div>
+        <!-- V9.1 Docked Player Vitals directly beneath Player Mech -->
+        <div class="player-vitals-panel">
+          <div class="player-hp-row">
+            <div class="vital-box hp-box">
+              <div class="vital-head">
+                <span>核心生命</span>
+                <strong id="player-hp-text">80 / 80</strong>
+              </div>
+              <div class="vital-track"><div class="vital-fill hp-fill" id="player-hp-fill"></div></div>
+            </div>
+            <div class="shield-pill" id="player-shield-pill" data-tip="当前护盾：优先抵挡敌方攻击伤害">🛡️ <strong id="player-shield-text">0</strong></div>
+          </div>
+          <div class="vital-box corrupt-box" id="corrupt-box" data-tip="侵蚀度 ≥50% 激活共鸣增伤；跨过 0%/50%/80% 充能免费节点；满 100% 反噬">
+            <div class="vital-head">
+              <span>净化 ⇄ 深渊侵蚀</span>
+              <strong id="corrupt-text">0% · 稳定</strong>
+            </div>
+            <div class="vital-track">
+              <div class="corrupt-zone-mark" title="50% 深渊共鸣线" aria-hidden="true"></div>
+              <div class="vital-fill corrupt-fill" id="corrupt-fill"></div>
+            </div>
+          </div>
+        </div>
+        <div class="player-meta-row">
+          <div class="player-passive-chip" id="player-passive-chip">🧭 均衡导航</div>
+          <div class="player-debuffs" id="player-debuffs"></div>
+        </div>
         <div class="resonance-badge stable" id="resonance-badge">🔵 净化稳定 · 侵蚀 ≥50% 攻击 +35%</div>
         <!-- V8.2 Deep-Sea Protocol Dice Tray -->
         <div class="dice-tray" id="dice-tray" aria-label="深海协议骰"></div>
