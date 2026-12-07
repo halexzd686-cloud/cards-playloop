@@ -3319,16 +3319,33 @@ html, body {
   height: auto;
 }
 
-/* ===== V8.6 Performance Guards: Pause Hidden Stage & Unselected Lobby SVG Animations ===== */
+/* ===== V8.6 Performance Guards: Isolate Lobby & Hide Background Battle Stage ===== */
+#char-select-modal {
+  background: radial-gradient(circle at 50% 15%, #0a2238 0%, #030a14 78%);
+}
+#char-briefing-modal,
+#share-card-modal {
+  z-index: 70;
+}
+#deck-app[data-lobby-open="1"] .hud-bar,
+#deck-app[data-lobby-open="1"] .relic-bar,
+#deck-app[data-lobby-open="1"] .curse-bar,
+#deck-app[data-lobby-open="1"] .battle-stage,
+#deck-app[data-lobby-open="1"] .table-console,
+#deck-app[data-lobby-open="1"] .sea-bg {
+  visibility: hidden !important;
+  content-visibility: hidden;
+  pointer-events: none;
+}
 .char-card {
   contain: layout style paint;
 }
+.char-portrait-wrap {
+  transform: translateZ(0);
+  contain: strict;
+}
 .char-card:not(.selected):not(:hover) .char-q-svg,
 .char-card:not(.selected):not(:hover) .char-q-svg * {
-  animation-play-state: paused !important;
-}
-#deck-app:has(#char-select-modal:not([hidden]), #map-modal:not([hidden]), #codex-modal:not([hidden]), #archive-modal:not([hidden])) .battle-stage *,
-#deck-app:has(#char-select-modal:not([hidden]), #map-modal:not([hidden]), #codex-modal:not([hidden]), #archive-modal:not([hidden])) .sea-rays {
   animation-play-state: paused !important;
 }
 

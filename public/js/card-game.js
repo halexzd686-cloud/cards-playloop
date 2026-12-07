@@ -3462,6 +3462,7 @@
     battle = null;
     pendingRadioLog = null;
     $('char-select-modal').hidden = true;
+    $('deck-app').dataset.lobbyOpen = '0';
     $('reward-modal').hidden = true;
     $('end-modal').hidden = true;
     $('shop-modal').hidden = true;
@@ -3489,6 +3490,7 @@
     $('rest-modal').hidden = true;
     $('map-modal').hidden = true;
     renderCharacterLobby();
+    $('deck-app').dataset.lobbyOpen = '1';
     $('char-select-modal').hidden = false;
   }
 
@@ -3522,6 +3524,7 @@
     battle = null;
     pendingRadioLog = null;
     $('char-select-modal').hidden = true;
+    $('deck-app').dataset.lobbyOpen = '0';
     $('reward-modal').hidden = true;
     $('end-modal').hidden = true;
     $('shop-modal').hidden = true;
