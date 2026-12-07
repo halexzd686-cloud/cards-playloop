@@ -3753,11 +3753,11 @@ html, body {
   margin-left: auto;
 }
 
-/* 4. Compact Filled Black Market Shop Grid (Eliminates Empty Right Void) */
+/* 4. Compact Filled Black Market Shop Grid (Eliminates Empty Right Void & Overflow) */
 .shop-panel {
-  width: min(92vw, 760px);
+  width: min(94vw, 840px);
   padding: 20px 24px;
-  gap: 14px;
+  gap: 16px;
 }
 .shop-cards-row {
   display: grid;
@@ -3774,7 +3774,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 10px;
+  padding: 14px 12px 12px;
   border-radius: 14px;
   background: rgba(8, 24, 40, 0.72);
   border: 1px solid rgba(148, 163, 184, 0.22);
@@ -3785,27 +3785,46 @@ html, body {
   background: rgba(14, 34, 54, 0.85);
 }
 .shop-item.selected {
-  border-color: rgba(255, 209, 102, 0.9);
+  border-color: rgba(255, 209, 102, 0.92);
   background: rgba(34, 28, 14, 0.82);
+}
+.shop-item.selected .protocol-card {
+  transform: translateY(-3px) scale(1.02) !important;
+}
+.shop-price-btn {
+  white-space: nowrap;
+  flex: none;
 }
 .shop-relics-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.shop-relic-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shop-relic-meta {
+  flex: 1;
+  min-width: 0;
 }
 .shop-bottom-row {
   display: grid;
-  grid-template-columns: 1.55fr 1fr;
+  grid-template-columns: 1.65fr 1fr;
   gap: 16px;
-  align-items: stretch;
+  align-items: start;
 }
 .shop-services {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .shop-services .service-btn {
-  flex: 1;
+  flex: none;
+  padding: 16px 14px;
+  line-height: 1.5;
 }
 
 /* 5. Instant Status Chip Tooltips & Card Keyword Glossary */
