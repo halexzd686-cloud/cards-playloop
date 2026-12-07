@@ -3587,21 +3587,29 @@ html, body {
   padding-top: 96px;
 }
 .player-side {
-  width: 392px;
+  width: 440px;
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
 }
 .core-rig {
-  width: 176px;
-  height: 176px;
-  margin-top: 10px;
-  margin-bottom: 14px;
+  width: 160px;
+  height: 160px;
+  margin-top: 26px;
+  margin-bottom: 0;
   flex: none;
 }
 .core-img {
-  width: 162px;
-  height: 166px;
+  width: 152px;
+  height: 156px;
+}
+.player-side > .core-tag {
+  position: static;
+  bottom: auto;
+  margin-top: 2px;
+  padding: 4px 14px;
+  font-size: 12px;
+  z-index: 4;
 }
 
 .enemies-row {
@@ -3703,22 +3711,46 @@ html, body {
   display: none;
 }
 .player-side .dice-tray {
-  width: 384px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 436px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
   margin-top: 2px;
 }
-.player-side .dice-tray .die-btn {
-  width: 100%;
+.player-side .dice-tray .die-card {
+  flex: 1 1 200px;
+  max-width: 214px;
   min-width: 0;
-  padding: 7px 9px;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  gap: 8px;
+  overflow: hidden;
 }
-.player-side .dice-tray .die-label {
-  font-size: 11px;
+.player-side .dice-tray .die-face-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+.player-side .dice-tray .die-info {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.player-side .dice-tray .die-info small,
+.player-side .dice-tray .die-info strong {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.player-side .dice-tray .die-info strong {
+  font-size: 11.5px;
+}
+.player-side .dice-tray .die-reroll-btn {
+  flex: none;
+  margin-left: auto;
 }
 
 /* 4. Compact Filled Black Market Shop Grid (Eliminates Empty Right Void) */
