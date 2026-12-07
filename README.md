@@ -4,6 +4,19 @@
 
 [在线试玩（PC 网页直开）](https://salute.howard-ai.cloud) · [玩法特点](#gameplay) · [6 位干员](#crew) · [本地运行与测试](#local) · [怪物模型展厅](https://salute.howard-ai.cloud/public/models.html) · [特效陈列台](https://salute.howard-ai.cloud/public/vfx-gallery.html)
 
+<table>
+  <tr>
+    <th width="33%">6 位干员选角大厅</th>
+    <th width="33%">反应堆控压战斗</th>
+    <th width="33%">3D 展开全息海图</th>
+  </tr>
+  <tr>
+    <td><a href="https://salute.howard-ai.cloud"><img src="docs/previews/01.jpg" alt="6 位干员选角大厅" width="100%"></a></td>
+    <td><a href="https://salute.howard-ai.cloud"><img src="docs/previews/02.jpg" alt="反应堆控压战斗" width="100%"></a></td>
+    <td><a href="https://salute.howard-ai.cloud"><img src="docs/previews/03.jpg" alt="3D 展开全息海图" width="100%"></a></td>
+  </tr>
+</table>
+
 <a name="gameplay"></a>
 
 ## 这游戏怎么玩（核心特点）

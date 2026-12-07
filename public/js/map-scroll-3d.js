@@ -124,7 +124,7 @@ function createMapScrollStage(canvas, { onPose } = {}) {
   } catch {
     return null;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
@@ -332,10 +332,14 @@ function createMapScrollStage(canvas, { onPose } = {}) {
     return 1 - (1 - t) ** 3;
   }
 
+  let lastDrawAt = 0;
   function renderFrame(now) {
     if (!active) return;
     rafId = requestAnimationFrame(renderFrame);
     const elapsed = (now - startTime) / 1000;
+    // Keep 60fps during the 0.7s unroll, then throttle gently to ~30fps to stay cool & silky
+    if (elapsed > 0.78 && now - lastDrawAt < 33) return;
+    lastDrawAt = now;
     const rawP = Math.min(1, elapsed / 0.68);
     const p = easeOutCubic(rawP);
 

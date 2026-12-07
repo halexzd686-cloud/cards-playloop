@@ -4544,9 +4544,17 @@
     }
   });
 
-  window.addEventListener('load', () => {
+  function bootGame() {
     fitVfxCanvas();
     startNewRun();
     renderVfxLoop();
-  });
+    // Preload 3D map module during idle time so opening the chart has zero network wait
+    const scheduleIdle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1400));
+    scheduleIdle(() => loadMapScroll3DModule(), { timeout: 2500 });
+  }
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', bootGame, { once: true });
+  } else {
+    bootGame();
+  }
 })();
