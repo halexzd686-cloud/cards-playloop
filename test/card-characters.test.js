@@ -40,13 +40,13 @@ test('exports the character catalog to CommonJS and the browser global', () => {
   assert.equal(context.AbyssCardCharacters.getCharacterDef('missing'), null);
 });
 
-test('CHARACTER_ORDER is frozen and contains exactly the four V8.4 characters', () => {
-  assert.deepEqual(CHARACTER_ORDER, ['noah', 'hephaestus', 'selene', 'auris']);
+test('CHARACTER_ORDER is frozen and contains the 6-character ordered roster', () => {
+  assert.deepEqual(CHARACTER_ORDER, ['selene', 'noah', 'hephaestus', 'vela', 'auris', 'nyx']);
   assert.ok(Object.isFrozen(CHARACTER_ORDER));
 });
 
 test('all characters are deeply frozen and every starter card exists in src/cards.js', () => {
-  assert.equal(Object.keys(CHARACTERS).length, 4);
+  assert.equal(Object.keys(CHARACTERS).length, 6);
   for (const id of CHARACTER_ORDER) {
     const character = getCharacterDef(id);
     assert.ok(character, `missing character ${id}`);
@@ -59,7 +59,7 @@ test('all characters are deeply frozen and every starter card exists in src/card
 });
 
 test('every character dice is present, deeply frozen, and has six valid faces', () => {
-  assert.equal(Object.keys(CHARACTER_DICE).length, 9);
+  assert.equal(Object.keys(CHARACTER_DICE).length, 13);
   for (const id of CHARACTER_ORDER) {
     const character = getCharacterDef(id);
     assert.ok(Array.isArray(character.diceIds));
@@ -102,18 +102,18 @@ test('getCharacterDef, resolveCharacterDef, and getDieDef follow the fallback co
   assert.equal(getDieDef('unknown_die'), null);
 });
 
-test('sanitizeProgress repairs malformed progress and always keeps noah unlocked', () => {
+test('sanitizeProgress repairs malformed progress and always keeps selene unlocked', () => {
   assert.deepEqual(sanitizeProgress(null), getDefaultProgress());
   assert.deepEqual(sanitizeProgress('junk'), getDefaultProgress());
   assert.deepEqual(sanitizeProgress([]), getDefaultProgress());
 
   const repaired = sanitizeProgress({
-    unlockedIds: ['selene', 'junk'],
+    unlockedIds: ['noah', 'junk'],
     clearedIds: ['noah', 'unknown'],
     unlockAllPreview: 1,
     victoriesByCharacter: { selene: '2', noah: 1, unknown: 9 },
   });
-  assert.deepEqual(repaired.unlockedIds, ['noah', 'selene', 'hephaestus']);
+  assert.deepEqual(repaired.unlockedIds, ['selene', 'noah', 'hephaestus']);
   assert.deepEqual(repaired.clearedIds, ['noah']);
   assert.equal(repaired.unlockAllPreview, true);
   assert.deepEqual(repaired.victoriesByCharacter, { selene: 2, noah: 1 });
@@ -122,30 +122,38 @@ test('sanitizeProgress repairs malformed progress and always keeps noah unlocked
 test('progressive unlock chain unlocks each next character after clearing the previous one', () => {
   const storage = makeStorage();
   const initial = loadCharacterProgress(storage);
-  assert.deepEqual(initial.unlockedIds, ['noah']);
-  assert.equal(isCharacterUnlocked('noah', initial), true);
+  assert.deepEqual(initial.unlockedIds, ['selene']);
+  assert.equal(isCharacterUnlocked('selene', initial), true);
+  assert.equal(isCharacterUnlocked('noah', initial), false);
   assert.equal(isCharacterUnlocked('hephaestus', initial), false);
-  assert.equal(isCharacterUnlocked('selene', initial), false);
   assert.equal(isCharacterUnlocked('auris', initial), false);
 
+  const selene = recordCharacterVictory('selene', storage);
+  assert.equal(selene.ok, true);
+  assert.deepEqual(selene.newlyUnlockedIds, ['noah']);
+  assert.deepEqual(selene.progress.clearedIds, ['selene']);
+  assert.equal(selene.progress.victoriesByCharacter.selene, 1);
+  assert.equal(isCharacterUnlocked('noah', selene.progress), true);
+
   const noah = recordCharacterVictory('noah', storage);
-  assert.equal(noah.ok, true);
   assert.deepEqual(noah.newlyUnlockedIds, ['hephaestus']);
-  assert.deepEqual(noah.progress.clearedIds, ['noah']);
   assert.equal(noah.progress.victoriesByCharacter.noah, 1);
-  assert.equal(isCharacterUnlocked('hephaestus', noah.progress), true);
 
   const hephaestus = recordCharacterVictory('hephaestus', storage);
-  assert.deepEqual(hephaestus.newlyUnlockedIds, ['selene']);
+  assert.deepEqual(hephaestus.newlyUnlockedIds, ['vela']);
   assert.equal(hephaestus.progress.victoriesByCharacter.hephaestus, 1);
 
-  const selene = recordCharacterVictory('selene', storage);
-  assert.deepEqual(selene.newlyUnlockedIds, ['auris']);
-  assert.equal(selene.progress.victoriesByCharacter.selene, 1);
+  const vela = recordCharacterVictory('vela', storage);
+  assert.deepEqual(vela.newlyUnlockedIds, ['auris']);
+  assert.equal(vela.progress.victoriesByCharacter.vela, 1);
+
+  const auris = recordCharacterVictory('auris', storage);
+  assert.deepEqual(auris.newlyUnlockedIds, ['nyx']);
+  assert.equal(auris.progress.victoriesByCharacter.auris, 1);
 
   const reloaded = loadCharacterProgress(storage);
-  assert.deepEqual(reloaded.unlockedIds, ['noah', 'hephaestus', 'selene', 'auris']);
-  assert.equal(isCharacterUnlocked('auris', reloaded), true);
+  assert.deepEqual(reloaded.unlockedIds, ['selene', 'noah', 'hephaestus', 'vela', 'auris', 'nyx']);
+  assert.equal(isCharacterUnlocked('nyx', reloaded), true);
   assert.equal(isCharacterUnlocked('unknown', reloaded), false);
 });
 
@@ -178,7 +186,7 @@ test('loadCharacterProgress and saveCharacterProgress survive corrupted JSON and
   };
   assert.deepEqual(loadCharacterProgress(throwingStorage), getDefaultProgress());
 
-  const failedSave = saveCharacterProgress({ unlockedIds: ['noah'] }, throwingStorage);
+  const failedSave = saveCharacterProgress({ unlockedIds: ['selene'] }, throwingStorage);
   assert.equal(failedSave.ok, false);
   assert.deepEqual(failedSave.progress, getDefaultProgress());
 });
@@ -191,7 +199,7 @@ test('saveCharacterProgress persists sanitized JSON', () => {
     unlockAllPreview: 'yes',
   }, storage);
   assert.equal(saved.ok, true);
-  assert.deepEqual(saved.progress.unlockedIds, ['noah', 'hephaestus']);
+  assert.deepEqual(saved.progress.unlockedIds, ['selene', 'noah', 'hephaestus']);
   assert.deepEqual(saved.progress.clearedIds, ['noah']);
   assert.equal(saved.progress.unlockAllPreview, true);
 

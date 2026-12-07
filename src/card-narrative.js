@@ -162,6 +162,71 @@
     return { ok: true, run: { ...run, narrative: { ...narrative, activeDecree: nextDecree } }, decree };
   }
 
+  function pickOneFromPool(pool, rng) {
+    if (!pool.length) return null;
+    const sample = rng();
+    const index = Number.isFinite(sample) ? Math.floor(sample * pool.length) : 0;
+    return pool[Math.max(0, Math.min(pool.length - 1, index))];
+  }
+
+  function drawActDecreeChoices(run, count = 2, rng = Math.random, dataApi) {
+    run = ensureRunNarrative(run);
+    const { act, narrative } = run;
+    const { activeDecree, decreeHistory } = narrative;
+    if (activeDecree?.act === act || decreeHistory.some(entry => entry.act === act)) {
+      return { ok: false, run, choices: [] };
+    }
+    const eligible = Object.values(resolveData(dataApi).DECREES).filter(decree => decree.acts.includes(act));
+    if (!eligible.length) return { ok: false, run, choices: [] };
+    const seen = new Set(decreeHistory.map(entry => entry.id));
+    const unseen = eligible.filter(decree => !seen.has(decree.id));
+    const targetCount = Math.max(1, Math.min(eligible.length, Math.floor(Number(count) || 2)));
+    const primaryPool = unseen.length >= targetCount ? unseen : eligible;
+
+    const picked = [];
+    if (targetCount === 2) {
+      const bronzes = primaryPool.filter(d => (d.tier || 'bronze') === 'bronze');
+      const silvers = primaryPool.filter(d => d.tier === 'silver');
+      const crimsons = primaryPool.filter(d => d.tier === 'crimson');
+      const highTier = [...silvers, ...crimsons];
+      if (bronzes.length && highTier.length) {
+        picked.push(pickOneFromPool(bronzes, rng));
+        picked.push(pickOneFromPool(highTier, rng));
+      } else if (silvers.length && crimsons.length) {
+        picked.push(pickOneFromPool(silvers, rng));
+        picked.push(pickOneFromPool(crimsons, rng));
+      }
+    }
+
+    const remaining = primaryPool.filter(d => !picked.some(p => p && p.id === d.id));
+    while (picked.length < targetCount && remaining.length) {
+      const chosen = pickOneFromPool(remaining, rng);
+      picked.push(chosen);
+      const idx = remaining.indexOf(chosen);
+      if (idx >= 0) remaining.splice(idx, 1);
+    }
+
+    return { ok: picked.length > 0, run, choices: picked.filter(Boolean) };
+  }
+
+  function acceptActDecree(run, decreeId, dataApi) {
+    run = ensureRunNarrative(run);
+    const { act, narrative } = run;
+    const { activeDecree, decreeHistory } = narrative;
+    if (activeDecree?.act === act || decreeHistory.some(entry => entry.act === act)) {
+      return { ok: false, run, decree: null };
+    }
+    const { DECREES } = resolveData(dataApi);
+    const decree = Object.hasOwn(DECREES, decreeId) ? DECREES[decreeId] : null;
+    if (!decree) return { ok: false, run, decree: null };
+    const nextDecree = {
+      id: decree.id, act, tier: decree.tier || 'bronze',
+      battlesLeft: decree.deadlineBattles, maxBattles: decree.deadlineBattles,
+      progress: 0, targetValue: decree.targetValue, status: 'active',
+    };
+    return { ok: true, run: { ...run, narrative: { ...narrative, activeDecree: nextDecree } }, decree };
+  }
+
   function getActiveDecreeDef(run, dataApi) {
     const active = run.narrative.activeDecree;
     if (active?.status !== 'active') return null;
@@ -621,6 +686,7 @@
 
   const API = {
     ARCHIVE_STORAGE_KEY, createNarrativeRunState, ensureRunNarrative, drawActDecree,
+    drawActDecreeChoices, acceptActDecree,
     recordBattleOutcome, recordNodeVisit, sacrificeCardForDecree,
     resolvePendingCleanseChoice, cleanseDecreeCurse, settleUnfinishedDecreeOnActEnd,
     getRunNarrativeBattleModifiers, unlockNextBlackBox,

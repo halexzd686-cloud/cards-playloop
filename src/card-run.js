@@ -145,7 +145,7 @@
     return null;
   }
 
-  function createRunState({ deck, characterId = 'noah', relicIds, hp, maxHp, wreckage = 60, act = 1, rng = Math.random }) {
+  function createRunState({ deck, characterId = 'noah', relicIds, hp, maxHp, wreckage = 60, act = 1, rng = Math.random, mode = 'standard', seed = null, dailyDateKey = null }) {
     const charDef = resolveRunCharacterDef(characterId);
     const resolvedCharId = charDef?.id || characterId || 'noah';
     const resolvedMaxHp = maxHp ?? charDef?.maxHp ?? 80;
@@ -158,6 +158,10 @@
     return {
       characterId: resolvedCharId,
       relicIds: resolvedRelics,
+      mode: mode === 'daily' ? 'daily' : 'standard',
+      seed: seed ? String(seed) : null,
+      dailyDateKey: dailyDateKey ? String(dailyDateKey) : null,
+      rngCalls: typeof rng?.getCalls === 'function' ? rng.getCalls() : 0,
       act, hp: resolvedHp, maxHp: resolvedMaxHp, wreckage, removalCount: 0,
       deck: resolvedDeck.map((card, index) => ({
         uid: `run_${index}`, id: card.id, upgraded: Boolean(card.upgraded), welded: card.welded || null,
@@ -582,12 +586,103 @@
     };
   }
 
+  const ACTIVE_RUN_STORAGE_KEY = 'abyss_card_v86_active_run_v1';
+
+  function resolveRunStorage(storage) {
+    if (storage) return storage;
+    try {
+      return globalThis.localStorage || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function sanitizeSavedRun(rawRun) {
+    if (!rawRun || typeof rawRun !== 'object') return null;
+    const act = Number(rawRun.act);
+    const hp = Number(rawRun.hp);
+    const maxHp = Number(rawRun.maxHp);
+    if (!Number.isInteger(act) || act < 1 || act > HIDDEN_ACT_NUMBER) return null;
+    if (!Number.isFinite(hp) || hp <= 0 || !Number.isFinite(maxHp) || maxHp <= 0) return null;
+    if (!Array.isArray(rawRun.deck) || !rawRun.deck.length) return null;
+    if (!Array.isArray(rawRun.map) || !rawRun.map.length) return null;
+    if (rawRun.status === 'victory' || rawRun.status === 'defeat') return null;
+    return {
+      ...rawRun,
+      characterId: String(rawRun.characterId || 'noah'),
+      relicIds: Array.isArray(rawRun.relicIds) ? [...new Set(rawRun.relicIds.filter(Boolean))] : [],
+      mode: rawRun.mode === 'daily' ? 'daily' : 'standard',
+      seed: rawRun.seed ? String(rawRun.seed) : null,
+      dailyDateKey: rawRun.dailyDateKey ? String(rawRun.dailyDateKey) : null,
+      rngCalls: Math.max(0, Math.floor(Number(rawRun.rngCalls) || 0)),
+      act,
+      hp: Math.min(maxHp, Math.max(1, Math.round(hp))),
+      maxHp: Math.round(maxHp),
+      wreckage: Math.max(0, Math.round(Number(rawRun.wreckage) || 0)),
+      removalCount: Math.max(0, Math.floor(Number(rawRun.removalCount) || 0)),
+      completedNodeIds: Array.isArray(rawRun.completedNodeIds) ? [...rawRun.completedNodeIds] : [],
+      seenEventIds: Array.isArray(rawRun.seenEventIds) ? [...rawRun.seenEventIds] : [],
+      pendingNextBattleBuffs: {
+        shield: Math.max(0, Math.round(Number(rawRun.pendingNextBattleBuffs?.shield) || 0)),
+        corruption: Math.max(0, Math.round(Number(rawRun.pendingNextBattleBuffs?.corruption) || 0)),
+      },
+      hiddenEndingRoute: rawRun.hiddenEndingRoute || null,
+      status: rawRun.status || 'map',
+    };
+  }
+
+  function saveActiveRun(run, storage, rngCallsOverride) {
+    const store = resolveRunStorage(storage);
+    const clean = sanitizeSavedRun(
+      rngCallsOverride !== undefined && run ? { ...run, rngCalls: rngCallsOverride } : run
+    );
+    if (!store || typeof store.setItem !== 'function' || !clean) return false;
+    try {
+      const payload = { version: 1, savedAt: Date.now(), run: clean };
+      store.setItem(ACTIVE_RUN_STORAGE_KEY, JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function loadActiveRun(storage) {
+    const store = resolveRunStorage(storage);
+    if (!store || typeof store.getItem !== 'function') return null;
+    try {
+      const raw = store.getItem(ACTIVE_RUN_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      const clean = sanitizeSavedRun(parsed?.run);
+      if (!clean) return null;
+      return {
+        version: Number(parsed?.version) || 1,
+        savedAt: Number(parsed?.savedAt) || Date.now(),
+        run: clean,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function clearActiveRun(storage) {
+    const store = resolveRunStorage(storage);
+    if (!store || typeof store.removeItem !== 'function') return false;
+    try {
+      store.removeItem(ACTIVE_RUN_STORAGE_KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   const API = {
     ACTS, REGULAR_ACT_COUNT, HIDDEN_ACT_NUMBER, NODE_TYPES, createRunMap, createRunState, getAvailableNodeIds, selectMapNode,
     advanceToNextAct, enterHiddenAct, getBattleWreckageReward, applyEliteBonusUpgrade, getRemovalPrice, createShopInventory, buyShopCard,
     buyShopRelic, buyShopHeal, buyShopRemoveCard, addRunRelic, drawEliteRelicReward, applyPostBattleRelicHeal,
     RUN_EVENTS, drawRunEvent, resolveRunEventChoice,
     WELD_SIGILS, getWeldSigilFromCard, applyRestHeal, applyRestUpgrade, applyRestWeld, resolveCardWithWeld,
+    ACTIVE_RUN_STORAGE_KEY, saveActiveRun, loadActiveRun, clearActiveRun,
   };
   globalThis.AbyssCardRun = API;
   if (typeof module !== 'undefined') module.exports = API;

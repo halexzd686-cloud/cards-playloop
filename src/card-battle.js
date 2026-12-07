@@ -576,6 +576,15 @@
       state.player.rerolls += 1;
       emitRelic(state, 'relic_auris_astrolabe', '🕰️ 量子星盘怀表 重投+1');
     }
+    if (hasRelic(state, 'relic_vela_prism_locket')) {
+      state.player.shield += 6;
+      state.player.corruption = Math.max(state.player.corruption, 40);
+      emitRelic(state, 'relic_vela_prism_locket', '🌸 玫瑰声呐棱镜 +6盾 · 初始40%侵蚀');
+    }
+    if (hasRelic(state, 'relic_nyx_taiji_core')) {
+      state.player.shield += 6;
+      emitRelic(state, 'relic_nyx_taiji_core', '☯️ 太极奇点印 +6 护盾');
+    }
     if (hasRelic(state, 'relic_titanium_plating')) {
       state.player.shield += 10;
       emitRelic(state, 'relic_titanium_plating', '🛡️ 钛合金外板 +10 护盾');
@@ -600,7 +609,11 @@
 
   function startPlayerTurn(state, rng) {
     const player = state.player;
-    if (state.relicState) state.relicState.firstDieUsedThisTurn = false;
+    if (state.relicState) {
+      state.relicState.firstDieUsedThisTurn = false;
+      state.relicState.velaHighCostEchoUsed = false;
+      state.relicState.velaWindowDrawUsed = false;
+    }
     if (state.passiveId === 'bastion_turret' && player.shield > 0) {
       const retained = Math.floor(player.shield * 0.3);
       player.shield = retained;
@@ -906,15 +919,38 @@
     }
   }
 
-  function addCorruption(state, amount) {
+  function addCorruption(state, amount, rng = Math.random) {
     const player = state.player;
     player.corruption += amount;
     if (player.corruption >= 100) {
       const hasValve = hasRelic(state, 'relic_pressure_valve');
-      const damage = hasValve ? 6 : 12;
+      const isTaiji = state.passiveId === 'taiji_overload';
+      const damage = isTaiji ? (hasValve ? 3 : 5) : (hasValve ? 6 : 12);
       player.hp = Math.max(0, player.hp - damage);
       player.corruption = 30;
       state.vfxEvents.push({ kind: 'backlash', amount: damage });
+      if (isTaiji) {
+        player.shield += 10;
+        for (const enemy of [...state.enemies]) {
+          if (enemy.hp > 0) hitEnemy(state, enemy, 12, 'gravity');
+        }
+        for (const node of state.virtueNodes || []) {
+          if (player.virtues?.[node.id]) {
+            player.virtues[node.id].ready = true;
+            player.virtues[node.id].usedThisTurn = 0;
+            state.vfxEvents.push({ kind: 'virtue_armed', virtueId: node.id });
+          }
+        }
+        state.vfxEvents.push({
+          kind: 'passive_trigger', passiveId: 'taiji_overload',
+          label: '☯️ 阴阳反噬炉 · +10盾/全体12伤/全节点重置!',
+        });
+        if (hasRelic(state, 'relic_nyx_taiji_core')) {
+          player.shield += 6;
+          drawCards(state, 1, rng);
+          emitRelic(state, 'relic_nyx_taiji_core', '☯️ 太极奇点印 +6盾/+1抽');
+        }
+      }
       if (hasValve) {
         for (const enemy of [...state.enemies]) {
           if (enemy.hp > 0) hitEnemy(state, enemy, 12, 'emp');
@@ -1235,9 +1271,28 @@
     const next = copyForAction(state);
     const [card] = next.hand.splice(handIndex, 1);
     const target = next.enemies[targetIndex];
+    const preCorruption = next.player.corruption;
     next.player.power -= cost;
     next.player.cardsPlayedThisTurn++;
     applyEffects(next, def, target, rng, { fromCard: true, resolvingUid: card.uid });
+    if (next.passiveId === 'sonar_echo' && def.type === 'attack') {
+      const inGoldenWindow = preCorruption >= 40 && preCorruption <= 75;
+      const echoTarget = (target && target.hp > 0) ? target : next.enemies.find(e => e.hp > 0);
+      if (inGoldenWindow && echoTarget) {
+        hitEnemy(next, echoTarget, 4, 'sonar');
+        next.vfxEvents.push({ kind: 'passive_trigger', passiveId: 'sonar_echo', enemyId: echoTarget.id, label: '🌸 声呐回响 +4' });
+        if (hasRelic(next, 'relic_vela_prism_locket') && next.relicState && !next.relicState.velaWindowDrawUsed) {
+          next.relicState.velaWindowDrawUsed = true;
+          drawCards(next, 1, rng);
+          emitRelic(next, 'relic_vela_prism_locket', '🌸 玫瑰声呐棱镜 +1抽');
+        }
+      }
+      if (cost >= 2 && echoTarget && echoTarget.hp > 0 && next.relicState && !next.relicState.velaHighCostEchoUsed) {
+        next.relicState.velaHighCostEchoUsed = true;
+        hitEnemy(next, echoTarget, 6, 'torpedo', { trueDamage: true });
+        next.vfxEvents.push({ kind: 'passive_trigger', passiveId: 'sonar_echo', enemyId: echoTarget.id, label: '📡 二重回响弹幕 +6!' });
+      }
+    }
     if (next.passiveId === 'blood_tide' && hasNegativeBloodEffect(def)) {
       for (const enemy of next.enemies) {
         if (enemy.hp > 0) enemy.burn += 3;

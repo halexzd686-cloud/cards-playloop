@@ -55,6 +55,28 @@
       desc: '每场战斗首回合协议骰重投 +1；每回合首颗投出的协议骰额外获得 4 点护盾。',
       trigger: 'battle_start_and_first_die',
     },
+    relic_vela_prism_locket: {
+      id: 'relic_vela_prism_locket',
+      name: '玫瑰声呐棱镜',
+      icon: '🌸',
+      rarity: 'starter',
+      owner: 'vela',
+      price: 0,
+      accent: '#f472b6',
+      desc: '每场战斗开始获得 6 点护盾并使初始侵蚀度定位至 40%（直入黄金压差区）；每回合首张在 40%–75% 打出的攻击牌额外抽 1 张牌。',
+      trigger: 'battle_start_and_echo_window',
+    },
+    relic_nyx_taiji_core: {
+      id: 'relic_nyx_taiji_core',
+      name: '太极奇点印',
+      icon: '☯️',
+      rarity: 'starter',
+      owner: 'nyx',
+      price: 0,
+      accent: '#f8fafc',
+      desc: '每场战斗开始获得 6 点护盾；每次触发 100% 阴阳反噬炉时额外抽 1 张牌并获得 6 点护盾。',
+      trigger: 'battle_start_and_backlash',
+    },
 
     // ===== 20 Generic Deep-Sea Relics (Elite drop & Black Market relic shelf) =====
     relic_titanium_plating: {
@@ -288,10 +310,12 @@
   );
 
   const CHARACTER_STARTER_RELIC = deepFreeze({
+    selene: 'relic_selene_vial',
     noah: 'relic_noah_compass',
     hephaestus: 'relic_hephaestus_anvil',
-    selene: 'relic_selene_vial',
+    vela: 'relic_vela_prism_locket',
     auris: 'relic_auris_astrolabe',
+    nyx: 'relic_nyx_taiji_core',
   });
 
   function getRelicDef(id) {

@@ -632,3 +632,27 @@ test('sacrificeCardForDecree enforces rare rarity when cardsApi is provided and 
   assert.equal(settled.run.narrative.activeDecree, null);
   assert.deepEqual(settled.run.narrative.activeCurses, ['curse_power_drain']);
 });
+
+test('V8.6 drawActDecreeChoices offers 2 distinct decrees with tier pairing and acceptActDecree activates selection', () => {
+  const { drawActDecreeChoices, acceptActDecree } = require('../src/card-narrative.js');
+  const fullData = require('../src/card-narrative-data.js');
+  const run = ensureRunNarrative(makeRun({ act: 2 }));
+  const draft = drawActDecreeChoices(run, 2, () => 0.15, fullData);
+  assert.equal(draft.ok, true);
+  assert.equal(draft.choices.length, 2);
+  assert.notEqual(draft.choices[0].id, draft.choices[1].id);
+  const tiers = new Set(draft.choices.map(c => c.tier));
+  assert.ok(tiers.size >= 2, 'Act 2 draft should pair a lower-tier and higher-tier decree');
+
+  const picked = draft.choices[1];
+  const accepted = acceptActDecree(run, picked.id, fullData);
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.run.narrative.activeDecree.id, picked.id);
+  assert.equal(accepted.run.narrative.activeDecree.act, 2);
+  assert.equal(accepted.run.narrative.activeDecree.status, 'active');
+
+  // Cannot draft or accept again for the same act once active
+  assert.equal(drawActDecreeChoices(accepted.run, 2, () => 0.5, fullData).ok, false);
+  assert.equal(acceptActDecree(accepted.run, draft.choices[0].id, fullData).ok, false);
+  assert.equal(acceptActDecree(run, 'nonexistent_decree', fullData).ok, false);
+});

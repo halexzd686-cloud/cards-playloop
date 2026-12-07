@@ -66,12 +66,12 @@ test('exports the same standalone engine to CommonJS and the browser', () => {
   const context = {};
   runInNewContext(readFileSync(join(__dirname, '../src/card-run.js'), 'utf8'), context);
   assert.deepEqual(Object.keys(context.AbyssCardRun).sort(), [
-    'ACTS', 'HIDDEN_ACT_NUMBER', 'NODE_TYPES', 'REGULAR_ACT_COUNT', 'RUN_EVENTS', 'WELD_SIGILS', 'addRunRelic', 'advanceToNextAct',
+    'ACTIVE_RUN_STORAGE_KEY', 'ACTS', 'HIDDEN_ACT_NUMBER', 'NODE_TYPES', 'REGULAR_ACT_COUNT', 'RUN_EVENTS', 'WELD_SIGILS', 'addRunRelic', 'advanceToNextAct',
     'applyEliteBonusUpgrade', 'applyPostBattleRelicHeal', 'applyRestHeal',
     'applyRestUpgrade', 'applyRestWeld', 'buyShopCard', 'buyShopHeal', 'buyShopRelic', 'buyShopRemoveCard',
-    'createRunMap', 'createRunState', 'createShopInventory', 'drawEliteRelicReward', 'drawRunEvent', 'enterHiddenAct',
+    'clearActiveRun', 'createRunMap', 'createRunState', 'createShopInventory', 'drawEliteRelicReward', 'drawRunEvent', 'enterHiddenAct',
     'getAvailableNodeIds', 'getBattleWreckageReward', 'getRemovalPrice', 'getWeldSigilFromCard',
-    'resolveCardWithWeld', 'resolveRunEventChoice', 'selectMapNode',
+    'loadActiveRun', 'resolveCardWithWeld', 'resolveRunEventChoice', 'saveActiveRun', 'selectMapNode',
   ]);
   assert.equal(context.AbyssCardRun.createRunMap(1, first).length, 28);
   assert.equal(context.AbyssCardRun.createRunMap(6, first).length, 16);
@@ -166,7 +166,8 @@ test('creates run instances with exact defaults and preserves existing upgrades 
   ]);
   const run = createRunState({ deck, rng: first });
   assert.deepEqual(run, {
-    act: 1, characterId: 'noah', relicIds: ['relic_noah_compass'], hp: 80, maxHp: 80, wreckage: 60, removalCount: 0,
+    act: 1, characterId: 'noah', relicIds: ['relic_noah_compass'], mode: 'standard', seed: null, dailyDateKey: null, rngCalls: 0,
+    hp: 80, maxHp: 80, wreckage: 60, removalCount: 0,
     deck: [
       { uid: 'run_0', id: 'pulse_shot', upgraded: true, welded: WELD_SIGILS.shield },
       { uid: 'run_1', id: 'pulse_shot', upgraded: false, welded: null },
@@ -622,4 +623,37 @@ test('createRunState stays backward compatible when characterId is omitted', () 
   assert.deepEqual([run.hp, run.maxHp], [80, 80]);
   assert.deepEqual(run.deck.map(card => card.id), ['pulse_shot']);
   assert.deepEqual(run.deck[0], { uid: 'run_0', id: 'pulse_shot', upgraded: true, welded: null });
+});
+
+test('V8.6 mid-run auto-save round-trips valid runs, preserves daily seed state, and rejects terminal runs', () => {
+  const storeMap = new Map();
+  const storage = {
+    getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null),
+    setItem: (k, v) => { storeMap.set(k, String(v)); },
+    removeItem: (k) => { storeMap.delete(k); },
+  };
+  const run = createRunState({
+    characterId: 'auris',
+    act: 2,
+    hp: 54,
+    maxHp: 68,
+    wreckage: 145,
+    mode: 'daily',
+    seed: 'ABYSS-DAILY-2026-12-07',
+    dailyDateKey: '2026-12-07',
+  });
+  assert.equal(AbyssCardRun.saveActiveRun(run, storage, 42), true);
+  const loaded = AbyssCardRun.loadActiveRun(storage);
+  assert.ok(loaded);
+  assert.equal(loaded.run.characterId, 'auris');
+  assert.equal(loaded.run.act, 2);
+  assert.equal(loaded.run.hp, 54);
+  assert.equal(loaded.run.mode, 'daily');
+  assert.equal(loaded.run.seed, 'ABYSS-DAILY-2026-12-07');
+  assert.equal(loaded.run.rngCalls, 42);
+
+  assert.equal(AbyssCardRun.saveActiveRun({ ...run, hp: 0 }, storage), false);
+  assert.equal(AbyssCardRun.saveActiveRun({ ...run, status: 'victory' }, storage), false);
+  assert.equal(AbyssCardRun.clearActiveRun(storage), true);
+  assert.equal(AbyssCardRun.loadActiveRun(storage), null);
 });

@@ -11,7 +11,7 @@
 
   const STORAGE_KEY = 'abyss_card_characters_v1';
 
-  const CHARACTER_ORDER = deepFreeze(['noah', 'hephaestus', 'selene', 'auris']);
+  const CHARACTER_ORDER = deepFreeze(['selene', 'noah', 'hephaestus', 'vela', 'auris', 'nyx']);
 
   const CHARACTER_DICE = deepFreeze({
     prism_die: {
@@ -196,6 +196,94 @@
         ] },
       ],
     },
+    rose_lock_die: {
+      id: 'rose_lock_die', name: '玫瑰锁定骰', color: '#f472b6', faces: [
+        { id: 'rl_vuln_corrupt', label: '全体易伤1 · 侵蚀+10%', icon: '🎯', vfx: 'sonar', effects: [
+          { kind: 'apply_vulnerable', value: 1 }, { kind: 'add_corruption', value: 10 },
+        ] },
+        { id: 'rl_purify_10_shield', label: '净化-10% · 盾+6', icon: '🌸', vfx: 'shield', effects: [
+          { kind: 'purify', value: 10 }, { kind: 'shield', value: 6 },
+        ] },
+        { id: 'rl_dmg_8_draw', label: '全体6伤 · 抽1牌', icon: '📡', vfx: 'sonar', effects: [
+          { kind: 'damage_all', value: 6 }, { kind: 'draw', value: 1 },
+        ] },
+        { id: 'rl_corrupt_10_power', label: '电力+1 · 侵蚀+10%', icon: '⚡', vfx: 'abyss', effects: [
+          { kind: 'gain_power', value: 1 }, { kind: 'add_corruption', value: 10 },
+        ] },
+        { id: 'rl_weak_shield', label: '全体虚弱1 · 盾+5', icon: '🪷', vfx: 'shield', effects: [
+          { kind: 'apply_weak', value: 1 }, { kind: 'shield', value: 5 },
+        ] },
+        { id: 'rl_set_55_draw', label: '侵蚀校准55% · 抽1牌', icon: '💠', vfx: 'sonar', effects: [
+          { kind: 'set_corruption', value: 55 }, { kind: 'draw', value: 1 },
+        ] },
+      ],
+    },
+    lavender_torp_die: {
+      id: 'lavender_torp_die', name: '薰衣草鱼雷骰', color: '#c4b5fd', faces: [
+        { id: 'lt_torp_10', label: '全体10伤 · 侵蚀+10%', icon: '🚀', vfx: 'torpedo', effects: [
+          { kind: 'damage_all', value: 10 }, { kind: 'add_corruption', value: 10 },
+        ] },
+        { id: 'lt_torp_purify', label: '全体8伤 · 净化-15%', icon: '💜', vfx: 'sonar', effects: [
+          { kind: 'damage_all', value: 8 }, { kind: 'purify', value: 15 },
+        ] },
+        { id: 'lt_shield_10', label: '护盾+10 · 抽1牌', icon: '🛡️', vfx: 'shield', effects: [
+          { kind: 'shield', value: 10 }, { kind: 'draw', value: 1 },
+        ] },
+        { id: 'lt_vuln_dmg', label: '全体7伤 · 易伤1', icon: '🎯', vfx: 'laser', effects: [
+          { kind: 'damage_all', value: 7 }, { kind: 'apply_vulnerable', value: 1 },
+        ] },
+        { id: 'lt_power_draw', label: '电力+1 · 抽1牌 · 侵蚀+15%', icon: '⚡', vfx: 'abyss', effects: [
+          { kind: 'gain_power', value: 1 }, { kind: 'draw', value: 1 }, { kind: 'add_corruption', value: 15 },
+        ] },
+        { id: 'lt_heal_purify', label: '修复+4HP · 净化-10%', icon: '✨', vfx: 'shield', effects: [
+          { kind: 'heal', value: 4 }, { kind: 'purify', value: 10 },
+        ] },
+      ],
+    },
+    yang_white_die: {
+      id: 'yang_white_die', name: '纯阳净海骰', color: '#f8fafc', faces: [
+        { id: 'yw_purify_30', label: '净化-30% · 盾+8', icon: '⚪', vfx: 'shield', effects: [
+          { kind: 'purify', value: 30 }, { kind: 'shield', value: 8 },
+        ] },
+        { id: 'yw_heal_6', label: '修复+6HP · 净化-15%', icon: '🤍', vfx: 'shield', effects: [
+          { kind: 'heal', value: 6 }, { kind: 'purify', value: 15 },
+        ] },
+        { id: 'yw_draw_2', label: '抽2牌 · 净化-20%', icon: '☯️', vfx: 'sonar', effects: [
+          { kind: 'draw', value: 2 }, { kind: 'purify', value: 20 },
+        ] },
+        { id: 'yw_shield_12', label: '护盾+12', icon: '🛡️', vfx: 'shield', effects: [
+          { kind: 'shield', value: 12 },
+        ] },
+        { id: 'yw_power_purify', label: '电力+1 · 净化-25%', icon: '⚡', vfx: 'sonar', effects: [
+          { kind: 'gain_power', value: 1 }, { kind: 'purify', value: 25 },
+        ] },
+        { id: 'yw_invert_shield', label: '相位反转 · 盾+8', icon: '🌀', vfx: 'gravity', effects: [
+          { kind: 'phase_invert' }, { kind: 'shield', value: 8 },
+        ] },
+      ],
+    },
+    yin_black_die: {
+      id: 'yin_black_die', name: '太阴奇点骰', color: '#94a3b8', faces: [
+        { id: 'yb_corrupt_30_dmg', label: '全体12伤 · 侵蚀+30%', icon: '⚫', vfx: 'abyss', effects: [
+          { kind: 'damage_all', value: 12 }, { kind: 'add_corruption', value: 30 },
+        ] },
+        { id: 'yb_corrupt_35_pow', label: '电力+2 · 侵蚀+35%', icon: '⚡', vfx: 'abyss', effects: [
+          { kind: 'gain_power', value: 2 }, { kind: 'add_corruption', value: 35 },
+        ] },
+        { id: 'yb_vuln_corrupt', label: '全体易伤2 · 侵蚀+25%', icon: '🎯', vfx: 'abyss', effects: [
+          { kind: 'apply_vulnerable', value: 2 }, { kind: 'add_corruption', value: 25 },
+        ] },
+        { id: 'yb_draw_corrupt', label: '抽2牌 · 侵蚀+30%', icon: '👁️', vfx: 'abyss', effects: [
+          { kind: 'draw', value: 2 }, { kind: 'add_corruption', value: 30 },
+        ] },
+        { id: 'yb_dmg_15', label: '全体15伤 · 侵蚀+20%', icon: '💥', vfx: 'abyss', effects: [
+          { kind: 'damage_all', value: 15 }, { kind: 'add_corruption', value: 20 },
+        ] },
+        { id: 'yb_invert_dmg', label: '相位反转 · 全体10伤', icon: '☯️', vfx: 'gravity', effects: [
+          { kind: 'phase_invert' }, { kind: 'damage_all', value: 10 },
+        ] },
+      ],
+    },
   });
 
   const CHARACTERS = deepFreeze({
@@ -204,8 +292,8 @@
       name: '诺亚',
       title: '领航员',
       codename: 'NAVIGATOR-07',
-      difficulty: 1,
-      difficultyLabel: '★☆☆☆',
+      difficulty: 2,
+      difficultyLabel: '★★☆☆☆',
       archetypeTag: '领航员',
       summary: '青金涂装轻型深潜导航机甲；标准净海骰 + 深渊骰与 3 节点，平衡入门领航员。',
       sprite: 'art/sprite/char-noah.png',
@@ -245,15 +333,19 @@
           ],
         },
       ],
-      unlock: { defaultUnlocked: true, requiresClearOf: null, hint: '默认解锁 · 平衡入门领航员' },
+      unlock: {
+        defaultUnlocked: false,
+        requiresClearOf: 'selene',
+        hint: '使用【潜渊医 · 塞勒涅】通关全部 5 大海域解锁',
+      },
     },
     hephaestus: {
       id: 'hephaestus',
       name: '赫菲斯',
       title: '铸盾师',
       codename: 'FORGEMASTER-07',
-      difficulty: 2,
-      difficultyLabel: '★★☆☆',
+      difficulty: 3,
+      difficultyLabel: '★★★☆☆',
       archetypeTag: '铸盾师',
       summary: '重装钛金工程机甲 + 环绕浮游微型炮台；护盾回合末保留 30%，靠反伤/炮台齐射/爆盾核爆制胜。',
       sprite: 'art/sprite/char-hephaestus.png',
@@ -298,7 +390,7 @@
       unlock: {
         defaultUnlocked: false,
         requiresClearOf: 'noah',
-        hint: '使用【领航员 · 诺亚】通关全部 4 大海域解锁',
+        hint: '使用【领航员 · 诺亚】通关全部 5 大海域解锁',
       },
     },
     selene: {
@@ -306,8 +398,8 @@
       name: '塞勒涅',
       title: '潜渊医',
       codename: 'BLOODTIDE-07',
-      difficulty: 3,
-      difficultyLabel: '★★★☆',
+      difficulty: 1,
+      difficultyLabel: '★☆☆☆☆',
       archetypeTag: '潜渊医',
       summary: '暗红/翡翠生化深潜外骨骼 + 悬浮萃取仪；70% 侵蚀触发“血脉狂潮”，卖血控线/毒蚀负面转化型。',
       sprite: 'art/sprite/char-selene.png',
@@ -348,19 +440,15 @@
           ],
         },
       ],
-      unlock: {
-        defaultUnlocked: false,
-        requiresClearOf: 'hephaestus',
-        hint: '使用【铸盾师 · 赫菲斯】通关全部 4 大海域解锁',
-      },
+      unlock: { defaultUnlocked: true, requiresClearOf: null, hint: '默认解锁 · 吸血续航毒蚀入门干员' },
     },
     auris: {
       id: 'auris',
       name: '奥瑞斯',
       title: '观测者',
       codename: 'QUANTUM-07',
-      difficulty: 4,
-      difficultyLabel: '★★★★',
+      difficulty: 5,
+      difficultyLabel: '★★★★★',
       archetypeTag: '观测者',
       summary: '紫金悬浮量子先知机甲 + 环绕三颗发光几何多面体骰；3 颗量子骰与相位反转，规则改写大师。',
       sprite: 'art/sprite/char-auris.png',
@@ -402,8 +490,108 @@
       ],
       unlock: {
         defaultUnlocked: false,
-        requiresClearOf: 'selene',
-        hint: '使用【潜渊医 · 塞勒涅】通关全部 4 大海域解锁',
+        requiresClearOf: 'vela',
+        hint: '使用【声呐猎手 · 维拉】通关全部 5 大海域解锁',
+      },
+    },
+    vela: {
+      id: 'vela',
+      name: '维拉',
+      title: '声呐猎手',
+      codename: 'SONAR-HUNTER-07',
+      difficulty: 4,
+      difficultyLabel: '★★★★☆',
+      archetypeTag: '声呐猎手',
+      summary: '玫瑰粉与薰衣草紫流线双翼猎潜艇；擅长将侵蚀精准锁在 40%–75% 黄金压差区，触发声呐回响追击与高费二重弹幕。',
+      sprite: 'art/sprite/char-noah.png',
+      theme: { accent: '#f472b6', glow: '#f9a8d4', resonanceAccent: '#c4b5fd', badgeBg: '#2e1036' },
+      maxHp: 76,
+      maxPower: 3,
+      rerollsPerTurn: 1,
+      resonanceThreshold: 40,
+      resonanceDamageMult: 1.4,
+      starterRelicId: 'relic_vela_prism_locket',
+      passive: {
+        id: 'sonar_echo', name: '声呐回响', icon: '🌸',
+        desc: '在 40%–75% 黄金压差区打出攻击牌额外追伤 +4；每回合首张 ≥2 费攻击牌追加 6 点穿甲回响弹幕。',
+      },
+      starterDeck: [
+        'pulse_shot', 'pulse_shot', 'nano_shield', 'nano_shield',
+        'vela_rose_ping', 'vela_rose_ping', 'vela_lavender_trim',
+        'vela_twin_dart', 'vela_echo_torpedo', 'vela_petal_screen',
+      ],
+      diceIds: ['rose_lock_die', 'lavender_torp_die'],
+      virtues: [
+        {
+          id: 'petal_calm', name: '花瓣静默', threshold: 0, icon: '🌸', vfx: 'shield',
+          desc: '侵蚀归 0% 时充能：获得 10 点护盾，抽 1 张牌，并将侵蚀直接推进 +40%',
+          effects: [{ kind: 'shield', value: 10 }, { kind: 'draw', value: 1 }, { kind: 'add_corruption', value: 40 }],
+        },
+        {
+          id: 'lavender_echo', name: '薰衣草回响', threshold: 50, icon: '📡', vfx: 'sonar',
+          desc: '跨过 50% 侵蚀线时充能：对全体造成 11 点伤害，施加 1 层易伤并回复 1 点电力',
+          effects: [{ kind: 'damage_all', value: 11 }, { kind: 'apply_vulnerable', value: 1 }, { kind: 'gain_power', value: 1 }],
+        },
+        {
+          id: 'rose_barrage', name: '玫瑰鱼雷齐射', threshold: 80, icon: '🚀', vfx: 'torpedo',
+          desc: '跨过 80% 临界线时充能：对全体造成 20 点伤害并净化 25% 侵蚀（拉回黄金压差区）',
+          effects: [{ kind: 'damage_all', value: 20 }, { kind: 'purify', value: 25 }],
+        },
+      ],
+      unlock: {
+        defaultUnlocked: false,
+        requiresClearOf: 'hephaestus',
+        hint: '使用【铸盾师 · 赫菲斯】通关全部 5 大海域解锁',
+      },
+    },
+    nyx: {
+      id: 'nyx',
+      name: '尼克斯',
+      title: '奇点代行者',
+      codename: 'TAIJI-OMEGA-07',
+      difficulty: 6,
+      difficultyLabel: '★★★★★★',
+      archetypeTag: '奇点大师',
+      summary: '极简黑白太极双星环深潜核心；直接改写 100% 炸炉反噬法则，在纯阳归元与太阴焚炉之间反复重置全节点的终极大师。',
+      sprite: 'art/sprite/char-auris.png',
+      theme: { accent: '#f8fafc', glow: '#cbd5e1', resonanceAccent: '#94a3b8', badgeBg: '#0b0f17' },
+      maxHp: 66,
+      maxPower: 3,
+      rerollsPerTurn: 2,
+      resonanceThreshold: 50,
+      resonanceDamageMult: 1.5,
+      starterRelicId: 'relic_nyx_taiji_core',
+      passive: {
+        id: 'taiji_overload', name: '阴阳反噬炉', icon: '☯️',
+        desc: '撞破 100% 侵蚀时反噬减至 -5 HP，反获 10 护盾 + 全体 12 伤，并立即重置全部 3 个节点技能充能！',
+      },
+      starterDeck: [
+        'pulse_shot', 'pulse_shot', 'nano_shield', 'nano_shield',
+        'nyx_yin_strike', 'nyx_yin_strike', 'nyx_yang_ward',
+        'nyx_taiji_push', 'nyx_furnace_spark', 'nyx_polar_flip',
+      ],
+      diceIds: ['yang_white_die', 'yin_black_die'],
+      virtues: [
+        {
+          id: 'taiji_yang', name: '纯阳归元', threshold: 0, icon: '⚪', vfx: 'shield',
+          desc: '侵蚀归 0% 时充能：获得 12 点护盾，修复 5 HP 并抽 1 张牌',
+          effects: [{ kind: 'shield', value: 12 }, { kind: 'heal', value: 5 }, { kind: 'draw', value: 1 }],
+        },
+        {
+          id: 'taiji_balance', name: '两仪生克', threshold: 50, icon: '☯️', vfx: 'gravity',
+          desc: '跨过 50% 侵蚀线时充能：对全体造成 12 点伤害，回复 1 点电力并抽 1 张牌',
+          effects: [{ kind: 'damage_all', value: 12 }, { kind: 'gain_power', value: 1 }, { kind: 'draw', value: 1 }],
+        },
+        {
+          id: 'taiji_yin', name: '太阴焚炉', threshold: 80, icon: '⚫', vfx: 'abyss',
+          desc: '跨过 80% 临界线时充能：对全体造成 20 点伤害，自身侵蚀 +25%（主动引爆阴阳反噬炉）',
+          effects: [{ kind: 'damage_all', value: 20 }, { kind: 'add_corruption', value: 25 }],
+        },
+      ],
+      unlock: {
+        defaultUnlocked: false,
+        requiresClearOf: 'auris',
+        hint: '使用【观测者 · 奥瑞斯】通关全部 5 大海域解锁',
       },
     },
   });
@@ -422,7 +610,7 @@
 
   function getDefaultProgress() {
     return {
-      unlockedIds: ['noah'],
+      unlockedIds: ['selene'],
       clearedIds: [],
       runsByCharacter: {},
       victoriesByCharacter: {},
@@ -454,7 +642,7 @@
       ? [...new Set(source.clearedIds.filter(isValidCharacterId))]
       : [];
 
-    if (!unlockedIds.includes('noah')) unlockedIds.unshift('noah');
+    if (!unlockedIds.includes('selene')) unlockedIds.unshift('selene');
 
     const progress = {
       unlockedIds,
@@ -496,7 +684,7 @@
   }
 
   function isCharacterUnlocked(characterId, progress) {
-    if (characterId === 'noah') return true;
+    if (characterId === 'selene') return true;
     if (!isValidCharacterId(characterId)) return false;
     const sanitized = sanitizeProgress(progress);
     if (sanitized.unlockAllPreview) return true;

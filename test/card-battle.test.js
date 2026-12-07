@@ -2355,3 +2355,49 @@ test('V8.6 hidden act 6 spawns exclusive hidden enemies, hidden elites, and endi
     assert.equal(omega.hp, 560);
   }
 });
+
+test('V8.6 Vela sonar_echo passive and starter relic trigger golden-window bonus damage, draw, and high-cost echo barrage', () => {
+  const Cards = require('../src/cards.js');
+  const enemy = { id: 'e1', templateId: 'crab', name: 'Crab', hp: 80, maxHp: 80, shield: 0, vulnerable: 0, weak: 0, burn: 0, intents: [{ kind: 'attack', value: 6 }], intentIndex: 0, intent: { kind: 'attack', value: 6 } };
+  const state = createBattleState({
+    characterId: 'vela',
+    relicIds: ['relic_vela_prism_locket'],
+    deck: ['vela_echo_torpedo', 'vela_rose_ping', 'nano_shield', 'nano_shield', 'nano_shield', 'pulse_shot'],
+    enemies: [enemy],
+    rng: () => 0.1,
+  });
+  assert.equal(state.player.shield, 6);
+  assert.equal(state.player.corruption, 40);
+  const torpIdx = state.hand.findIndex(c => c.id === 'vela_echo_torpedo');
+  assert.ok(torpIdx >= 0);
+  const res = playCard(state, torpIdx, 'e1', (id, up) => Cards.getCardDef(id, up), () => 0.1);
+  assert.equal(res.ok, true);
+  assert.ok(res.vfxEvents.some(e => e.kind === 'passive_trigger' && e.passiveId === 'sonar_echo'));
+  assert.ok(res.vfxEvents.some(e => e.kind === 'relic_trigger' && e.relicId === 'relic_vela_prism_locket'));
+  assert.ok(res.state.enemies[0].hp < 80 - 20);
+});
+
+test('V8.6 Nyx taiji_overload passive and starter relic convert 100% backlash into -5 HP, shield, AOE damage, draw, and full virtue reset', () => {
+  const Cards = require('../src/cards.js');
+  const enemy = { id: 'e1', templateId: 'crab', name: 'Crab', hp: 60, maxHp: 60, shield: 0, vulnerable: 0, weak: 0, burn: 0, intents: [{ kind: 'attack', value: 6 }], intentIndex: 0, intent: { kind: 'attack', value: 6 } };
+  const state = createBattleState({
+    characterId: 'nyx',
+    relicIds: ['relic_nyx_taiji_core'],
+    deck: ['nyx_omega_furnace', 'nano_shield', 'nano_shield', 'nano_shield', 'nano_shield', 'pulse_shot'],
+    enemies: [enemy],
+    hp: 66,
+    maxHp: 66,
+    rng: () => 0.1,
+  });
+  assert.equal(state.player.shield, 6);
+  const idx = state.hand.findIndex(c => c.id === 'nyx_omega_furnace');
+  assert.ok(idx >= 0);
+  const res = playCard(state, idx, 'e1', (id, up) => Cards.getCardDef(id, up), () => 0.1);
+  assert.equal(res.ok, true);
+  assert.equal(res.state.player.hp, 61);
+  assert.equal(res.state.player.shield, 22);
+  assert.ok(res.vfxEvents.some(e => e.kind === 'passive_trigger' && e.passiveId === 'taiji_overload'));
+  for (const node of res.state.virtueNodes) {
+    assert.equal(res.state.player.virtues[node.id].ready, true);
+  }
+});

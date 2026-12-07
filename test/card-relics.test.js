@@ -16,15 +16,17 @@ function makeRng(seed = 42) {
   };
 }
 
-test('card-relics exposes 4 starter relics + 20 generic relics (24 total), all frozen', () => {
-  assert.equal(Relics.RELIC_ORDER.length, 24);
-  assert.equal(Relics.STARTER_RELIC_IDS.length, 4);
+test('card-relics exposes 6 starter relics + 20 generic relics (26 total), all frozen', () => {
+  assert.equal(Relics.RELIC_ORDER.length, 26);
+  assert.equal(Relics.STARTER_RELIC_IDS.length, 6);
   assert.equal(Relics.GENERIC_RELIC_ORDER.length, 20);
   assert.equal(Object.isFrozen(Relics.CARD_RELICS), true);
   assert.equal(Relics.getStarterRelicId('noah'), 'relic_noah_compass');
   assert.equal(Relics.getStarterRelicId('hephaestus'), 'relic_hephaestus_anvil');
   assert.equal(Relics.getStarterRelicId('selene'), 'relic_selene_vial');
+  assert.equal(Relics.getStarterRelicId('vela'), 'relic_vela_prism_locket');
   assert.equal(Relics.getStarterRelicId('auris'), 'relic_auris_astrolabe');
+  assert.equal(Relics.getStarterRelicId('nyx'), 'relic_nyx_taiji_core');
 });
 
 test('drawRelicChoices excludes starter relics and already-owned relics deterministically', () => {

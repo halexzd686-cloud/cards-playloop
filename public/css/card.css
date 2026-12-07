@@ -1478,9 +1478,10 @@ html, body {
   width: 196px;
   height: 202px;
   object-fit: contain;
-  filter: drop-shadow(0 0 20px var(--char-glow)) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.65));
+  filter: drop-shadow(0 0 12px var(--char-glow));
   animation: mechFloat 3.4s ease-in-out infinite;
-  transition: filter 260ms ease, transform 220ms ease;
+  transition: transform 220ms ease;
+  will-change: transform;
 }
 .deck-app[data-character="auris"] .core-img {
   animation: aurisHover 2.8s ease-in-out infinite;
@@ -1541,7 +1542,7 @@ html, body {
 }
 .char-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 .char-card {
@@ -1618,8 +1619,7 @@ html, body {
   width: 184px;
   height: 184px;
   object-fit: contain;
-  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--card-char-accent, #54e8ff) 55%, transparent));
-  transition: transform 240ms ease, filter 240ms ease;
+  transition: transform 240ms ease;
 }
 .char-card:hover .char-portrait-img,
 .char-card.selected .char-portrait-img {
@@ -3085,4 +3085,366 @@ html, body {
 @keyframes esvgSpinRev {
   from { transform: rotate(360deg); }
   to { transform: rotate(0deg); }
+}
+
+/* ===== V8.6: Mid-Run Resume, Daily Challenge, 2-Choose-1 Decree Draft, 3-Step Tutorial & Share Card ===== */
+.lobby-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(56, 189, 248, 0.35);
+  background: linear-gradient(135deg, rgba(8, 30, 52, 0.92), rgba(10, 18, 36, 0.92));
+}
+.lobby-banner[hidden] {
+  display: none !important;
+}
+.resume-banner {
+  border-color: rgba(52, 211, 153, 0.72);
+  background: linear-gradient(135deg, rgba(6, 56, 46, 0.92), rgba(10, 26, 42, 0.95));
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.22);
+}
+.daily-banner {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(58, 36, 8, 0.85), rgba(14, 22, 42, 0.92));
+}
+.lobby-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: #e2e8f0;
+}
+.lobby-banner-info strong {
+  font-size: 14px;
+  color: #f8fafc;
+}
+.lobby-banner-info small {
+  color: #94a3b8;
+  font-size: 12px;
+}
+.lobby-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.lobby-action-btn {
+  width: auto !important;
+  min-width: max-content !important;
+  white-space: nowrap !important;
+  padding: 10px 18px !important;
+  font-size: 13px !important;
+  flex-direction: row !important;
+  gap: 6px;
+}
+.modal-footer .end-turn-btn,
+.decree-cleanse-actions .end-turn-btn,
+.char-launch-btn {
+  width: auto;
+  min-width: max-content;
+  white-space: nowrap;
+  padding-inline: 20px;
+}
+.daily-launch-btn {
+  border-color: rgba(251, 191, 36, 0.78) !important;
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.88), rgba(45, 22, 10, 0.92)) !important;
+  color: #fef3c7 !important;
+  font-weight: 700;
+}
+.daily-launch-btn:hover {
+  filter: brightness(1.16);
+}
+
+/* 2-Choose-1 Decree Draft */
+.decree-panel.is-drafting {
+  max-width: 920px;
+  width: min(95vw, 920px);
+}
+.decree-draft-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 14px 0 8px;
+}
+.decree-draft-grid[hidden] {
+  display: none !important;
+}
+.decree-draft-card {
+  text-align: left;
+  cursor: pointer;
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(32, 16, 16, 0.96), rgba(12, 18, 34, 0.98));
+  border: 2px solid rgba(245, 158, 11, 0.52);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.decree-draft-card.tier-silver {
+  border-color: rgba(148, 163, 184, 0.72);
+  background: linear-gradient(155deg, rgba(22, 30, 48, 0.96), rgba(10, 16, 30, 0.98));
+}
+.decree-draft-card.tier-crimson {
+  border-color: rgba(244, 63, 94, 0.76);
+  background: linear-gradient(155deg, rgba(58, 10, 24, 0.96), rgba(16, 12, 28, 0.98));
+}
+.decree-draft-card:hover {
+  transform: translateY(-4px);
+  border-color: #fde047;
+  box-shadow: 0 12px 28px rgba(250, 204, 21, 0.22);
+}
+.decree-draft-cta {
+  margin-top: auto;
+  padding: 9px 12px;
+  border-radius: 10px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 13px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+}
+
+/* 3-Step First-Battle Reactor Pressure Tutorial Coachmark */
+.tutorial-coach {
+  position: absolute;
+  top: 74px;
+  right: 22px;
+  width: min(360px, 42vw);
+  z-index: 42;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(6, 26, 48, 0.96), rgba(9, 14, 28, 0.97));
+  border: 2px solid #38bdf8;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 24px rgba(56, 189, 248, 0.32);
+  color: #f1f5f9;
+  pointer-events: auto;
+}
+.tutorial-coach[hidden] {
+  display: none !important;
+}
+.tutorial-coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.tutorial-step-badge {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+}
+.tutorial-skip-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+.tutorial-skip-btn:hover {
+  color: #f8fafc;
+}
+.tutorial-coach-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  color: #fde68a;
+}
+.tutorial-coach-desc {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+.tutorial-coach-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tutorial-coach-hint {
+  font-size: 11.5px;
+  color: #7dd3fc;
+}
+.tutorial-next-btn {
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  border-color: rgba(56, 189, 248, 0.78) !important;
+  color: #e0f2fe !important;
+}
+.tutorial-spotlight {
+  outline: 2.5px solid #fde047 !important;
+  outline-offset: 4px;
+  box-shadow: 0 0 28px rgba(250, 204, 21, 0.55) !important;
+  animation: tutorialPulse 1.35s ease-in-out infinite;
+}
+@keyframes tutorialPulse {
+  0%, 100% { box-shadow: 0 0 18px rgba(250, 204, 21, 0.45); }
+  50% { box-shadow: 0 0 34px rgba(56, 189, 248, 0.78); }
+}
+
+/* Share Card Poster Modal */
+.share-trigger-btn {
+  border-color: rgba(251, 191, 36, 0.75) !important;
+  color: #fef08a !important;
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.78), rgba(30, 20, 48, 0.9)) !important;
+}
+.share-card-panel {
+  max-width: 920px;
+  width: min(95vw, 920px);
+}
+.share-preview-wrap {
+  margin: 14px 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid rgba(125, 211, 252, 0.35);
+  background: #040a14;
+  display: grid;
+  place-items: center;
+}
+.share-card-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ===== V8.6 Performance Guards: Pause Hidden Stage & Unselected Lobby SVG Animations ===== */
+.char-card {
+  contain: layout style paint;
+}
+.char-card:not(.selected):not(:hover) .char-q-svg,
+.char-card:not(.selected):not(:hover) .char-q-svg * {
+  animation-play-state: paused !important;
+}
+#deck-app:has(#char-select-modal:not([hidden]), #map-modal:not([hidden]), #codex-modal:not([hidden]), #archive-modal:not([hidden])) .battle-stage *,
+#deck-app:has(#char-select-modal:not([hidden]), #map-modal:not([hidden]), #codex-modal:not([hidden]), #archive-modal:not([hidden])) .sea-rays {
+  animation-play-state: paused !important;
+}
+
+/* ===== V8.6 Vela (Rose Pink + Lavender) & Nyx (Minimalist B&W Taiji) Character Themes & SVG Animations ===== */
+.deck-app[data-character="vela"] {
+  --char-accent: #f472b6;
+  --char-glow: rgba(244, 114, 182, 0.55);
+  --char-res-accent: #c4b5fd;
+}
+.deck-app[data-character="nyx"] {
+  --char-accent: #f8fafc;
+  --char-glow: rgba(226, 232, 240, 0.5);
+  --char-res-accent: #94a3b8;
+}
+.char-svg-vela .part-gyro-cw,
+.char-svg-nyx .part-gyro-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aurisGyroCW 14s linear infinite;
+}
+.char-svg-nyx .part-gyro-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aurisGyroCCW 10s linear infinite;
+}
+.char-svg-nyx .part-orbit-dice {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aurisDiceOrbit 8.5s linear infinite;
+}
+.char-svg-vela .part-propeller {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: noahPropSpin 0.65s linear infinite;
+}
+.char-svg-vela .part-turret-left {
+  animation: turretHoverL 2.4s ease-in-out infinite;
+}
+.char-svg-vela .part-turret-right {
+  animation: turretHoverR 2.4s ease-in-out infinite 0.4s;
+}
+
+/* ===== V8.6 Pre-Run Character Mechanics & Deckbuilding Briefing Modal ===== */
+.briefing-panel {
+  max-width: 780px;
+  width: min(94vw, 780px);
+}
+.briefing-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(12, 26, 44, 0.94), rgba(8, 14, 28, 0.96));
+  border: 1.5px solid rgba(125, 211, 252, 0.35);
+}
+.briefing-hero-svg {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.briefing-hero-svg .char-q-svg {
+  width: 96px;
+  height: 96px;
+}
+.briefing-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.briefing-core-loop {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #fde68a;
+  font-weight: 700;
+}
+.briefing-summary {
+  margin: 0;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+.briefing-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.briefing-box {
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: rgba(10, 20, 36, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+.briefing-box h3 {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  color: #7dd3fc;
+}
+.briefing-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #e2e8f0;
+}
+.briefing-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }

@@ -2,6 +2,7 @@
   "private": true,
   "scripts": {
     "test": "node --test",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "build:static": "node scripts/build-static.mjs"
   }
 }

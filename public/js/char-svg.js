@@ -322,13 +322,147 @@
 </svg>`;
   }
 
+  function buildVelaSvg(uid) {
+    return `
+<svg class="char-q-svg char-svg-vela" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="玫瑰声呐艇 · 维拉">
+  <defs>
+    <linearGradient id="${uid}_hull" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbcfe8"/>
+      <stop offset="42%" stop-color="#f472b6"/>
+      <stop offset="100%" stop-color="#86198f"/>
+    </linearGradient>
+    <linearGradient id="${uid}_lav" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ede9fe"/>
+      <stop offset="50%" stop-color="#c4b5fd"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+    <radialGradient id="${uid}_visor" cx="35%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#f9a8d4"/>
+      <stop offset="100%" stop-color="#581c87"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Rotating lavender sonar halo behind craft -->
+  <g class="part-gyro-cw">
+    <circle cx="120" cy="122" r="94" fill="none" stroke="#c4b5fd" stroke-width="3.5" stroke-dasharray="22 14 8 14" opacity="0.72"/>
+    <circle cx="120" cy="28" r="5.5" fill="#f472b6" stroke="#0a111a" stroke-width="2.5"/>
+    <circle cx="120" cy="216" r="5.5" fill="#c4b5fd" stroke="#0a111a" stroke-width="2.5"/>
+  </g>
+
+  <!-- Swept elegant lavender dorsal & ventral hydro-wings -->
+  <path d="M92 84 L46 42 L130 68 Z" fill="url(#${uid}_lav)" stroke="#0a111a" stroke-width="5.5" stroke-linejoin="round"/>
+  <path d="M92 162 L46 202 L130 176 Z" fill="url(#${uid}_lav)" stroke="#0a111a" stroke-width="5.5" stroke-linejoin="round"/>
+
+  <!-- Twin lavender wing-tip torpedo pods -->
+  <g class="part-turret-left">
+    <rect x="34" y="34" width="38" height="16" rx="8" fill="#f472b6" stroke="#0a111a" stroke-width="4.5"/>
+    <circle cx="64" cy="42" r="4.5" fill="#fdf2f8" stroke="#0a111a" stroke-width="2"/>
+  </g>
+  <g class="part-turret-right">
+    <rect x="34" y="192" width="38" height="16" rx="8" fill="#c4b5fd" stroke="#0a111a" stroke-width="4.5"/>
+    <circle cx="64" cy="200" r="4.5" fill="#fdf2f8" stroke="#0a111a" stroke-width="2"/>
+  </g>
+
+  <!-- Tail thruster petals -->
+  <g class="part-propeller">
+    <path d="M52 108 L22 96 L36 122 L22 148 L52 136 Z" fill="url(#${uid}_lav)" stroke="#0a111a" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="38" cy="122" r="7" fill="#fbcfe8" stroke="#0a111a" stroke-width="3.5"/>
+  </g>
+
+  <!-- Streamlined Q-chubby rose-pink hunter hull -->
+  <path d="M50 122 C54 78, 102 66, 152 72 C192 77, 218 98, 220 122 C218 146, 192 167, 152 172 C102 178, 54 166, 50 122 Z"
+        fill="url(#${uid}_hull)" stroke="#0a111a" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Cel-shading top gloss & underside shade -->
+  <path d="M74 90 C104 78, 152 76, 184 88" fill="none" stroke="#fdf2f8" stroke-width="5" stroke-linecap="round" opacity="0.72"/>
+  <path d="M68 146 C104 164, 168 162, 198 142 C184 164, 150 172, 118 171 C88 170, 72 158, 68 146 Z" fill="#4a044e" opacity="0.48"/>
+
+  <!-- Lavender waist sash band -->
+  <path d="M108 70 C100 106, 100 138, 108 174" fill="none" stroke="#0a111a" stroke-width="5"/>
+  <path d="M114 70 C106 106, 106 138, 114 174" fill="none" stroke="#ddd6fe" stroke-width="4"/>
+
+  <!-- Iconic rose-crystal targeting visor dome -->
+  <circle cx="158" cy="120" r="32" fill="url(#${uid}_lav)" stroke="#0a111a" stroke-width="5.5"/>
+  <circle cx="158" cy="120" r="23" fill="url(#${uid}_visor)" stroke="#0a111a" stroke-width="4"/>
+  <!-- Sonar reticle inside visor -->
+  <circle cx="158" cy="120" r="11" fill="none" stroke="#fdf2f8" stroke-width="2" opacity="0.85"/>
+  <path d="M158 103 L158 111 M158 129 L158 137 M141 120 L149 120 M167 120 L175 120" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="158" cy="120" r="3.5" fill="#ffffff"/>
+</svg>`;
+  }
+
+  function buildNyxSvg(uid) {
+    return `
+<svg class="char-q-svg char-svg-nyx" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="太极奇点核心 · 尼克斯">
+  <defs>
+    <radialGradient id="${uid}_white" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </radialGradient>
+    <radialGradient id="${uid}_black" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Outer Bagua octagonal silver-ink ring (CW) -->
+  <g class="part-gyro-cw">
+    <polygon points="120,22 189,51 218,120 189,189 120,218 51,189 22,120 51,51"
+             fill="none" stroke="#e2e8f0" stroke-width="4.5" stroke-linejoin="round" opacity="0.85"/>
+    <polygon points="120,30 183,57 210,120 183,183 120,210 57,183 30,120 57,57"
+             fill="none" stroke="#0a111a" stroke-width="3" stroke-linejoin="round"/>
+    <!-- 8 Trigram minimalist bar ticks -->
+    <rect x="110" y="14" width="20" height="5" rx="2" fill="#f8fafc" stroke="#0a111a" stroke-width="2"/>
+    <rect x="110" y="221" width="20" height="5" rx="2" fill="#0f172a" stroke="#e2e8f0" stroke-width="2"/>
+    <rect x="14" y="110" width="5" height="20" rx="2" fill="#f8fafc" stroke="#0a111a" stroke-width="2"/>
+    <rect x="221" y="110" width="5" height="20" rx="2" fill="#0f172a" stroke="#e2e8f0" stroke-width="2"/>
+  </g>
+
+  <!-- Inner counter-rotating monochrome seal ring (CCW) -->
+  <g class="part-gyro-ccw">
+    <circle cx="120" cy="120" r="76" fill="none" stroke="#0f172a" stroke-width="7"/>
+    <circle cx="120" cy="120" r="76" fill="none" stroke="#f8fafc" stroke-width="3" stroke-dasharray="28 20"/>
+  </g>
+
+  <!-- Central Q-style Taiji Sphere Chassis -->
+  <circle cx="120" cy="120" r="56" fill="#0f172a" stroke="#0a111a" stroke-width="6"/>
+  <circle cx="120" cy="120" r="50" fill="url(#${uid}_white)" stroke="#0a111a" stroke-width="4"/>
+
+  <!-- Classic Yin-Yang S-curve half in Ink Black -->
+  <path d="M120 70 A50 50 0 0 1 120 170 A25 25 0 0 1 120 120 A25 25 0 0 0 120 70 Z"
+        fill="url(#${uid}_black)" stroke="#0a111a" stroke-width="3"/>
+  <!-- Yang dot inside Yin & Yin dot inside Yang -->
+  <circle cx="120" cy="95" r="9.5" fill="#0f172a" stroke="#f8fafc" stroke-width="2.5"/>
+  <circle cx="120" cy="145" r="9.5" fill="#f8fafc" stroke="#0f172a" stroke-width="2.5"/>
+
+  <!-- Subtle specular rim shine -->
+  <path d="M84 96 A44 44 0 0 1 114 76" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+
+  <!-- Twin orbiting Yin & Yang monochrome spheres -->
+  <g class="part-orbit-dice">
+    <g transform="translate(186, 62)">
+      <circle cx="0" cy="0" r="14" fill="#f8fafc" stroke="#0a111a" stroke-width="4.5"/>
+      <circle cx="0" cy="0" r="4.5" fill="#0f172a"/>
+    </g>
+    <g transform="translate(54, 178)">
+      <circle cx="0" cy="0" r="14" fill="#0f172a" stroke="#e2e8f0" stroke-width="4"/>
+      <circle cx="0" cy="0" r="4.5" fill="#f8fafc"/>
+    </g>
+  </g>
+</svg>`;
+  }
+
   let uidCounter = 0;
   function getCharacterRigSvg(charId, prefix = 'q') {
-    const uid = `${prefix}_${charId || 'noah'}_${++uidCounter}`;
+    const uid = `${prefix}_${charId || 'selene'}_${++uidCounter}`;
     switch (charId) {
       case 'hephaestus': return buildHephaestusSvg(uid);
       case 'selene': return buildSeleneSvg(uid);
       case 'auris': return buildAurisSvg(uid);
+      case 'vela': return buildVelaSvg(uid);
+      case 'nyx': return buildNyxSvg(uid);
       case 'noah':
       default:
         return buildNoahSvg(uid);

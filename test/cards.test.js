@@ -159,12 +159,12 @@ const ORIGINAL_CARDS = [
     upgraded: { name: '过载泄流+', cost: 1, desc: '造成 8 点伤害，本回合每打出 1 张牌 +4 伤害。', effects: [{ kind: 'combo_damage', base: 8, perCard: 4 }] },
   },
   {
-    id: 'emp_storm', name: '雷暴矩阵', archetype: 'overload', type: 'attack', rarity: 'rare',
+    id: 'emp_storm', name: '电磁风暴', archetype: 'overload', type: 'attack', rarity: 'rare',
     cost: 2, target: 'all', vfx: 'emp', ultVfx: 'emp_storm', exhaust: false,
     desc: '对所有敌人造成 13 点伤害，施加 2 层虚弱，自身获得 1 层虚弱。',
     effects: [{ kind: 'damage_all', value: 13 }, { kind: 'apply_weak', value: 2 }, { kind: 'self_weak', value: 1 }],
     upgraded: {
-      name: '雷暴矩阵+', cost: 2, desc: '对所有敌人造成 17 点伤害，施加 2 层虚弱，自身获得 1 层虚弱。',
+      name: '电磁风暴+', cost: 2, desc: '对所有敌人造成 17 点伤害，施加 2 层虚弱，自身获得 1 层虚弱。',
       effects: [{ kind: 'damage_all', value: 17 }, { kind: 'apply_weak', value: 2 }, { kind: 'self_weak', value: 1 }],
     },
   },
@@ -252,29 +252,29 @@ const ORIGINAL_CARDS = [
     },
   },
   {
-    id: 'abyss_whisper', name: '深渊低语', archetype: 'abyss', type: 'skill', rarity: 'common',
+    id: 'abyss_whisper', name: '深海低频', archetype: 'abyss', type: 'skill', rarity: 'common',
     cost: 0, target: 'self', vfx: 'abyss', exhaust: false, desc: '抽 2 张牌，腐化 +15。',
     effects: [{ kind: 'draw', value: 2 }, { kind: 'add_corruption', value: 15 }],
     upgraded: {
-      name: '深渊低语+', cost: 0, desc: '抽 3 张牌，腐化 +15。',
+      name: '深海低频+', cost: 0, desc: '抽 3 张牌，腐化 +15。',
       effects: [{ kind: 'draw', value: 3 }, { kind: 'add_corruption', value: 15 }],
     },
   },
   {
-    id: 'void_lance', name: '虚空贯刺', archetype: 'abyss', type: 'attack', rarity: 'common',
+    id: 'void_lance', name: '穿甲光矛', archetype: 'abyss', type: 'attack', rarity: 'common',
     cost: 1, target: 'enemy', vfx: 'abyss', exhaust: false, desc: '造成 13 点伤害，腐化 +15。',
     effects: [{ kind: 'damage', value: 13 }, { kind: 'add_corruption', value: 15 }],
     upgraded: {
-      name: '虚空贯刺+', cost: 1, desc: '造成 18 点伤害，腐化 +15。',
+      name: '穿甲光矛+', cost: 1, desc: '造成 18 点伤害，腐化 +15。',
       effects: [{ kind: 'damage', value: 18 }, { kind: 'add_corruption', value: 15 }],
     },
   },
   {
-    id: 'gravity_crush', name: '黑洞坍缩', archetype: 'abyss', type: 'attack', rarity: 'rare',
+    id: 'gravity_crush', name: '高压坍缩', archetype: 'abyss', type: 'attack', rarity: 'rare',
     cost: 2, target: 'all', vfx: 'gravity', ultVfx: 'blackhole', exhaust: false, desc: '对所有敌人造成 16 点伤害，施加 2 层易伤，腐化 +20。',
     effects: [{ kind: 'damage_all', value: 16 }, { kind: 'apply_vulnerable', value: 2 }, { kind: 'add_corruption', value: 20 }],
     upgraded: {
-      name: '黑洞坍缩+', cost: 2, desc: '对所有敌人造成 22 点伤害，施加 2 层易伤，腐化 +20。',
+      name: '高压坍缩+', cost: 2, desc: '对所有敌人造成 22 点伤害，施加 2 层易伤，腐化 +20。',
       effects: [{ kind: 'damage_all', value: 22 }, { kind: 'apply_vulnerable', value: 2 }, { kind: 'add_corruption', value: 20 }],
     },
   },
@@ -288,12 +288,12 @@ const ORIGINAL_CARDS = [
     },
   },
   {
-    id: 'abyss_nova', name: '深渊超新星', archetype: 'abyss', type: 'attack', rarity: 'rare',
+    id: 'abyss_nova', name: '过载新星', archetype: 'abyss', type: 'attack', rarity: 'rare',
     cost: 2, target: 'all', vfx: 'abyss', ultVfx: 'supernova', exhaust: true,
     desc: '对所有敌人造成 30 点伤害，腐化 +30，无视护盾自损 5 HP。消耗。',
     effects: [{ kind: 'damage_all', value: 30 }, { kind: 'add_corruption', value: 30 }, { kind: 'self_damage', value: 5 }],
     upgraded: {
-      name: '深渊超新星+', cost: 2, desc: '对所有敌人造成 38 点伤害，腐化 +25，无视护盾自损 5 HP。消耗。',
+      name: '过载新星+', cost: 2, desc: '对所有敌人造成 38 点伤害，腐化 +25，无视护盾自损 5 HP。消耗。',
       effects: [{ kind: 'damage_all', value: 38 }, { kind: 'add_corruption', value: 25 }, { kind: 'self_damage', value: 5 }],
     },
   },
@@ -360,7 +360,7 @@ const NEW_CARDS = [
     },
   },
   {
-    id: 'cataclysm_bomb', name: '灾变深水炸弹', archetype: 'siege', type: 'attack', rarity: 'rare',
+    id: 'cataclysm_bomb', name: '重型深水弹', archetype: 'siege', type: 'attack', rarity: 'rare',
     cost: 3, target: 'all', vfx: 'gravity', ultVfx: 'depth_barrage', exhaust: true,
     desc: '对所有敌人造成 11 点伤害，然后清空腐化，每 10 点腐化造成 5 点群体伤害；自身获得 1 层易伤。消耗。',
     effects: [
@@ -368,7 +368,7 @@ const NEW_CARDS = [
       { kind: 'self_vulnerable', value: 1 },
     ],
     upgraded: {
-      name: '灾变深水炸弹+', cost: 3,
+      name: '重型深水弹+', cost: 3,
       desc: '对所有敌人造成 14 点伤害，然后清空腐化，每 10 点腐化造成 7 点群体伤害；自身获得 1 层易伤。消耗。',
       effects: [
         { kind: 'damage_all', value: 14 }, { kind: 'consume_corruption_damage_all', perTen: 7 },
@@ -428,12 +428,12 @@ const NEW_CARDS = [
     },
   },
   {
-    id: 'abyss_harvest', name: '深渊收割', archetype: 'abyss', type: 'attack', rarity: 'uncommon',
+    id: 'abyss_harvest', name: '强效汲取', archetype: 'abyss', type: 'attack', rarity: 'uncommon',
     cost: 2, target: 'all', vfx: 'abyss', exhaust: false,
     desc: '清空腐化，每 10 点腐化造成 8 点群体伤害；自身获得 1 层易伤。',
     effects: [{ kind: 'consume_corruption_damage_all', perTen: 8 }, { kind: 'self_vulnerable', value: 1 }],
     upgraded: {
-      name: '深渊收割+', cost: 2, desc: '清空腐化，每 10 点腐化造成 12 点群体伤害；自身获得 1 层易伤。',
+      name: '强效汲取+', cost: 2, desc: '清空腐化，每 10 点腐化造成 12 点群体伤害；自身获得 1 层易伤。',
       effects: [{ kind: 'consume_corruption_damage_all', perTen: 12 }, { kind: 'self_vulnerable', value: 1 }],
     },
   },
@@ -459,7 +459,7 @@ const NEW_CARDS = [
     },
   },
   {
-    id: 'forbidden_knowledge', name: '禁忌知识', archetype: 'abyss', type: 'power', rarity: 'rare',
+    id: 'forbidden_knowledge', name: '密档解码', archetype: 'abyss', type: 'power', rarity: 'rare',
     cost: 2, target: 'self', vfx: 'abyss', exhaust: false,
     desc: '抽 3 张牌，腐化 +25，并塞入 1 张「塞壬幻音」。',
     effects: [
@@ -467,7 +467,7 @@ const NEW_CARDS = [
       { kind: 'add_status_card', cardId: 'status_siren_echo', pile: 'discard', count: 1 },
     ],
     upgraded: {
-      name: '禁忌知识+', cost: 2, desc: '抽 4 张牌，腐化 +25，并塞入 1 张「塞壬幻音」。',
+      name: '密档解码+', cost: 2, desc: '抽 4 张牌，腐化 +25，并塞入 1 张「塞壬幻音」。',
       effects: [
         { kind: 'draw', value: 4 }, { kind: 'add_corruption', value: 25 },
         { kind: 'add_status_card', cardId: 'status_siren_echo', pile: 'discard', count: 1 },
@@ -475,12 +475,12 @@ const NEW_CARDS = [
     },
   },
   {
-    id: 'abyssal_conduit', name: '深渊导管', archetype: 'abyss', type: 'skill', rarity: 'uncommon',
+    id: 'abyssal_conduit', name: '深潜导管', archetype: 'abyss', type: 'skill', rarity: 'uncommon',
     cost: 0, target: 'self', vfx: 'abyss', exhaust: true,
     desc: '获得 2 点电力，腐化 +20。消耗。',
     effects: [{ kind: 'gain_power', value: 2 }, { kind: 'add_corruption', value: 20 }],
     upgraded: {
-      name: '深渊导管+', cost: 0, desc: '获得 3 点电力，腐化 +15。消耗。',
+      name: '深潜导管+', cost: 0, desc: '获得 3 点电力，腐化 +15。消耗。',
       effects: [{ kind: 'gain_power', value: 3 }, { kind: 'add_corruption', value: 15 }],
     },
   },
@@ -760,9 +760,9 @@ test('ARCHETYPES is a frozen map of the five required archetypes', () => {
   }
 });
 
-test('CARDS is a frozen map of 166 deeply frozen card objects (all 4 classes have 36 exclusive cards each)', () => {
+test('CARDS is a frozen map of 222 deeply frozen card objects across all 6 classes', () => {
   assert.equal(Object.isFrozen(Cards.CARDS), true);
-  assert.equal(Object.keys(Cards.CARDS).length, 166);
+  assert.equal(Object.keys(Cards.CARDS).length, 222);
 
   for (const [id, card] of Object.entries(Cards.CARDS)) {
     assert.equal(Object.isFrozen(card), true, id);
@@ -823,10 +823,10 @@ test('baseline 52 cards preserve 10/10/10/10/12 archetype distribution and all 4
   }
 });
 
-test('CARD_ORDER is frozen, has 166 unique ids, and matches CARDS keys', () => {
+test('CARD_ORDER is frozen, has 222 unique ids, and matches CARDS keys', () => {
   assert.equal(Object.isFrozen(Cards.CARD_ORDER), true);
-  assert.equal(Cards.CARD_ORDER.length, 166);
-  assert.equal(new Set(Cards.CARD_ORDER).size, 166);
+  assert.equal(Cards.CARD_ORDER.length, 222);
+  assert.equal(new Set(Cards.CARD_ORDER).size, 222);
   assert.deepEqual(Cards.CARD_ORDER, Object.keys(Cards.CARDS));
 });
 
@@ -1028,13 +1028,13 @@ test('drawRewardChoices sanitizes count and defaults to 3', () => {
   assert.equal(Cards.drawRewardChoices(0, makeRng(1)).length, 0);
   assert.equal(Cards.drawRewardChoices(-5, makeRng(1)).length, 0);
   assert.equal(Cards.drawRewardChoices(1.9, makeRng(1)).length, 1);
-  assert.equal(Cards.drawRewardChoices(300, makeRng(1)).length, 162);
+  assert.equal(Cards.drawRewardChoices(300, makeRng(1)).length, 218);
 });
 
 test('drawRewardChoices depletes to empty when every non-starter card is excluded', () => {
   const nonStarters = Cards.CARD_ORDER.filter((id) => Cards.CARDS[id].rarity !== 'starter');
 
-  assert.equal(nonStarters.length, 162);
+  assert.equal(nonStarters.length, 218);
   assert.deepEqual(Cards.drawRewardChoices(3, makeRng(5), nonStarters), []);
 });
 
@@ -1138,9 +1138,9 @@ test('the five V8.2.5 self-debuff effect kinds are present with exact shapes', (
   }
 });
 
-test('ultVfx signature tags appear on 30-40 cards and survive getCardDef upgrades', () => {
+test('ultVfx signature tags appear on 30-55 cards and survive getCardDef upgrades', () => {
   const tagged = Cards.CARD_ORDER.filter((id) => Object.hasOwn(Cards.CARDS[id], 'ultVfx'));
-  assert.ok(tagged.length >= 30 && tagged.length <= 40, `expected 30-40 ultVfx cards, got ${tagged.length}`);
+  assert.ok(tagged.length >= 30 && tagged.length <= 55, `expected 30-55 ultVfx cards, got ${tagged.length}`);
 
   for (const id of tagged) {
     const card = Cards.CARDS[id];

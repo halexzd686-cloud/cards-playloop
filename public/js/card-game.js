@@ -9,6 +9,8 @@
   const Run = window.AbyssCardRun;
   const NarrativeData = window.AbyssCardNarrativeData;
   const Narrative = window.AbyssCardNarrative;
+  const SeedMod = window.AbyssCardSeed;
+  const ShareCard = window.AbyssShareCard;
   const AudioMod = window.AbyssAudio;
   const BgmMod = window.AbyssBgm;
   const $ = (id) => document.getElementById(id);
@@ -22,11 +24,197 @@
   let radioModalOnClose = null;
   let currentArchiveTab = 'endings';
   let pendingVictoryUnlockNote = '';
+  let runRng = Math.random;
+  let lastEndSummary = null;
+  let lastShareDataUrl = null;
+
+  const TUTORIAL_STORAGE_KEY = 'abyss_card_v86_tutorial_done_v1';
+  let tutorialStep = 0;
+  let tutorialSpotlightEls = [];
+
+  function initRunRng(seed = null, skipCalls = 0) {
+    if (seed && SeedMod?.createSeededRng) {
+      runRng = SeedMod.createSeededRng(seed, skipCalls);
+    } else {
+      runRng = Math.random;
+    }
+    return runRng;
+  }
+
+  function getRunRng() {
+    return typeof runRng === 'function' ? runRng : Math.random;
+  }
+
+  function persistActiveRun() {
+    if (!run || !Run?.saveActiveRun) return;
+    const calls = typeof runRng?.getCalls === 'function' ? runRng.getCalls() : (run.rngCalls || 0);
+    run = { ...run, rngCalls: calls };
+    Run.saveActiveRun(run, undefined, calls);
+  }
+
+  function clearPersistedRun() {
+    Run?.clearActiveRun?.();
+  }
+
+  function buildCurrentEndSummary({ victory = false, trueClear = false, ending = null } = {}) {
+    if (!run) return null;
+    const charDef = getActiveCharDef();
+    const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
+    const relicNames = (run.relicIds || [])
+      .map((id) => {
+        const r = Relics?.getRelicDef?.(id);
+        return r ? `${r.icon} ${r.name}` : null;
+      })
+      .filter(Boolean);
+    const curseNames = (run.narrative?.activeCurses || [])
+      .map((id) => {
+        const c = NarrativeData?.getDecreeCurseDef?.(id);
+        return c ? `${c.icon} ${c.name}` : null;
+      })
+      .filter(Boolean);
+    return {
+      mode: run.mode || 'standard',
+      seed: run.seed || null,
+      dailyDateKey: run.dailyDateKey || null,
+      victory: Boolean(victory),
+      trueClear: Boolean(trueClear),
+      endingName: ending?.name || (victory ? '深渊归航' : ''),
+      endingQuote: ending?.quote || '',
+      charTitle: charDef.title || '领航员',
+      charName: charDef.name || '诺亚',
+      charCodename: charDef.codename || 'ABYSS-07',
+      charSvg: CharSvg?.getCharacterRigSvg ? CharSvg.getCharacterRigSvg(charDef.id, 'lobby') : null,
+      act: run.act || 1,
+      actName: actMeta.name || '浅海前哨',
+      hp: Math.max(0, run.hp || 0),
+      maxHp: run.maxHp || 80,
+      wreckage: run.wreckage || 0,
+      totalBattles: run.narrative?.battleMetrics?.totalBattles || run.completedNodeIds?.length || 0,
+      snappedCount: run.narrative?.snappedCount || 0,
+      defiedCount: run.narrative?.defiedCount || 0,
+      blackBoxRunCount: run.narrative?.unlockedBlackBoxIdsRun?.length || 0,
+      relicNames,
+      curseNames,
+      deckSize: run.deck?.length || 0,
+      deckEntries: ShareCard?.summarizeDeck ? ShareCard.summarizeDeck(run.deck, Cards) : [],
+    };
+  }
+
+  function finalizeEndedRun({ victory = false, trueClear = false, ending = null } = {}) {
+    clearPersistedRun();
+    if (run?.mode === 'daily' && run.dailyDateKey && SeedMod?.saveDailyRecord) {
+      SeedMod.saveDailyRecord(run.dailyDateKey, {
+        seedId: run.seed,
+        characterId: run.characterId,
+        victory,
+        trueClear,
+        maxAct: run.act || 1,
+        snappedCount: run.narrative?.snappedCount || 0,
+        defiedCount: run.narrative?.defiedCount || 0,
+        totalBattles: run.narrative?.battleMetrics?.totalBattles || 0,
+        wreckage: run.wreckage || 0,
+        endingId: ending?.id || null,
+      });
+    }
+    lastEndSummary = buildCurrentEndSummary({ victory, trueClear, ending });
+  }
+
+  function clearTutorialSpotlights() {
+    for (const el of tutorialSpotlightEls) el?.classList?.remove('tutorial-spotlight');
+    tutorialSpotlightEls = [];
+  }
+
+  function isTutorialDone() {
+    try {
+      return window.localStorage?.getItem(TUTORIAL_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function finishTutorial(markDone = true) {
+    tutorialStep = 0;
+    clearTutorialSpotlights();
+    const coach = $('tutorial-coach');
+    if (coach) coach.hidden = true;
+    if (markDone) {
+      try { window.localStorage?.setItem(TUTORIAL_STORAGE_KEY, '1'); } catch { /* ignore */ }
+    }
+  }
+
+  function showTutorialStep(step) {
+    const coach = $('tutorial-coach');
+    if (!coach || !battle || battle.phase !== 'player') {
+      finishTutorial(false);
+      return;
+    }
+    tutorialStep = step;
+    clearTutorialSpotlights();
+    const steps = {
+      1: {
+        badge: '控压引导 1 / 3 · 反应堆蓄能',
+        title: '打牌推动上方「深渊侵蚀」',
+        desc: '侵蚀度不是血条，而是你的超频蓄电池！侵蚀 ≥50% 全攻击大幅增伤，越过 0% / 50% / 80% 刻度线还能充能免费节点技能。',
+        hint: '👉 试试打出任意 1 张手牌',
+        nextLabel: '下一步 →',
+        targets: [$('hand-stage'), $('corrupt-box')],
+      },
+      2: {
+        badge: '控压引导 2 / 3 · 越线白嫖节点',
+        title: '跨线点亮免费「节点技能」',
+        desc: '每次侵蚀度跨过 0% / 50% / 80% 刻度线，对应节点立即亮起！点击施放完全不耗电力，一回合内来回跨线可反复白嫖。',
+        hint: '👉 亮起时直接点击节点释放',
+        nextLabel: '下一步 →',
+        targets: [$('virtue-dock')],
+      },
+      3: {
+        badge: '控压引导 3 / 3 · 协议骰控压',
+        title: '用「深海协议骰」精准拉线 / 稳压',
+        desc: '每回合附赠免费深海协议骰（可重投），专门用来把侵蚀推过 50%/80% 刷节点，或压回 0% 防止达到 100% 过载反噬！',
+        hint: '👉 点击下方协议骰或结束引导',
+        nextLabel: '✓ 开始深潜',
+        targets: [$('dice-tray')],
+      },
+    };
+    const cfg = steps[step];
+    if (!cfg) {
+      finishTutorial(true);
+      return;
+    }
+    $('tutorial-step-badge').textContent = cfg.badge;
+    $('tutorial-coach-title').textContent = cfg.title;
+    $('tutorial-coach-desc').textContent = cfg.desc;
+    $('tutorial-coach-hint').textContent = cfg.hint;
+    $('tutorial-next-btn').textContent = cfg.nextLabel;
+    for (const el of cfg.targets) {
+      if (el) {
+        el.classList.add('tutorial-spotlight');
+        tutorialSpotlightEls.push(el);
+      }
+    }
+    coach.hidden = false;
+  }
+
+  function startTutorialIfFirstBattle() {
+    if (isTutorialDone()) return;
+    if (run?.act === 1 && (run?.completedNodeIds?.length || 0) <= 1) {
+      setTimeout(() => {
+        if (battle && battle.phase === 'player') showTutorialStep(1);
+      }, 360);
+    }
+  }
+
+  function advanceTutorialOnAction(action) {
+    if (!tutorialStep) return;
+    if (tutorialStep === 1 && action === 'card') showTutorialStep(2);
+    else if (tutorialStep === 2 && action === 'virtue') showTutorialStep(3);
+    else if (tutorialStep === 3 && action === 'die') finishTutorial(true);
+  }
 
   const audio = AudioMod?.createAudioEngine?.() || null;
   const bgm = BgmMod?.createBgmEngine?.() || null;
 
-  let selectedCharId = 'noah';
+  let selectedCharId = 'selene';
   function getActiveCharDef() {
     const id = run?.characterId || selectedCharId || 'noah';
     return Characters?.resolveCharacterDef?.(id) || {
@@ -157,6 +345,7 @@
     const stage = $('battle-stage');
     if (!stage) return;
     const rect = stage.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
     vfxStageW = Math.max(1, rect.width);
     vfxStageH = Math.max(1, rect.height);
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -171,10 +360,16 @@
     vfxCanvasDirty = true;
   }
   window.addEventListener('resize', fitVfxCanvas);
+  if (typeof ResizeObserver === 'function' && $('battle-stage')) {
+    new ResizeObserver(() => fitVfxCanvas()).observe($('battle-stage'));
+  }
 
   function getCenterInStage(el) {
     const stageRect = $('battle-stage').getBoundingClientRect();
-    const r = el.getBoundingClientRect();
+    const bodyEl = el?.classList?.contains('enemy-unit')
+      ? (el.querySelector('.enemy-svg-host, .enemy-sprite') || el)
+      : el;
+    const r = bodyEl.getBoundingClientRect();
     return { x: r.left + r.width / 2 - stageRect.left, y: r.top + r.height / 2 - stageRect.top };
   }
 
@@ -305,49 +500,73 @@
     const hasDraw = (playedDef.effects || []).some((ef) => ef.kind === 'draw');
     const hasDebuff = (playedDef.effects || []).some((ef) => ef.kind === 'apply_vulnerable' || ef.kind === 'apply_weak');
 
+    const isNyx = getActiveCharDef().id === 'nyx';
     if (shieldGain > 0) {
-      spawnHexShield(c.x, c.y, '#62e8ff');
-      spawnFloatNum(coreEl, `+${shieldGain} 🛡️`, '#62e8ff');
+      if (isNyx) {
+        activeZones.push({ kind: 'taiji_bagua', x: c.x, y: c.y, r: 78, t: 0, dur: 0.9 });
+        activeRings.push({ x: c.x, y: c.y, r: 24, maxR: 118, color: '#f8fafc', alpha: 0.88, decay: 0.022, width: 3 });
+        spawnFloatNum(coreEl, `+${shieldGain} 🛡️`, '#f8fafc');
+      } else {
+        spawnHexShield(c.x, c.y, '#62e8ff');
+        spawnFloatNum(coreEl, `+${shieldGain} 🛡️`, '#62e8ff');
+      }
       audio?.playUpgrade?.();
     }
     if (healGain > 0) {
-      spawnHealHelix(c.x, c.y);
-      spawnFloatNum(coreEl, `+${healGain} HP`, '#4ef29b');
+      if (isNyx) {
+        activeZones.push({ kind: 'taiji_bagua', x: c.x, y: c.y, r: 66, t: 0, dur: 0.85 });
+        spawnSparks(c.x, c.y, '#f8fafc', 14, 0.65);
+        spawnFloatNum(coreEl, `+${healGain} HP`, '#e2e8f0');
+      } else {
+        spawnHealHelix(c.x, c.y);
+        spawnFloatNum(coreEl, `+${healGain} HP`, '#4ef29b');
+      }
       audio?.playUpgrade?.();
     }
     if (corruptDelta < 0) {
-      spawnPurifyPillar(c.x, c.y);
-      spawnFloatNum(coreEl, `净化 ${corruptDelta}%`, '#7ef6ff');
+      if (isNyx) {
+        activeZones.push({ kind: 'taiji_bagua', x: c.x, y: c.y, r: 84, t: 0, dur: 0.95 });
+        activeRings.push({ x: c.x, y: c.y, r: 18, maxR: 155, color: '#ffffff', alpha: 0.82, decay: 0.02, width: 2.8 });
+        spawnFloatNum(coreEl, `归元 ${corruptDelta}%`, '#f8fafc');
+      } else {
+        spawnPurifyPillar(c.x, c.y);
+        spawnFloatNum(coreEl, `净化 ${corruptDelta}%`, '#7ef6ff');
+      }
       audio?.playUiClick?.();
       if (prevPlayer.corruption >= 50 && nextPlayer.corruption < 50) {
-        showPhaseBanner('✨ 深渊净化 · 核心回归稳定态', 'purify');
+        showPhaseBanner(isNyx ? '⚪ 纯阳归元 · 气海澄明' : '✨ 深渊净化 · 核心回归稳定态', 'purify');
       }
     } else if (corruptDelta > 0) {
-      spawnAbyssContract(c.x, c.y);
-      spawnFloatNum(coreEl, `侵蚀 +${corruptDelta}%`, '#e879f9');
+      if (isNyx) {
+        activeRings.push({ x: c.x, y: c.y, r: 120, maxR: 22, color: '#94a3b8', alpha: 0.88, decay: 0.024, width: 3.5 });
+        spawnSparks(c.x, c.y, '#cbd5e1', 12, 0.7);
+        spawnFloatNum(coreEl, `蓄阴 +${corruptDelta}%`, '#cbd5e1');
+      } else {
+        spawnAbyssContract(c.x, c.y);
+        spawnFloatNum(coreEl, `侵蚀 +${corruptDelta}%`, '#e879f9');
+      }
       if (prevPlayer.corruption < 50 && nextPlayer.corruption >= 50) {
-        showPhaseBanner('⚡ 深渊共鸣觉醒 · 全攻击伤害 +35%！', 'abyss');
-        activeRings.push({ x: c.x, y: c.y, r: 30, maxR: 260, color: '#e879f9', alpha: 1, decay: 0.015, width: 6 });
+        showPhaseBanner(isNyx ? '☯️ 阴阳合流 · 气劲增幅 +50%！' : '⚡ 深渊共鸣觉醒 · 全攻击伤害 +35%！', 'abyss');
+        activeRings.push({ x: c.x, y: c.y, r: 30, maxR: 260, color: isNyx ? '#f8fafc' : '#e879f9', alpha: 1, decay: 0.015, width: 5 });
         audio?.playUpgrade?.();
       } else if (prevPlayer.corruption < 80 && nextPlayer.corruption >= 80) {
-        showPhaseBanner('⚠️ 侵蚀临近临界点 · 100% 将反噬 -12 HP！', 'abyss');
+        showPhaseBanner(isNyx ? '⚫ 太阴将满 · 冲破 100% 即启阴阳反噬炉！' : '⚠️ 侵蚀临近临界点 · 100% 将反噬 -12 HP！', 'abyss');
       }
     }
     if (hasPowerGain) {
       const orbPos = getCenterInStage($('power-orb'));
       activeBeams.push({
         x1: orbPos.x, y1: orbPos.y, x2: c.x, y2: c.y,
-        color: '#ffd166', jagged: true, width: 5, alpha: 1, decay: 0.028,
+        color: isNyx ? '#f8fafc' : '#ffd166', jagged: !isNyx, width: 4.5, alpha: 0.95, decay: 0.026,
       });
-      spawnFloatNum(coreEl, '⚡ 反应堆充能!', '#ffd166');
+      spawnFloatNum(coreEl, isNyx ? '☯️ 纳气归元' : '⚡ 反应堆充能!', isNyx ? '#f8fafc' : '#ffd166');
       audio?.playUpgrade?.();
     } else if (hasDraw && shieldGain <= 0 && healGain <= 0 && corruptDelta === 0) {
-      activeRings.push({ x: c.x, y: c.y, r: 24, maxR: 130, color: '#3fe0c4', alpha: 0.9, decay: 0.03, width: 3 });
-      spawnFloatNum(coreEl, '抽牌协议', '#3fe0c4');
+      activeRings.push({ x: c.x, y: c.y, r: 24, maxR: 130, color: isNyx ? '#e2e8f0' : '#3fe0c4', alpha: 0.85, decay: 0.028, width: 2.8 });
+      spawnFloatNum(coreEl, isNyx ? '行云流水' : '抽牌协议', isNyx ? '#e2e8f0' : '#3fe0c4');
     }
     if (hasDebuff || playedDef.vfx === 'sonar') {
-      // Sweeping full-battlefield sonar wave!
-      activeRings.push({ x: c.x, y: c.y, r: 30, maxR: 720, color: '#54e8ff', alpha: 0.85, decay: 0.018, width: 5 });
+      activeRings.push({ x: c.x, y: c.y, r: 30, maxR: 720, color: isNyx ? '#cbd5e1' : '#54e8ff', alpha: 0.78, decay: 0.018, width: isNyx ? 3.5 : 5 });
       const targets = targetEnemyId
         ? [enemyDomMap.get(targetEnemyId)].filter(Boolean)
         : [...enemyDomMap.values()].filter((n) => !n.classList.contains('dead'));
@@ -355,8 +574,8 @@
       targets.forEach((el, i) => {
         setTimeout(() => {
           const tp = getCenterInStage(el);
-          activeRings.push({ x: tp.x, y: tp.y, r: 58, maxR: 18, color: '#ffd166', alpha: 0.95, decay: 0.035, width: 3 });
-          if (hasDebuff) spawnFloatNum(el, tag, '#ffb347');
+          activeRings.push({ x: tp.x, y: tp.y, r: 58, maxR: 18, color: isNyx ? '#f8fafc' : '#ffd166', alpha: 0.9, decay: 0.035, width: 2.8 });
+          if (hasDebuff) spawnFloatNum(el, tag, isNyx ? '#e2e8f0' : '#ffb347');
         }, 140 + i * 70);
       });
     }
@@ -384,6 +603,8 @@
     if (hits.length > 0) {
       const charSigColor = activeCharId === 'hephaestus' ? '#fbbf24'
         : activeCharId === 'selene' ? ((battle?.player?.corruption || 0) >= 70 ? '#f43f5e' : '#34d399')
+        : activeCharId === 'vela' ? '#f472b6'
+        : activeCharId === 'nyx' ? '#f8fafc'
         : activeCharId === 'auris' ? '#c084fc'
         : (colorMap[hits[0].vfx] || '#54e8ff');
       spawnCoreCharge(corePos.x + 36, corePos.y, charSigColor);
@@ -395,6 +616,10 @@
       } else if (activeCharId === 'selene') {
         const sCol = (battle?.player?.corruption || 0) >= 70 ? '#f43f5e' : '#10b981';
         spawnSparks(corePos.x + 28, corePos.y, sCol, 14, 0.85);
+      } else if (activeCharId === 'vela') {
+        activeRings.push({ x: corePos.x + 20, y: corePos.y, r: 14, maxR: 112, color: '#f472b6', alpha: 0.88, decay: 0.024, width: 3 });
+      } else if (activeCharId === 'nyx') {
+        activeZones.push({ kind: 'taiji_bagua', x: corePos.x, y: corePos.y, r: 72, t: 0, dur: 0.75 });
       } else if (activeCharId === 'auris') {
         activeRings.push({ x: corePos.x, y: corePos.y, r: 18, maxR: 110, color: '#facc15', alpha: 0.9, decay: 0.024, width: 3 });
         activeRings.push({ x: corePos.x, y: corePos.y, r: 10, maxR: 145, color: '#a855f7', alpha: 0.85, decay: 0.02, width: 3.5 });
@@ -470,6 +695,42 @@
             spawnSparks(tPos.x, tPos.y, whipCol, 18, 1.0);
             triggerImpact(targetEl, tPos, whipCol, ev);
           }, 150);
+        } else if (activeCharId === 'vela') {
+          // Vela (Rose Pink + Lavender Sonar Hunter): Rose-lavender sonar beam + blooming echo shockwave
+          audio?.playShoot?.('plasma');
+          activeBeams.push({
+            x1: corePos.x + 56, y1: corePos.y, x2: tPos.x, y2: tPos.y,
+            color: '#f472b6', jagged: false, width: 9, alpha: 1, decay: 0.028,
+          });
+          activeBeams.push({
+            x1: corePos.x + 56, y1: corePos.y, x2: tPos.x, y2: tPos.y,
+            color: '#c4b5fd', jagged: false, width: 4, alpha: 0.95, decay: 0.022,
+          });
+          activeRings.push({ x: tPos.x, y: tPos.y, r: 10, maxR: 88, color: '#f472b6', alpha: 0.95, decay: 0.024, width: 4 });
+          activeRings.push({ x: tPos.x, y: tPos.y, r: 22, maxR: 112, color: '#c4b5fd', alpha: 0.85, decay: 0.02, width: 3 });
+          setTimeout(() => {
+            spawnSparks(tPos.x, tPos.y, '#f9a8d4', 16, 1.05);
+            triggerImpact(targetEl, tPos, '#f472b6', ev);
+          }, 120);
+        } else if (activeCharId === 'nyx') {
+          // Nyx (Ethereal Monochrome Taiji Grandmaster): Intertwined Yin/Yang qi ribbons -> floating ink-white Bagua Taiji formation
+          audio?.playUpgrade?.();
+          activeProjectiles.push({
+            sx: corePos.x + 48, sy: corePos.y - 10, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.042, arc: 26, waveAmp: 28, wavePhase: 0, r: 7.5, color: '#ffffff',
+            onHit: () => {
+              activeZones.push({ kind: 'taiji_bagua', x: tPos.x, y: tPos.y, r: 76, t: 0, dur: 0.95 });
+              activeRings.push({ x: tPos.x, y: tPos.y, r: 14, maxR: 112, color: '#f8fafc', alpha: 0.9, decay: 0.02, width: 3.5 });
+              activeRings.push({ x: tPos.x, y: tPos.y, r: 96, maxR: 16, color: '#64748b', alpha: 0.82, decay: 0.026, width: 3 });
+              activeSlashes.push({ x: tPos.x, y: tPos.y, size: 78, color: '#ffffff', cross: false, alpha: 0.96, decay: 0.028 });
+              spawnSparks(tPos.x, tPos.y, '#e2e8f0', 14, 0.75);
+              triggerImpact(targetEl, tPos, '#e2e8f0', ev);
+            },
+          });
+          activeProjectiles.push({
+            sx: corePos.x + 48, sy: corePos.y + 10, tx: tPos.x, ty: tPos.y,
+            t: 0, speed: 0.042, arc: -26, waveAmp: 28, wavePhase: Math.PI, r: 6.5, color: '#64748b',
+          });
         } else if (activeCharId === 'auris') {
           // Auris (Quantum Astrolabe): Zero projectile! Instant Geometric Astrolabe Sigil on Target -> Spatial Rift Cross-Slash
           audio?.playUpgrade?.();
@@ -888,6 +1149,21 @@
         } else if (ev.passiveId === 'bastion_turret') {
           spawnHexShield(corePos.x, corePos.y, '#f59e0b');
           spawnFloatNum(coreEl, `🛡️ 堡垒留盾 +${ev.amount || 0}`, '#fbbf24');
+        } else if (ev.passiveId === 'sonar_echo') {
+          const targetEl = ev.enemyId ? enemyDomMap.get(ev.enemyId) : null;
+          if (targetEl) {
+            const tPos = getCenterInStage(targetEl);
+            activeRings.push({ x: tPos.x, y: tPos.y, r: 10, maxR: 78, color: '#f472b6', alpha: 0.92, decay: 0.026, width: 3.5 });
+            spawnFloatNum(targetEl, ev.label || '🌸 声呐回响!', '#f9a8d4');
+          }
+        } else if (ev.passiveId === 'taiji_overload') {
+          activeZones.push({ kind: 'taiji_bagua', x: corePos.x, y: corePos.y, r: 138, t: 0, dur: 1.35 });
+          activeRings.push({ x: corePos.x, y: corePos.y, r: 22, maxR: 320, color: '#ffffff', alpha: 0.95, decay: 0.015, width: 4.5 });
+          activeRings.push({ x: corePos.x, y: corePos.y, r: 190, maxR: 18, color: '#94a3b8', alpha: 0.88, decay: 0.02, width: 4 });
+          spawnSparks(corePos.x, corePos.y, '#f8fafc', 26, 0.85);
+          spawnFloatNum(coreEl, ev.label || '☯️ 阴阳反噬炉!', '#f8fafc');
+          showPhaseBanner('☯️ 阴阳反噬炉触发 · 全体 12 伤 & 全节点重置！', 'purify');
+          audio?.playUpgrade?.();
         } else if (ev.passiveId === 'blood_tide' && ev.amount > 0) {
           triggerEdgeFlash('red');
           spawnFloatNum(coreEl, ev.label || `🩸 血脉狂潮 -${ev.amount} HP`, '#fb7185');
@@ -908,8 +1184,34 @@
 
   function emitUltimateVfx(ultVfx, corePos, hits) {
     const stageRect = $('battle-stage').getBoundingClientRect();
-    const cx = stageRect.width * 0.65;
-    const cy = stageRect.height * 0.48;
+    const hitPositions = [];
+    for (const h of hits || []) {
+      const el = enemyDomMap.get(h.enemyId);
+      if (el) hitPositions.push(getCenterInStage(el));
+    }
+    if (!hitPositions.length) {
+      for (const en of (battle?.enemies || [])) {
+        if (en.hp <= 0) continue;
+        const el = enemyDomMap.get(en.id);
+        if (el) hitPositions.push(getCenterInStage(el));
+      }
+    }
+    const cx = hitPositions.length
+      ? hitPositions.reduce((s, p) => s + p.x, 0) / hitPositions.length
+      : stageRect.width * 0.65;
+    const cy = hitPositions.length
+      ? hitPositions.reduce((s, p) => s + p.y, 0) / hitPositions.length
+      : stageRect.height * 0.48;
+    if (getActiveCharDef().id === 'nyx') {
+      // Strictly monochrome ethereal Taiji Grandmaster domain for ALL Nyx ultimates
+      activeZones.push({ kind: 'taiji_bagua', x: cx, y: cy, r: 158, t: 0, dur: 1.45 });
+      activeZones.push({ kind: 'taiji_bagua', x: corePos.x, y: corePos.y, r: 92, t: 0, dur: 1.15 });
+      activeRings.push({ x: cx, y: cy, r: 22, maxR: 460, color: '#ffffff', alpha: 0.92, decay: 0.014, width: 5 });
+      activeRings.push({ x: cx, y: cy, r: 280, maxR: 20, color: '#94a3b8', alpha: 0.85, decay: 0.018, width: 4 });
+      spawnSparks(cx, cy, '#f8fafc', 36, 0.9);
+      triggerShake(false);
+      return;
+    }
     triggerShake(true);
     if (ultVfx === 'supernova') {
       triggerEdgeFlash('purple');
@@ -1095,19 +1397,35 @@
   }
 
   function renderVfxLoop() {
+    const modalCoveringStage = Boolean(
+      ($('char-select-modal') && !$('char-select-modal').hidden) ||
+      ($('map-modal') && !$('map-modal').hidden) ||
+      ($('codex-modal') && !$('codex-modal').hidden) ||
+      ($('archive-modal') && !$('archive-modal').hidden)
+    );
+    if (modalCoveringStage) {
+      if (vfxCanvasDirty) {
+        vfxCtx.clearRect(0, 0, vfxStageW, vfxStageH);
+        vfxCanvasDirty = false;
+      }
+      setTimeout(() => requestAnimationFrame(renderVfxLoop), 250);
+      return;
+    }
+
     // Ambient abyssal sparks rising from core when in Resonance (>=50%) or Critical (>=80%)
     if (battle && battle.player && battle.player.corruption >= 50 && activeSparks.length < 48) {
       const rate = battle.player.corruption >= 80 ? 0.28 : 0.14;
       if (Math.random() < rate) {
+        const isNyxAmbient = getActiveCharDef().id === 'nyx';
         activeSparks.push({
           x: cachedCorePos.x + (Math.random() - 0.5) * 90,
           y: cachedCorePos.y + 20 + (Math.random() - 0.5) * 40,
           vx: (Math.random() - 0.5) * 0.7,
           vy: -(0.9 + Math.random() * 1.4),
           r: 2 + Math.random() * 2.5,
-          color: battle.player.corruption >= 80 ? '#ff4d6d' : '#d876ff',
-          alpha: 0.9,
-          decay: 0.018,
+          color: isNyxAmbient ? (Math.random() < 0.5 ? '#f8fafc' : '#94a3b8') : (battle.player.corruption >= 80 ? '#ff4d6d' : '#d876ff'),
+          alpha: 0.85,
+          decay: 0.016,
         });
       }
     }
@@ -1123,11 +1441,7 @@
         vfxCtx.clearRect(0, 0, vfxStageW, vfxStageH);
         vfxCanvasDirty = false;
       }
-      if (enemyVfxEngine?.hasActive?.()) {
-      enemyVfxEngine.stepAndRender(vfxCtx, vfxStageW, vfxStageH, { skipClear: true });
-    }
-
-    requestAnimationFrame(renderVfxLoop);
+      setTimeout(() => requestAnimationFrame(renderVfxLoop), battle ? 100 : 250);
       return;
     }
 
@@ -1163,7 +1477,71 @@
       vfxCtx.save();
       vfxCtx.globalCompositeOperation = 'lighter';
       vfxCtx.globalAlpha = fade * 0.92;
-      if (z.kind === 'hex_shield') {
+      if (z.kind === 'taiji_bagua') {
+        // Ethereal monochrome Taiji & Bagua grandmaster formation (pure B&W/silver ink)
+        vfxCtx.globalCompositeOperation = 'source-over';
+        vfxCtx.translate(z.x, z.y);
+        const rad = z.r * (0.86 + p * 0.22);
+        // Soft white-silver mist aura
+        const aura = vfxCtx.createRadialGradient(0, 0, rad * 0.1, 0, 0, rad * 1.25);
+        aura.addColorStop(0, `rgba(248, 250, 252, ${fade * 0.24})`);
+        aura.addColorStop(0.6, `rgba(148, 163, 184, ${fade * 0.14})`);
+        aura.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        vfxCtx.fillStyle = aura;
+        vfxCtx.beginPath(); vfxCtx.arc(0, 0, rad * 1.25, 0, Math.PI * 2); vfxCtx.fill();
+
+        // Outer slowly rotating Bagua octagon + 8 trigram ticks
+        vfxCtx.save();
+        vfxCtx.rotate(p * 1.35);
+        vfxCtx.strokeStyle = `rgba(248, 250, 252, ${fade * 0.75})`;
+        vfxCtx.lineWidth = 2;
+        vfxCtx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (Math.PI / 4) * k;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (k === 0) vfxCtx.moveTo(px, py); else vfxCtx.lineTo(px, py);
+        }
+        vfxCtx.closePath();
+        vfxCtx.stroke();
+        for (let k = 0; k < 8; k++) {
+          const a = (Math.PI / 4) * k + Math.PI / 8;
+          vfxCtx.save();
+          vfxCtx.rotate(a);
+          vfxCtx.strokeStyle = k % 2 === 0 ? `rgba(255,255,255,${fade * 0.82})` : `rgba(148,163,184,${fade * 0.78})`;
+          vfxCtx.lineWidth = 2.2;
+          vfxCtx.beginPath();
+          vfxCtx.moveTo(-7, -rad * 1.08); vfxCtx.lineTo(7, -rad * 1.08);
+          vfxCtx.moveTo(-5, -rad * 1.15); vfxCtx.lineTo(5, -rad * 1.15);
+          vfxCtx.stroke();
+          vfxCtx.restore();
+        }
+        vfxCtx.restore();
+
+        // Counter-rotating ethereal Yin-Yang disc
+        vfxCtx.save();
+        vfxCtx.rotate(-p * 2.1);
+        const tr = rad * 0.52;
+        vfxCtx.beginPath(); vfxCtx.arc(0, 0, tr, 0, Math.PI * 2);
+        vfxCtx.fillStyle = `rgba(248, 250, 252, ${fade * 0.42})`;
+        vfxCtx.fill();
+        vfxCtx.beginPath();
+        vfxCtx.arc(0, 0, tr, -Math.PI / 2, Math.PI / 2);
+        vfxCtx.arc(0, tr / 2, tr / 2, Math.PI / 2, -Math.PI / 2, true);
+        vfxCtx.arc(0, -tr / 2, tr / 2, Math.PI / 2, -Math.PI / 2, false);
+        vfxCtx.closePath();
+        vfxCtx.fillStyle = `rgba(15, 23, 42, ${fade * 0.78})`;
+        vfxCtx.fill();
+        vfxCtx.strokeStyle = `rgba(255, 255, 255, ${fade * 0.85})`;
+        vfxCtx.lineWidth = 2;
+        vfxCtx.beginPath(); vfxCtx.arc(0, 0, tr, 0, Math.PI * 2); vfxCtx.stroke();
+        // Yin & Yang eyes
+        vfxCtx.fillStyle = `rgba(15, 23, 42, ${fade * 0.88})`;
+        vfxCtx.beginPath(); vfxCtx.arc(0, -tr / 2, tr * 0.14, 0, Math.PI * 2); vfxCtx.fill();
+        vfxCtx.fillStyle = `rgba(255, 255, 255, ${fade * 0.92})`;
+        vfxCtx.beginPath(); vfxCtx.arc(0, tr / 2, tr * 0.14, 0, Math.PI * 2); vfxCtx.fill();
+        vfxCtx.restore();
+      } else if (z.kind === 'hex_shield') {
         vfxCtx.translate(z.x, z.y);
         vfxCtx.rotate(p * 1.1);
         vfxCtx.strokeStyle = z.color;
@@ -1578,7 +1956,10 @@
     if (node) {
       const isPure = node.threshold === 0;
       const accent = charDef.theme?.accent || '#62e8ff';
-      if (isPure) {
+      if (charDef.id === 'nyx') {
+        activeZones.push({ kind: 'taiji_bagua', x: corePos.x, y: corePos.y, r: isPure ? 96 : 124, t: 0, dur: 1.05 });
+        activeRings.push({ x: corePos.x, y: corePos.y, r: 18, maxR: isPure ? 180 : 240, color: '#ffffff', alpha: 0.9, decay: 0.018, width: 3.5 });
+      } else if (isPure) {
         spawnHexShield(corePos.x, corePos.y, accent);
         spawnPurifyPillar(corePos.x, corePos.y);
       } else if (node.threshold >= 80) {
@@ -1592,6 +1973,7 @@
       prevPlayer,
       nextPlayer: battle.player,
     });
+    advanceTutorialOnAction('virtue');
     if (battle.phase !== 'player') setTimeout(checkBattleEnd, 720);
   }
 
@@ -1612,6 +1994,7 @@
       prevPlayer,
       nextPlayer: battle.player,
     });
+    advanceTutorialOnAction('die');
     if (battle.phase !== 'player') setTimeout(checkBattleEnd, 720);
   }
 
@@ -1710,6 +2093,7 @@
     dragState = null;
     render({ dealAnim: false });
     emitVfx(res.vfxEvents, { playedDef, prevPlayer, nextPlayer: battle.player, targetEnemyId });
+    advanceTutorialOnAction('card');
     if (battle.phase !== 'player') setTimeout(checkBattleEnd, 620);
   }
 
@@ -1717,7 +2101,8 @@
   function checkBattleEnd() {
     if (!battle || !run) return;
     if (battle.phase === 'victory') {
-      const gainedWreck = Run.getBattleWreckageReward(currentNode?.type || 'combat', Math.random, run);
+      finishTutorial(false);
+      const gainedWreck = Run.getBattleWreckageReward(currentNode?.type || 'combat', getRunRng(), run);
       run = { ...run, hp: battle.player.hp, wreckage: run.wreckage + gainedWreck };
       let postHealNote = '';
       if (Run.applyPostBattleRelicHeal) {
@@ -1820,6 +2205,7 @@
               openDecision();
             }
           } else {
+            finalizeEndedRun({ victory: true, trueClear: false });
             $('end-emblem').textContent = '🏆';
             $('end-kicker').hidden = true;
             $('end-epilogue-box').hidden = true;
@@ -1834,7 +2220,7 @@
         let droppedRelicId = null;
         if (currentNode?.type === 'elite') {
           if (Run.drawEliteRelicReward && Relics) {
-            const pickedRelic = Run.drawEliteRelicReward(run, Relics);
+            const pickedRelic = Run.drawEliteRelicReward(run, Relics, getRunRng());
             if (pickedRelic) {
               const addRes = Run.addRunRelic(run, pickedRelic);
               if (addRes.ok) {
@@ -1845,7 +2231,7 @@
             }
           }
           if (Run.applyEliteBonusUpgrade) {
-            const upRes = Run.applyEliteBonusUpgrade(run);
+            const upRes = Run.applyEliteBonusUpgrade(run, getRunRng());
             if (upRes.ok) {
               run = upRes.run;
               const upName = Cards.getCardDef(upRes.upgradedCardId, true)?.name || upRes.upgradedCardId;
@@ -1856,6 +2242,8 @@
         openRewardModal(gainedWreck, currentNode?.type || 'combat', bonusNote, droppedRelicId);
       }
     } else if (battle.phase === 'defeat') {
+      finishTutorial(false);
+      finalizeEndedRun({ victory: false, trueClear: false });
       $('end-emblem').textContent = '💥';
       if ($('end-kicker')) $('end-kicker').hidden = true;
       if ($('end-epilogue-box')) $('end-epilogue-box').hidden = true;
@@ -1867,7 +2255,7 @@
 
   function finishPostBattleReward() {
     $('reward-modal').hidden = true;
-    let drewNewActDecree = false;
+    let shouldOfferActDecree = false;
     if (pendingActAdvance) {
       pendingActAdvance = false;
       if (Narrative?.settleUnfinishedDecreeOnActEnd) {
@@ -1882,21 +2270,15 @@
           playDecreeOutcomeVfx('defied', dDef?.name || '深海敕令', cDef ? `${cDef.icon} ${cDef.name}：${cDef.desc}` : '跨越海域未完成敕令，触发永久诅咒！');
         }
       }
-      run = Run.advanceToNextAct(run);
+      run = Run.advanceToNextAct(run, getRunRng());
       const nextAct = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
       showPhaseBanner(`🌊 突破海域主宰 · 潜入第 ${nextAct.act} 海域 ${nextAct.name}！`, 'purify');
-      if (Narrative?.drawActDecree) {
-        const dRes = Narrative.drawActDecree(run, Math.random, NarrativeData);
-        if (dRes.ok) {
-          run = dRes.run;
-          drewNewActDecree = true;
-        }
-      }
+      shouldOfferActDecree = true;
       updateRunHud();
     }
     const proceedToMap = () => {
-      if (drewNewActDecree) {
-        openDecreeModal({ mode: 'new', onClose: () => openMapModal({ peekMode: false }) });
+      if (shouldOfferActDecree) {
+        offerActDecreeDraft(() => openMapModal({ peekMode: false }));
       } else {
         openMapModal({ peekMode: false });
       }
@@ -1948,7 +2330,8 @@
       }
     }
 
-    let choices = Cards.drawRewardChoices(3, Math.random, [], { characterId: charId });
+    const rng = getRunRng();
+    let choices = Cards.drawRewardChoices(3, rng, [], { characterId: charId });
     if (isElite || isBoss) {
       const ownerPool = Cards.getRewardPool ? Cards.getRewardPool({ characterId: charId }) : Cards.CARD_ORDER;
       const rarePool = ownerPool.filter((id) => {
@@ -1956,8 +2339,8 @@
         return d && (d.rarity === 'rare' || d.ultVfx);
       });
       if (rarePool.length > 0 && !choices.some((id) => rarePool.includes(id))) {
-        const rareId = rarePool[Math.floor(Math.random() * rarePool.length)];
-        choices = [rareId, ...Cards.drawRewardChoices(2, Math.random, [rareId], { characterId: charId })];
+        const rareId = rarePool[Math.floor(rng() * rarePool.length)];
+        choices = [rareId, ...Cards.drawRewardChoices(2, rng, [rareId], { characterId: charId })];
       }
     }
     const wrap = $('reward-cards');
@@ -2232,8 +2615,21 @@
 
   // ===== V8.3.5 3D Holographic Horizontal Unrolling Scroll Map + Shop, Events & Welding =====
   let mapScroll3D = null;
+  let mapScroll3DLoading = false;
+  function loadMapScroll3DModule() {
+    if (mapScroll3DLoading || window.AbyssMapScroll3D?.createMapScrollStage) return;
+    mapScroll3DLoading = true;
+    const s = document.createElement('script');
+    s.type = 'module';
+    s.src = 'js/map-scroll-3d.js';
+    document.body.appendChild(s);
+  }
   function ensureMapScroll3D() {
-    if (mapScroll3D || !window.AbyssMapScroll3D?.createMapScrollStage) return mapScroll3D;
+    if (mapScroll3D) return mapScroll3D;
+    if (!window.AbyssMapScroll3D?.createMapScrollStage) {
+      loadMapScroll3DModule();
+      return null;
+    }
     const canvas = $('map-scroll-canvas');
     const viewport = $('route-scroll-viewport');
     if (!canvas) return null;
@@ -2289,6 +2685,7 @@
 
   function openMapModal({ peekMode = false } = {}) {
     if (!run) return;
+    if (!peekMode) persistActiveRun();
     updateRunHud();
     const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
     $('deck-app').dataset.zone = actMeta.zone || 'shallow';
@@ -2425,7 +2822,7 @@
   function openShopModal() {
     selectedShopIdx = null;
     selectedShopRelicIdx = null;
-    activeShop = Run.createShopInventory(run, Cards, Math.random, Relics);
+    activeShop = Run.createShopInventory(run, Cards, getRunRng(), Relics);
     renderShopModal();
     $('shop-modal').hidden = false;
   }
@@ -2590,10 +2987,10 @@
   }
 
   function openEventModal() {
-    let ev = Run.drawRunEvent(run);
+    let ev = Run.drawRunEvent(run, getRunRng());
     if (!ev) {
       run = { ...run, seenEventIds: [] };
-      ev = Run.drawRunEvent(run) || Run.RUN_EVENTS[0];
+      ev = Run.drawRunEvent(run, getRunRng()) || Run.RUN_EVENTS[0];
     }
     activeEvent = ev;
     $('event-icon').textContent = activeEvent.icon;
@@ -2665,6 +3062,7 @@
         choicesWrap.hidden = true;
         $('event-result').hidden = false;
         if (run.hp <= 0) {
+          finalizeEndedRun({ victory: false, trueClear: false });
           $('event-modal').hidden = true;
           $('end-emblem').textContent = '💥';
           $('end-title').textContent = '深海事件致死';
@@ -2884,7 +3282,7 @@
     const enemies = Battle.createEncounter(
       run.act,
       node.type,
-      Math.random,
+      getRunRng(),
       node.type === 'boss' ? actMeta.bossTemplateId : undefined,
       { endingRoute: run.hiddenEndingRoute },
     );
@@ -2902,6 +3300,7 @@
       maxHp: run.maxHp,
       maxPower: getActiveCharDef().maxPower || 3,
       modifiers: narrativeMods,
+      rng: getRunRng(),
     });
     if (run.pendingNextBattleBuffs) {
       if (run.pendingNextBattleBuffs.shield > 0) battle.player.shield += run.pendingNextBattleBuffs.shield;
@@ -2913,6 +3312,7 @@
     busyTurn = false;
     mountEnemies();
     render({ dealAnim: true });
+    fitVfxCanvas();
     if (battle.vfxEvents?.length) {
       const startEvents = [...battle.vfxEvents];
       setTimeout(() => emitVfx(startEvents), 220);
@@ -2921,6 +3321,7 @@
       const bName = enemies.find((en) => en.isBoss)?.name || '海域主宰';
       showPhaseBanner(`👑 警告：${bName} 降临！`, 'abyss');
     }
+    startTutorialIfFirstBattle();
   }
 
   // ===== V8.4 Character Selection & Progressive Unlock Lobby =====
@@ -3005,40 +3406,58 @@
     $('char-launch-sub').textContent = activeUnlocked
       ? `以 ${active.name} 开启第 1 海域潜航`
       : active.unlock.hint;
-  }
 
-  function openCharacterSelectModal() {
-    $('reward-modal').hidden = true;
-    $('end-modal').hidden = true;
-    $('shop-modal').hidden = true;
-    $('event-modal').hidden = true;
-    $('rest-modal').hidden = true;
-    $('map-modal').hidden = true;
-    renderCharacterLobby();
-    $('char-select-modal').hidden = false;
-  }
-
-  function launchRunWithCharacter(characterId) {
-    const charDef = Characters?.resolveCharacterDef?.(characterId) || getActiveCharDef();
-    selectedCharId = charDef.id;
-    applyCharacterTheme(charDef);
-    const starterDeck = (charDef.starterDeck || Cards.STARTER_DECK).map((id) => ({ id, upgraded: false }));
-    run = Run.createRunState({
-      characterId: charDef.id,
-      deck: starterDeck,
-      hp: charDef.maxHp,
-      maxHp: charDef.maxHp,
-      wreckage: 60,
-      act: 1,
-    });
-    let drewAct1Decree = false;
-    if (Narrative?.drawActDecree) {
-      const dRes = Narrative.drawActDecree(run, Math.random, NarrativeData);
-      if (dRes.ok) {
-        run = dRes.run;
-        drewAct1Decree = true;
+    // V8.6 Mid-Run Resume Banner
+    const resumeBanner = $('resume-run-banner');
+    const resumeInfo = $('resume-run-info');
+    const saved = Run?.loadActiveRun?.();
+    if (resumeBanner && resumeInfo) {
+      if (saved?.run) {
+        const sr = saved.run;
+        const sChar = Characters?.resolveCharacterDef?.(sr.characterId) || active;
+        const sAct = Run.ACTS.find((a) => a.act === sr.act) || Run.ACTS[0];
+        const modeTag = sr.mode === 'daily' ? `📅 每日种子 ${sr.dailyDateKey || ''}` : '🌊 标准深潜';
+        resumeInfo.innerHTML = `
+          <strong>⚓ 检测到未完成的深潜航行（${modeTag}）</strong>
+          <small>${sChar.title} · ${sChar.name} ｜ 第 ${sAct.act} 海域·${sAct.name} ｜ ❤️ ${sr.hp}/${sr.maxHp} HP ｜ 🃏 ${sr.deck.length} 张牌 ｜ ⚙️ ${sr.wreckage} 残骸</small>
+        `;
+        resumeBanner.hidden = false;
+      } else {
+        resumeBanner.hidden = true;
       }
     }
+
+    // V8.6 Daily Fixed-Seed Challenge Banner
+    const dailyInfo = $('daily-challenge-info');
+    const dailyBtn = $('daily-launch-btn');
+    if (dailyInfo && SeedMod?.getDailyChallengeSpec) {
+      const spec = SeedMod.getDailyChallengeSpec();
+      const records = SeedMod.loadDailyRecords();
+      const todayRec = records[spec.dateKey];
+      const recChar = Characters?.resolveCharacterDef?.(spec.recommendedCharId);
+      const statusText = todayRec
+        ? (todayRec.trueClear
+          ? `👑 今日已达成真结局（第 ${todayRec.maxAct} 海域 · 折断 ${todayRec.snappedCount} 敕令）`
+          : todayRec.victory
+            ? `🏆 今日已通关第 5 海域（折断 ${todayRec.snappedCount} 敕令）`
+            : `⚓ 今日最高进度：第 ${todayRec.maxAct} 海域（${todayRec.totalBattles} 战）`)
+        : `同日同海图 / 同遗物 / 同卡池顺序，推荐干员：${recChar ? `${recChar.title}·${recChar.name}` : '诺亚'}`;
+      dailyInfo.innerHTML = `
+        <strong>📅 今日固定种子挑战 · ${spec.dateKey}（${spec.shortCode}）</strong>
+        <small>${statusText}</small>
+      `;
+      if (dailyBtn) dailyBtn.disabled = !activeUnlocked;
+    }
+  }
+
+  function resumeSavedRun() {
+    const saved = Run?.loadActiveRun?.();
+    if (!saved?.run) return;
+    run = Narrative?.ensureRunNarrative ? Narrative.ensureRunNarrative(saved.run) : saved.run;
+    initRunRng(run.seed || null, run.rngCalls || 0);
+    const charDef = Characters?.resolveCharacterDef?.(run.characterId) || getActiveCharDef();
+    selectedCharId = charDef.id;
+    applyCharacterTheme(charDef);
     currentNode = null;
     battle = null;
     pendingRadioLog = null;
@@ -3052,11 +3471,70 @@
     $('radio-modal').hidden = true;
     $('decision-modal').hidden = true;
     updateRunHud();
-    if (drewAct1Decree) {
-      openDecreeModal({ mode: 'new', onClose: () => openMapModal({ peekMode: false }) });
+    showPhaseBanner(`⚓ 已恢复第 ${run.act} 海域潜航进度！`, 'purify');
+    const hasActDecree = run.narrative?.activeDecree?.act === run.act
+      || (run.narrative?.decreeHistory || []).some((e) => e.act === run.act);
+    if (!hasActDecree) {
+      offerActDecreeDraft(() => openMapModal({ peekMode: false }));
     } else {
       openMapModal({ peekMode: false });
     }
+  }
+
+  function openCharacterSelectModal() {
+    $('reward-modal').hidden = true;
+    $('end-modal').hidden = true;
+    $('shop-modal').hidden = true;
+    $('event-modal').hidden = true;
+    $('rest-modal').hidden = true;
+    $('map-modal').hidden = true;
+    renderCharacterLobby();
+    $('char-select-modal').hidden = false;
+  }
+
+  function launchRunWithCharacter(characterId, options = {}) {
+    const charDef = Characters?.resolveCharacterDef?.(characterId) || getActiveCharDef();
+    selectedCharId = charDef.id;
+    applyCharacterTheme(charDef);
+    const mode = options.mode === 'daily' ? 'daily' : 'standard';
+    const seed = mode === 'daily'
+      ? (options.seed || SeedMod?.getDailySeedId?.() || 'ABYSS-DAILY')
+      : null;
+    const dailyDateKey = mode === 'daily'
+      ? (options.dailyDateKey || SeedMod?.getDailyDateKey?.() || null)
+      : null;
+    initRunRng(seed, 0);
+    clearPersistedRun();
+    const starterDeck = (charDef.starterDeck || Cards.STARTER_DECK).map((id) => ({ id, upgraded: false }));
+    run = Run.createRunState({
+      characterId: charDef.id,
+      deck: starterDeck,
+      hp: charDef.maxHp,
+      maxHp: charDef.maxHp,
+      wreckage: 60,
+      act: 1,
+      rng: getRunRng(),
+      mode,
+      seed,
+      dailyDateKey,
+    });
+    currentNode = null;
+    battle = null;
+    pendingRadioLog = null;
+    $('char-select-modal').hidden = true;
+    $('reward-modal').hidden = true;
+    $('end-modal').hidden = true;
+    $('shop-modal').hidden = true;
+    $('event-modal').hidden = true;
+    $('rest-modal').hidden = true;
+    $('decree-modal').hidden = true;
+    $('radio-modal').hidden = true;
+    $('decision-modal').hidden = true;
+    updateRunHud();
+    if (mode === 'daily') {
+      showPhaseBanner(`📅 每日固定种子挑战启动 · ${dailyDateKey}`, 'purify');
+    }
+    offerActDecreeDraft(() => openMapModal({ peekMode: false }));
   }
 
   function startNewRun() {
@@ -3147,10 +3625,12 @@
     const upgraded = $('codex-upgrade-toggle').checked;
     const tabs = [
       { id: 'deck', label: `🃏 本局牌组 (${run ? run.deck.length : 0})` },
+      { id: 'owner:selene', label: `🩸 塞勒涅 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'selene').length})` },
       { id: 'owner:noah', label: `🧭 诺亚 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'noah').length})` },
       { id: 'owner:hephaestus', label: `🔧 赫菲斯 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'hephaestus').length})` },
-      { id: 'owner:selene', label: `🩸 塞勒涅 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'selene').length})` },
+      { id: 'owner:vela', label: `🌸 维拉 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'vela').length})` },
       { id: 'owner:auris', label: `🌀 奥瑞斯 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'auris').length})` },
+      { id: 'owner:nyx', label: `☯️ 尼克斯 (${Cards.CARD_ORDER.filter((id) => Cards.getCardOwner?.(id) === 'nyx').length})` },
       { id: 'blackmarket', label: `🏷️ 黑市无色 (${(Cards.BLACK_MARKET_ORDER || []).length})` },
       { id: 'relics', label: `🏺 深海遗物 (${Relics?.RELIC_ORDER?.length || 0})` },
       { id: 'status', label: '⚠️ 负面状态 (3)' },
@@ -3239,14 +3719,182 @@
     if (e.target === $('codex-modal')) $('codex-modal').hidden = true;
   });
 
+  const BRIEFING_SEEN_KEY = 'abyss_card_v86_briefing_seen_v1';
+  let pendingBriefingConfirm = null;
+  let briefingCharId = 'selene';
+
+  const CHARACTER_GUIDES = {
+    selene: {
+      coreLoop: '核心循环：叠毒引爆 + 卖血控线续航，新手最稳的深渊入门干员。',
+      mechanics: [
+        '血脉狂潮：侵蚀 ≥70% 时攻击伤害 +60%（回合末 -4 HP），战后遗物自动回 5 HP 兜底。',
+        '负面转化：打出带自损或塞状态牌的卡牌时，额外对全体敌人施加 3 层腐蚀。',
+        '节点技巧：0%「活体缝合」回血抽牌，50% 全体上毒，80% 吸血+回电+AOE。',
+      ],
+      builds: [
+        '🧪 剧毒引爆流：主抓腐蚀叠层、翻倍与引爆牌，靠持续伤害安全融化 BOSS。',
+        '🩸 狂潮卖血流：主动压进 70% 吃 +60% 增伤，用吸血与 0% 节点把血线拉回来。',
+        '⚗️ 状态炼金流：故意往牌库塞状态牌，再用吞噬牌把负面状态变成高伤与护盾。',
+      ],
+    },
+    noah: {
+      coreLoop: '核心循环：靠声呐微调侵蚀，在一回合内反复跨过 0% / 50% / 80% 刷免费节点。',
+      mechanics: [
+        '均衡双骰：净海棱镜骰稳压净化、深渊过载骰推高侵蚀，专门用来补齐跨线差值。',
+        '精准控线：多张专属卡可直接将侵蚀定位至 0% / 50% / 80%，白嫖节点技能。',
+        '连击增伤：低费抽滤与回电牌串联出高段数连击，配合 50% 共鸣减费爆发。',
+      ],
+      builds: [
+        '📡 控线刷节点流：多抓精准调蚀与净化牌，每回合多次触发 0% / 50% 免费节点。',
+        '⚡ 过载连击流：抓 0 费抽滤、回电与连击伤害牌，单回合倾泻大量手牌。',
+        '🚀 轨道重炮流：拉高 50% 共鸣吃减费与 +35% 增伤，配合易伤一炮定音。',
+      ],
+    },
+    hephaestus: {
+      coreLoop: '核心循环：回合末留盾 30% + 浮游炮台每回合自动齐射，稳扎稳打后爆盾收割。',
+      mechanics: [
+        '堡垒留盾：护盾不会清空而是保留 30%，且带盾受击时自动反击 4 点伤害。',
+        '浮游炮台：部署炮台层数后，每回合末自动向存活敌人连续开火。',
+        '80% 爆盾核爆：把护盾叠厚后跨过 80% 节点，引爆全额护盾轰杀全场。',
+      ],
+      builds: [
+        '🛡️ 堡垒爆盾流：主抓叠盾、护盾翻倍与护盾猛击，兼顾极致生存与一击必杀。',
+        '🔫 浮游炮台流：优先抓部署炮台与炮台齐射牌，每回合白嫖成吨自动火力。',
+        '🌵 铁壁反刺流：叠高反刺层数配合高护盾，让多段攻击敌人自己撞死。',
+      ],
+    },
+    vela: {
+      coreLoop: '核心循环：把侵蚀精准维持在 40%–75% 黄金压差区，触发声呐回响追击与二重鱼雷。',
+      mechanics: [
+        '黄金压差区（40%–75%）：开局遗物直接定位 40%；在此区间出攻击牌额外 +4 追伤且首张抽 1 牌。',
+        '高费二重回响：每回合首张 ≥2 费攻击牌会追加 6 点穿甲回响弹幕。',
+        '节点闭环：0% 节点直接推到 40%，80% 节点回抽 -25% 把你拉回黄金区间！',
+      ],
+      builds: [
+        '🌸 压差窗口流：抓校准侵蚀至 45%–60% 的技能牌，全程吃满区间额外抽牌与追伤。',
+        '🚀 高费鱼雷回响流：搭配回电牌与 2 费鱼雷/狙击牌，每回合稳定白嫖穿甲弹幕。',
+        '🎯 易伤穿甲连射流：铺满全体易伤再打多段连射，把每段 +4 追伤收益最大化。',
+      ],
+    },
+    auris: {
+      coreLoop: '核心循环：3 颗量子骰 + 2 次重投 + 0⇄95% 相位反转，一回合多次横跳刷爆全节点。',
+      mechanics: [
+        '相位反转：把侵蚀度镜像翻转（0% ⇄ 95%），一张牌就能横跨 50% 与 80% 两条刻度线。',
+        '三骰重投引擎：自带 3 颗量子骰与 2 次重投，几乎每回合都能按需摇出回电/抽牌/反转。',
+        '规则斩杀：高血量压低后，用斩杀线卡牌直接抹杀残血精英与 BOSS。',
+      ],
+      builds: [
+        '🌀 相位横跳流：主抓相位反转与低费净化，单回合 0% → 95% → 0% 狂刷全部节点。',
+        '🎲 量子骰大师流：抓刷新骰子、齐发所有骰子与按投骰数增伤的核心牌。',
+        '🌌 虚空斩杀流：搭配高额爆发与 ≤30% 斩杀牌，跳过 BOSS 二阶段狂暴。',
+      ],
+    },
+    nyx: {
+      coreLoop: '核心循环：主动撞破 100% 触发「阴阳反噬炉」，用 -5 HP 换盾、AOE 与全节点瞬间重置！',
+      mechanics: [
+        '阴阳反噬炉：别人怕 100% 炸炉，你靠它吃饭！撞破 100% 仅损 5 HP，反得 10 盾 + 全体 12 伤 + 全部 3 节点立刻重置。',
+        '纯阳/太阴双骰：纯阳骰大幅归元回血护盾，太阴骰激进蓄阴直冲 100% 引爆反噬炉。',
+        '太极印续航：初始遗物在每次引爆反噬炉时再补 6 盾 + 抽 1 牌，形成永动循环。',
+      ],
+      builds: [
+        '☯️ 主动炸炉循环流：抓高蓄阴牌反复冲破 100%，无限重置 0% / 50% / 80% 三个免费节点。',
+        '⚪ 纯阳归元守势流：靠归零入定与白莲净界稳住血线，把 0% 节点回血护盾吃满。',
+        '⚫ 乾坤极性爆发流：利用相位反转与高低蚀双态牌，在归元防御与太阴斩杀间自由切换。',
+      ],
+    },
+  };
+
+  function loadBriefingSeenMap() {
+    try {
+      const raw = window.localStorage?.getItem(BRIEFING_SEEN_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function markBriefingSeen(charId, seen) {
+    try {
+      const map = loadBriefingSeenMap();
+      if (seen) map[charId] = true;
+      else delete map[charId];
+      window.localStorage?.setItem(BRIEFING_SEEN_KEY, JSON.stringify(map));
+    } catch { /* ignore */ }
+  }
+
+  function openCharacterBriefing(charId, onConfirm = null) {
+    const def = Characters?.resolveCharacterDef?.(charId) || getActiveCharDef();
+    const guide = CHARACTER_GUIDES[def.id] || CHARACTER_GUIDES.noah;
+    briefingCharId = def.id;
+    pendingBriefingConfirm = onConfirm;
+    $('briefing-kicker').textContent = onConfirm
+      ? `📖 出征前战术简报 · ${def.codename}`
+      : `📖 干员机制与构筑指南 · ${def.codename}`;
+    $('briefing-title').textContent = `${def.title} · ${def.name}（${def.difficultyLabel}）`;
+    const svgHtml = CharSvg?.getCharacterRigSvg ? CharSvg.getCharacterRigSvg(def.id, 'brief') : '';
+    $('briefing-hero').innerHTML = `
+      <div class="briefing-hero-svg">${svgHtml}</div>
+      <div class="briefing-hero-text">
+        <p class="briefing-core-loop">${guide.coreLoop}</p>
+        <p class="briefing-summary">初始属性：❤️ ${def.maxHp} HP ｜ 🎲 ${def.diceIds.length} 颗专属骰（每回合 ${def.rerollsPerTurn} 重投）｜ ${def.passive.icon} 被动【${def.passive.name}】：${def.passive.desc}</p>
+      </div>
+    `;
+    $('briefing-sections').innerHTML = `
+      <div class="briefing-box">
+        <h3>⚙️ 基础技能机制</h3>
+        <ul class="briefing-list">${guide.mechanics.map((m) => `<li>${m}</li>`).join('')}</ul>
+      </div>
+      <div class="briefing-box">
+        <h3>🃏 推荐构筑流派</h3>
+        <ul class="briefing-list">${guide.builds.map((b) => `<li>${b}</li>`).join('')}</ul>
+      </div>
+    `;
+    const skipWrap = $('briefing-skip-wrap');
+    const skipCb = $('briefing-skip-checkbox');
+    if (skipWrap) skipWrap.hidden = !onConfirm;
+    if (skipCb) skipCb.checked = Boolean(loadBriefingSeenMap()[def.id]);
+    $('briefing-confirm-btn').innerHTML = onConfirm
+      ? '<strong>⚓ 明白了 · 立刻出征</strong>'
+      : '<strong>✓ 我知道了</strong>';
+    $('char-briefing-modal').hidden = false;
+  }
+
+  function launchWithOptionalBriefing(charId, options = {}) {
+    const seenMap = loadBriefingSeenMap();
+    if (!seenMap[charId]) {
+      openCharacterBriefing(charId, () => launchRunWithCharacter(charId, options));
+    } else {
+      launchRunWithCharacter(charId, options);
+    }
+  }
+
   $('char-unlock-all-toggle')?.addEventListener('change', (e) => {
     Characters?.setUnlockAllPreview?.(e.target.checked);
     renderCharacterLobby();
   });
+  $('char-guide-btn')?.addEventListener('click', () => {
+    audio?.playUiClick?.();
+    openCharacterBriefing(selectedCharId, null);
+  });
+  $('briefing-close-btn')?.addEventListener('click', () => {
+    pendingBriefingConfirm = null;
+    $('char-briefing-modal').hidden = true;
+  });
+  $('briefing-confirm-btn')?.addEventListener('click', () => {
+    const skipCb = $('briefing-skip-checkbox');
+    if (pendingBriefingConfirm && skipCb) {
+      markBriefingSeen(briefingCharId, skipCb.checked);
+    }
+    const cb = pendingBriefingConfirm;
+    pendingBriefingConfirm = null;
+    $('char-briefing-modal').hidden = true;
+    if (typeof cb === 'function') cb();
+  });
   $('char-launch-btn')?.addEventListener('click', () => {
     audio?.unlock?.();
     bgm?.start?.();
-    launchRunWithCharacter(selectedCharId);
+    launchWithOptionalBriefing(selectedCharId);
   });
 
   $('new-run-btn').addEventListener('click', startNewRun);
@@ -3355,17 +4003,125 @@
 
   function closeDecreeModal() {
     $('decree-modal').hidden = true;
+    $('decree-modal')?.querySelector('.decree-panel')?.classList?.remove('is-drafting');
+    const draftGrid = $('decree-draft-grid');
+    if (draftGrid) draftGrid.hidden = true;
+    const frame = $('decree-card-frame');
+    if (frame) frame.hidden = false;
+    const closeBtn = $('decree-close-btn');
+    if (closeBtn) closeBtn.hidden = false;
     const cb = decreeModalOnClose;
     decreeModalOnClose = null;
     if (typeof cb === 'function') cb();
   }
 
+  function offerActDecreeDraft(onDone) {
+    if (Narrative?.drawActDecreeChoices) {
+      const dRes = Narrative.drawActDecreeChoices(run, 2, getRunRng(), NarrativeData);
+      if (dRes.ok && dRes.choices.length >= 2) {
+        run = dRes.run;
+        openDecreeDraftModal(dRes.choices, onDone);
+        return;
+      }
+      if (dRes.ok && dRes.choices.length === 1 && Narrative.acceptActDecree) {
+        const aRes = Narrative.acceptActDecree(run, dRes.choices[0].id, NarrativeData);
+        if (aRes.ok) {
+          run = aRes.run;
+          updateRunHud();
+          persistActiveRun();
+          openDecreeModal({ mode: 'new', onClose: onDone });
+          return;
+        }
+      }
+    } else if (Narrative?.drawActDecree) {
+      const dRes = Narrative.drawActDecree(run, getRunRng(), NarrativeData);
+      if (dRes.ok) {
+        run = dRes.run;
+        updateRunHud();
+        persistActiveRun();
+        openDecreeModal({ mode: 'new', onClose: onDone });
+        return;
+      }
+    }
+    if (typeof onDone === 'function') onDone();
+  }
+
+  function openDecreeDraftModal(choices, onDone = null) {
+    decreeModalOnClose = onDone;
+    const panel = $('decree-modal')?.querySelector('.decree-panel');
+    const frame = $('decree-card-frame');
+    const draftGrid = $('decree-draft-grid');
+    const sacSection = $('decree-sacrifice-section');
+    const cleanseSection = $('decree-cleanse-section');
+    const closeBtn = $('decree-close-btn');
+    if (!draftGrid || !choices?.length) {
+      if (typeof onDone === 'function') onDone();
+      return;
+    }
+    panel?.classList?.add('is-drafting');
+    if (frame) frame.hidden = true;
+    if (sacSection) sacSection.hidden = true;
+    if (cleanseSection) cleanseSection.hidden = true;
+    if (closeBtn) closeBtn.hidden = true;
+    $('decree-ack-btn').hidden = true;
+
+    const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
+    $('decree-modal-kicker').textContent = `📜 第 ${run.act} 海域 · ${actMeta.name} · 限时深海毒誓（2 选 1 签署）`;
+    $('decree-modal-title').textContent = '选择本海域你要承接的深海敕令';
+
+    draftGrid.replaceChildren();
+    draftGrid.hidden = false;
+    for (const def of choices) {
+      const tier = def.tier || 'bronze';
+      const tierMeta = NarrativeData?.DECREE_TIERS?.[tier] || { badge: '青铜', color: '#cd8c52' };
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `decree-draft-card tier-${tier}`;
+      card.innerHTML = `
+        <div class="decree-card-top">
+          <div class="decree-card-id">
+            <div class="decree-card-icon">${def.icon}</div>
+            <div>
+              <h2 class="decree-card-name">${def.name}<span class="decree-tier-badge" style="color:${tierMeta.color}">${tierMeta.badge}</span></h2>
+              <p class="decree-card-flavor">「${def.flavor}」</p>
+            </div>
+          </div>
+          <span class="decree-deadline-badge">⏳ 限时 ${def.deadlineBattles} 战</span>
+        </div>
+        <p class="decree-desc-line">目标：${def.desc}</p>
+        <div class="decree-outcomes">
+          <div class="decree-outcome-box reward"><strong>✨ 折断奖励</strong>${def.rewardDesc}</div>
+          <div class="decree-outcome-box penalty"><strong>🩸 违抗代价</strong>${def.penaltyDesc}</div>
+        </div>
+        <div class="decree-draft-cta">⚓ 签署此敕令 · 开启潜航</div>
+      `;
+      card.addEventListener('click', () => {
+        const aRes = Narrative.acceptActDecree(run, def.id, NarrativeData);
+        if (!aRes.ok) return;
+        run = aRes.run;
+        audio?.playUpgrade?.();
+        updateRunHud();
+        persistActiveRun();
+        showPhaseBanner(`📜 已签署【${def.name}】· 限时 ${def.deadlineBattles} 战！`, tier === 'crimson' ? 'abyss' : 'purify');
+        closeDecreeModal();
+      });
+      draftGrid.appendChild(card);
+    }
+    $('decree-modal').hidden = false;
+  }
+
   function openDecreeModal({ mode = 'inspect', event = null, onClose = null } = {}) {
     decreeModalOnClose = onClose;
+    $('decree-modal')?.querySelector('.decree-panel')?.classList?.remove('is-drafting');
+    const draftGrid = $('decree-draft-grid');
+    if (draftGrid) draftGrid.hidden = true;
+    const closeBtn = $('decree-close-btn');
+    if (closeBtn) closeBtn.hidden = false;
     const active = run?.narrative?.activeDecree;
     const decreeId = event?.decreeId || active?.id;
     const def = decreeId ? NarrativeData?.getDecreeDef?.(decreeId) : null;
     const frame = $('decree-card-frame');
+    if (frame) frame.hidden = false;
     const sacSection = $('decree-sacrifice-section');
     const sacGrid = $('decree-sacrifice-grid');
     const cleanseSection = $('decree-cleanse-section');
@@ -3639,23 +4395,11 @@
               cardsApi: Cards, relicsApi: Relics, dataApi: NarrativeData,
             }).run;
           }
-          run = Run.enterHiddenAct(run, resolved.endingId);
+          run = Run.enterHiddenAct(run, resolved.endingId, getRunRng());
           $('decision-modal').hidden = true;
-          let drewHiddenDecree = false;
-          if (Narrative?.drawActDecree) {
-            const dRes = Narrative.drawActDecree(run, Math.random, NarrativeData);
-            if (dRes.ok) {
-              run = dRes.run;
-              drewHiddenDecree = true;
-            }
-          }
           updateRunHud();
           showPhaseBanner(`🕳️ 终局裂隙开启 · 迎战【${def.hiddenBossTitle || '原初奇点 · ABYSS-Ω'}】！`, 'abyss');
-          if (drewHiddenDecree) {
-            openDecreeModal({ mode: 'new', onClose: () => openMapModal({ peekMode: false }) });
-          } else {
-            openMapModal({ peekMode: false });
-          }
+          offerActDecreeDraft(() => openMapModal({ peekMode: false }));
         });
       }
       grid.appendChild(card);
@@ -3664,6 +4408,7 @@
   }
 
   function showEndingVictoryModal(ending, { trueClear = false } = {}) {
+    finalizeEndedRun({ victory: true, trueClear, ending });
     const charDef = getActiveCharDef();
     $('end-emblem').textContent = trueClear ? '👑' : (ending.icon || '🏆');
     const kicker = $('end-kicker');
@@ -3694,15 +4439,98 @@
     $('sfx-toggle').textContent = audio?.isMuted?.() ? '🔇 音效' : '🔊 音效';
   });
 
+  // V8.6 Mid-Run Resume, Daily Seed, 3-Step Tutorial & Share Card Listeners
+  $('resume-run-btn')?.addEventListener('click', () => {
+    audio?.playUiClick?.();
+    resumeSavedRun();
+  });
+  $('discard-run-btn')?.addEventListener('click', () => {
+    clearPersistedRun();
+    audio?.playUiClick?.();
+    renderCharacterLobby();
+  });
+  $('daily-launch-btn')?.addEventListener('click', () => {
+    const spec = SeedMod?.getDailyChallengeSpec?.();
+    audio?.playUiClick?.();
+    launchWithOptionalBriefing(selectedCharId, {
+      mode: 'daily',
+      seed: spec?.seedId,
+      dailyDateKey: spec?.dateKey,
+    });
+  });
+  $('tutorial-btn')?.addEventListener('click', () => {
+    audio?.playUiClick?.();
+    if (battle && battle.phase === 'player') {
+      showTutorialStep(1);
+    } else {
+      showPhaseBanner('💡 提示：进入战斗后点击「❓ 引导」可随时重温反应堆控压 3 步教学！', 'purify');
+    }
+  });
+  $('tutorial-next-btn')?.addEventListener('click', () => {
+    audio?.playUiClick?.();
+    if (tutorialStep >= 3) finishTutorial(true);
+    else showTutorialStep(tutorialStep + 1);
+  });
+  $('tutorial-skip-btn')?.addEventListener('click', () => {
+    audio?.playUiClick?.();
+    finishTutorial(true);
+  });
+
+  async function openShareCardModal() {
+    if (!ShareCard?.renderShareCardDataUrl) return;
+    const summary = lastEndSummary || buildCurrentEndSummary({ victory: false, trueClear: false });
+    if (!summary) return;
+    lastShareDataUrl = await ShareCard.renderShareCardDataUrl(summary);
+    const img = $('share-card-img');
+    if (img) img.src = lastShareDataUrl;
+    $('share-card-modal').hidden = false;
+  }
+  $('end-share-btn')?.addEventListener('click', () => {
+    audio?.playUiClick?.();
+    openShareCardModal();
+  });
+  $('share-card-close-btn')?.addEventListener('click', () => {
+    $('share-card-modal').hidden = true;
+  });
+  $('share-download-btn')?.addEventListener('click', () => {
+    if (!lastShareDataUrl) return;
+    const a = document.createElement('a');
+    const dateTag = new Date().toISOString().slice(0, 10);
+    a.href = lastShareDataUrl;
+    a.download = `ABYSS-07-战绩卡-${dateTag}.png`;
+    a.click();
+    audio?.playUpgrade?.();
+  });
+  $('share-copy-text-btn')?.addEventListener('click', async () => {
+    const summary = lastEndSummary || buildCurrentEndSummary({ victory: false, trueClear: false });
+    if (!summary || !ShareCard?.buildShareText) return;
+    const text = ShareCard.buildShareText(summary);
+    try {
+      await navigator.clipboard.writeText(text);
+      const btn = $('share-copy-text-btn');
+      if (btn) {
+        const orig = btn.textContent;
+        btn.textContent = '✓ 已复制战报文本！';
+        setTimeout(() => { btn.textContent = orig; }, 1800);
+      }
+    } catch {
+      window.prompt('请手动复制以下战报文本：', text);
+    }
+  });
+
   window.addEventListener('keydown', (e) => {
-    const anyModalOpen = ['char-select-modal', 'reward-modal', 'end-modal', 'map-modal', 'shop-modal', 'event-modal', 'rest-modal', 'codex-modal', 'decree-modal', 'radio-modal', 'archive-modal', 'decision-modal']
+    const anyModalOpen = ['char-select-modal', 'char-briefing-modal', 'reward-modal', 'end-modal', 'map-modal', 'shop-modal', 'event-modal', 'rest-modal', 'codex-modal', 'decree-modal', 'radio-modal', 'archive-modal', 'decision-modal', 'share-card-modal']
       .some((id) => $(id) && !$(id).hidden);
     if (e.code === 'Space' && !anyModalOpen) {
       e.preventDefault();
       $('end-turn-btn').click();
     } else if (e.key === 'Escape') {
-      if (!$('archive-modal').hidden) $('archive-modal').hidden = true;
-      else if (!$('decree-modal').hidden) closeDecreeModal();
+      if ($('char-briefing-modal') && !$('char-briefing-modal').hidden) {
+        pendingBriefingConfirm = null;
+        $('char-briefing-modal').hidden = true;
+      } else if ($('share-card-modal') && !$('share-card-modal').hidden) $('share-card-modal').hidden = true;
+      else if (!$('archive-modal').hidden) $('archive-modal').hidden = true;
+      else if (!$('decree-modal').hidden && $('decree-close-btn') && !$('decree-close-btn').hidden) closeDecreeModal();
       else if (!$('radio-modal').hidden) closeRadioModal();
       else if (!$('codex-modal').hidden) $('codex-modal').hidden = true;
       else if (!$('map-modal').hidden && !$('map-close-btn').hidden) $('map-modal').hidden = true;
