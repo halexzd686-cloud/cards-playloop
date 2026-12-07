@@ -29,8 +29,47 @@
   let lastShareDataUrl = null;
 
   const TUTORIAL_STORAGE_KEY = 'abyss_card_v86_tutorial_done_v1';
+  const PLAYER_EXP_STORAGE_KEY = 'abyss_card_v87_player_exp_v1';
+  const COMBAT_SPEED_STORAGE_KEY = 'abyss_card_v87_combat_speed_v1';
   let tutorialStep = 0;
   let tutorialSpotlightEls = [];
+  let combatSpeed = (() => {
+    try {
+      return window.localStorage?.getItem(COMBAT_SPEED_STORAGE_KEY) === '2' ? 2 : 1;
+    } catch {
+      return 1;
+    }
+  })();
+
+  function scaleDelay(ms) {
+    return Math.max(40, Math.round(ms * (combatSpeed === 2 ? 0.56 : 1.38)));
+  }
+
+  function scaleProjSpeed(baseSpeed) {
+    return baseSpeed * (combatSpeed === 2 ? 1.55 : 0.72);
+  }
+
+  function syncSpeedToggleBtn() {
+    const btn = $('speed-toggle');
+    if (!btn) return;
+    btn.textContent = combatSpeed === 2 ? '⏩ 2×' : '⏩ 1×';
+    btn.classList.toggle('is-fast', combatSpeed === 2);
+  }
+
+  function getPlayerExperience() {
+    try {
+      const v = window.localStorage?.getItem(PLAYER_EXP_STORAGE_KEY);
+      return v === 'novice' || v === 'veteran' ? v : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function setPlayerExperience(exp) {
+    try {
+      window.localStorage?.setItem(PLAYER_EXP_STORAGE_KEY, exp);
+    } catch { /* ignore */ }
+  }
 
   function initRunRng(seed = null, skipCalls = 0) {
     if (seed && SeedMod?.createSeededRng) {
@@ -152,28 +191,44 @@
     clearTutorialSpotlights();
     const steps = {
       1: {
-        badge: '控压引导 1 / 3 · 反应堆蓄能',
-        title: '打牌推动上方「深渊侵蚀」',
-        desc: '侵蚀度不是血条，而是你的超频蓄电池！侵蚀 ≥50% 全攻击大幅增伤，越过 0% / 50% / 80% 刻度线还能充能免费节点技能。',
+        badge: '新手教学 1 / 5 · 电力与出牌',
+        title: '消耗左下角「电力」打出战术牌',
+        desc: '每回合拥有 3 点电力 ⚡。卡牌左上角数字是费用：攻击牌打怪物，防御/技能牌直接给自己加盾或抽牌。点选或拖到怪物身上即可出牌！',
         hint: '👉 试试打出任意 1 张手牌',
         nextLabel: '下一步 →',
-        targets: [$('hand-stage'), $('corrupt-box')],
+        targets: [$('power-orb'), $('hand-stage')],
       },
       2: {
-        badge: '控压引导 2 / 3 · 越线白嫖节点',
-        title: '跨线点亮免费「节点技能」',
-        desc: '每次侵蚀度跨过 0% / 50% / 80% 刻度线，对应节点立即亮起！点击施放完全不耗电力，一回合内来回跨线可反复白嫖。',
-        hint: '👉 亮起时直接点击节点释放',
+        badge: '新手教学 2 / 5 · 怪物意图与特性',
+        title: '先看怪物头顶「意图」和下方「特性」',
+        desc: '怪物头顶显示它下回合要干什么（比如 ⚔️ 攻击 8）；名字下方的特性框写明了它的特殊规则。敌人攻击高时记得先叠护盾再输出！',
+        hint: '👉 看懂后点「下一步」',
+        nextLabel: '下一步 →',
+        targets: [$('enemies-row')],
+      },
+      3: {
+        badge: '新手教学 3 / 5 · 反应堆侵蚀蓄能',
+        title: '打牌推动上方「深渊侵蚀」',
+        desc: '侵蚀度不是血条，而是你的超频蓄电池！侵蚀越高攻击增伤越猛；但撞破 100% 会触发过载反噬，需要灵活控制。',
+        hint: '👉 再打 1 张牌或点「下一步」',
+        nextLabel: '下一步 →',
+        targets: [$('corrupt-box')],
+      },
+      4: {
+        badge: '新手教学 4 / 5 · 越线白嫖免费节点',
+        title: '跨过 0% / 50% / 80% 刻度线点亮免费技能',
+        desc: '每当侵蚀度跨过 0% / 50% / 80%，上方对应节点就会发光充能！直接点击释放完全不耗电力，同一回合来回跨线还能反复白嫖！',
+        hint: '👉 亮起时点节点释放，或点「下一步」',
         nextLabel: '下一步 →',
         targets: [$('virtue-dock')],
       },
-      3: {
-        badge: '控压引导 3 / 3 · 协议骰控压',
-        title: '用「深海协议骰」精准拉线 / 稳压',
-        desc: '每回合附赠免费深海协议骰（可重投），专门用来把侵蚀推过 50%/80% 刷节点，或压回 0% 防止达到 100% 过载反噬！',
-        hint: '👉 点击下方协议骰或结束引导',
+      5: {
+        badge: '新手教学 5 / 5 · 协议骰与结束回合',
+        title: '用「深海协议骰」控压，打完点结束回合',
+        desc: '左侧每回合免费提供协议骰（可重投），专门用来精准拉高或降回侵蚀度。手牌与骰子用完后，点右下角「结束回合」（或按空格）进入敌方回合！',
+        hint: '👉 点协议骰或点击「✓ 开始深潜」',
         nextLabel: '✓ 开始深潜',
-        targets: [$('dice-tray')],
+        targets: [$('dice-tray'), $('end-turn-btn')],
       },
     };
     const cfg = steps[step];
@@ -196,6 +251,7 @@
   }
 
   function startTutorialIfFirstBattle() {
+    if (getPlayerExperience() === 'veteran') return;
     if (isTutorialDone()) return;
     if (run?.act === 1 && (run?.completedNodeIds?.length || 0) <= 1) {
       setTimeout(() => {
@@ -207,8 +263,9 @@
   function advanceTutorialOnAction(action) {
     if (!tutorialStep) return;
     if (tutorialStep === 1 && action === 'card') showTutorialStep(2);
-    else if (tutorialStep === 2 && action === 'virtue') showTutorialStep(3);
-    else if (tutorialStep === 3 && action === 'die') finishTutorial(true);
+    else if (tutorialStep === 3 && action === 'card') showTutorialStep(4);
+    else if (tutorialStep === 4 && action === 'virtue') showTutorialStep(5);
+    else if (tutorialStep === 5 && action === 'die') finishTutorial(true);
   }
 
   const audio = AudioMod?.createAudioEngine?.() || null;
@@ -627,7 +684,7 @@
     }
 
     hits.forEach((ev, idx) => {
-      const delay = 140 + idx * 170;
+      const delay = scaleDelay(140 + idx * 170);
       setTimeout(() => {
         const targetEl = enemyDomMap.get(ev.targetId);
         if (!targetEl) return;
@@ -998,7 +1055,7 @@
           activeRings.push({ x: ePos.x, y: ePos.y, r: 110, maxR: 24, color: '#ff4757', alpha: 0.95, decay: 0.018, width: 6 });
           spawnFloatNum(eEl, ev.intentKind === 'boss_charge' ? '👑 吞噬蓄力!' : '🔴 蓄力重压!', '#ff6b8b');
         }
-      }, idx * 600);
+      }, scaleDelay(idx * 600));
     });
 
     for (const ev of events || []) {
@@ -1750,7 +1807,7 @@
     // Flying glowing projectiles with dramatic tapered trails
     for (let i = activeProjectiles.length - 1; i >= 0; i--) {
       const p = activeProjectiles[i];
-      p.t = Math.min(1, p.t + p.speed);
+      p.t = Math.min(1, p.t + scaleProjSpeed(p.speed));
       const arcH = p.arc ?? 36;
       const waveOffset = p.waveAmp ? Math.sin(p.t * Math.PI * 3.5 + (p.wavePhase || 0)) * p.waveAmp * Math.sin(p.t * Math.PI) : 0;
       const px = p.sx + (p.tx - p.sx) * p.t;
@@ -2365,7 +2422,7 @@
     div.dataset.id = enemy.id;
     div.dataset.template = enemy.templateId || '';
     const traitHtml = enemy.trait
-      ? `<div class="enemy-trait-chip" title="${enemy.trait.desc}">${enemy.trait.icon} ${enemy.trait.name}</div>`
+      ? `<div class="enemy-trait-box"><strong>${enemy.trait.icon} ${enemy.trait.name}</strong><span>${enemy.trait.desc}</span></div>`
       : '';
     const spriteHtml = globalThis.AbyssEnemySvg?.hasCustomSvg?.(enemy.templateId)
       ? `<div class="enemy-sprite enemy-svg-host" role="img" aria-label="${enemy.name}">${globalThis.AbyssEnemySvg.renderEnemySvg(enemy.templateId, { endingRoute: enemy.endingRoute })}</div>`
@@ -3427,26 +3484,23 @@
       }
     }
 
-    // V8.6 Daily Fixed-Seed Challenge Banner
-    const dailyInfo = $('daily-challenge-info');
+    // V8.6 Daily Fixed-Seed Challenge Compact Button
     const dailyBtn = $('daily-launch-btn');
-    if (dailyInfo && SeedMod?.getDailyChallengeSpec) {
+    if (dailyBtn && SeedMod?.getDailyChallengeSpec) {
       const spec = SeedMod.getDailyChallengeSpec();
       const records = SeedMod.loadDailyRecords();
       const todayRec = records[spec.dateKey];
       const recChar = Characters?.resolveCharacterDef?.(spec.recommendedCharId);
       const statusText = todayRec
         ? (todayRec.trueClear
-          ? `👑 今日已达成真结局（第 ${todayRec.maxAct} 海域 · 折断 ${todayRec.snappedCount} 敕令）`
+          ? `👑 今日真结局达成（第 ${todayRec.maxAct} 海域）`
           : todayRec.victory
-            ? `🏆 今日已通关第 5 海域（折断 ${todayRec.snappedCount} 敕令）`
-            : `⚓ 今日最高进度：第 ${todayRec.maxAct} 海域（${todayRec.totalBattles} 战）`)
-        : `同日同海图 / 同遗物 / 同卡池顺序，推荐干员：${recChar ? `${recChar.title}·${recChar.name}` : '诺亚'}`;
-      dailyInfo.innerHTML = `
-        <strong>📅 今日固定种子挑战 · ${spec.dateKey}（${spec.shortCode}）</strong>
-        <small>${statusText}</small>
-      `;
-      if (dailyBtn) dailyBtn.disabled = !activeUnlocked;
+            ? `🏆 今日已通关第 5 海域`
+            : `⚓ 今日最高进度：第 ${todayRec.maxAct} 海域`)
+        : `同日同图同卡池，推荐干员：${recChar ? `${recChar.title}·${recChar.name}` : '塞勒涅'}`;
+      dailyBtn.textContent = todayRec?.victory ? `📅 今日挑战 ✓` : `📅 今日挑战 (${spec.shortCode})`;
+      dailyBtn.title = `今日固定种子挑战 · ${spec.dateKey}（${spec.shortCode}）\n${statusText}`;
+      dailyBtn.disabled = !activeUnlocked;
     }
   }
 
@@ -3561,7 +3615,7 @@
     emitVfx(res.vfxEvents, { prevPlayer, nextPlayer: battle.player, prevEnemies });
     const enemyActCount = (res.vfxEvents || []).filter((e) => e.kind === 'enemy_action').length;
     const endedImmediately = battle.phase !== 'player' && enemyActCount === 0;
-    const delayMs = endedImmediately ? 300 : Math.max(480, enemyActCount * 560 + 420);
+    const delayMs = endedImmediately ? scaleDelay(300) : scaleDelay(Math.max(480, enemyActCount * 560 + 420));
     setTimeout(() => {
       busyTurn = false;
       render({ dealAnim: battle.phase === 'player' });
@@ -4469,9 +4523,28 @@
       showPhaseBanner('💡 提示：进入战斗后点击「❓ 引导」可随时重温反应堆控压 3 步教学！', 'purify');
     }
   });
+  $('speed-toggle')?.addEventListener('click', () => {
+    combatSpeed = combatSpeed === 1 ? 2 : 1;
+    try { window.localStorage?.setItem(COMBAT_SPEED_STORAGE_KEY, String(combatSpeed)); } catch { /* ignore */ }
+    syncSpeedToggleBtn();
+    audio?.playUiClick?.();
+    showPhaseBanner(combatSpeed === 2 ? '⏩ 已切换为 2× 快速演出' : '⏩ 已切换为 1× 原速演出', 'purify');
+  });
+  $('exp-novice-btn')?.addEventListener('click', () => {
+    setPlayerExperience('novice');
+    try { window.localStorage?.removeItem(TUTORIAL_STORAGE_KEY); } catch { /* ignore */ }
+    $('experience-modal').hidden = true;
+    audio?.playUiClick?.();
+  });
+  $('exp-veteran-btn')?.addEventListener('click', () => {
+    setPlayerExperience('veteran');
+    try { window.localStorage?.setItem(TUTORIAL_STORAGE_KEY, '1'); } catch { /* ignore */ }
+    $('experience-modal').hidden = true;
+    audio?.playUiClick?.();
+  });
   $('tutorial-next-btn')?.addEventListener('click', () => {
     audio?.playUiClick?.();
-    if (tutorialStep >= 3) finishTutorial(true);
+    if (tutorialStep >= 5) finishTutorial(true);
     else showTutorialStep(tutorialStep + 1);
   });
   $('tutorial-skip-btn')?.addEventListener('click', () => {
@@ -4545,8 +4618,12 @@
   });
 
   function bootGame() {
+    syncSpeedToggleBtn();
     fitVfxCanvas();
     startNewRun();
+    if (!getPlayerExperience() && $('experience-modal')) {
+      $('experience-modal').hidden = false;
+    }
     renderVfxLoop();
     // Preload 3D map module during idle time so opening the chart has zero network wait
     const scheduleIdle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1400));

@@ -53,11 +53,11 @@
         <button type="button" class="hud-btn" id="archive-btn" title="查看黑匣子声呐日志与 4 大结局档案墙">📻 档案</button>
         <button type="button" class="hud-btn" id="map-btn" title="查看当前海域分支航线图">🗺️ 海图</button>
         <button type="button" class="hud-btn" id="codex-btn" title="查看本局牌组与全部深海协议">📖 图鉴</button>
-        <button type="button" class="hud-btn" id="tutorial-btn" title="重温反应堆控压与免费节点 3 步引导">❓ 引导</button>
+        <button type="button" class="hud-btn" id="tutorial-btn" title="重温新手 5 步手把手引导">❓ 引导</button>
+        <button type="button" class="hud-btn speed-toggle-btn" id="speed-toggle" title="切换战斗动画速度（1× 原速 / 2× 快速）">⏩ 1×</button>
         <button type="button" class="hud-btn" id="bgm-toggle" title="开关深海动态音乐">🎵 音乐</button>
         <button type="button" class="hud-btn" id="sfx-toggle" title="开关音效">🔊 音效</button>
         <button type="button" class="hud-btn" id="new-run-btn" title="切换潜航角色或重新开始远征">🧑‍🚀 选角/重开</button>
-        <a class="hud-btn" href="index.html" title="返回 V7.0 塔防版">← 塔防版</a>
       </div>
     </header>
 
@@ -353,31 +353,24 @@
       <div class="modal-panel char-lobby-panel">
         <div class="codex-head">
           <div>
-            <p class="modal-kicker">🧑‍🚀 ABYSS-07 · 深渊潜航干员编队</p>
-            <h1>选择潜航机甲出征深渊</h1>
+            <p class="modal-kicker">🧑‍🚀 ABYSS-07 · 深渊潜航令</p>
+            <h1>选择干员出征深渊</h1>
           </div>
           <div class="codex-controls">
-            <button type="button" class="hud-btn" id="lobby-archive-btn" title="查看已打捞的黑匣子日志与 4 大结局档案墙">🏛️ 结局与黑匣档案</button>
+            <button type="button" class="hud-btn daily-launch-btn" id="daily-launch-btn" title="今日固定种子挑战：同日同图同卡池">📅 今日挑战</button>
+            <button type="button" class="hud-btn" id="lobby-archive-btn" title="查看已打捞的黑匣子日志与 4 大结局档案墙">🏛️ 档案</button>
             <label class="codex-toggle" title="开启后可直接试玩全部 6 位角色，关闭恢复通关递进解锁">
               <input type="checkbox" id="char-unlock-all-toggle">
               <span>🔓 试玩全解锁</span>
             </label>
           </div>
         </div>
-        <p class="modal-sub">6 位风格迥异的深潜机甲，按难度平滑递进解锁，各配专属卡池、专属协议骰与专属 3 节点技能；征服 5 大常规海域并挑战隐藏第 6 终局裂隙！</p>
         <!-- V8.6 Mid-Run Auto-Save Resume Banner -->
         <div class="lobby-banner resume-banner" id="resume-run-banner" hidden>
           <div class="lobby-banner-info" id="resume-run-info"></div>
           <div class="lobby-banner-actions">
             <button type="button" class="end-turn-btn lobby-action-btn" id="resume-run-btn"><strong>▶ 继续上次深潜</strong></button>
             <button type="button" class="hud-btn" id="discard-run-btn" title="清除未完成的深潜存档">✕ 放弃存档</button>
-          </div>
-        </div>
-        <!-- V8.6 Daily Seeded Challenge Banner -->
-        <div class="lobby-banner daily-banner" id="daily-challenge-banner">
-          <div class="lobby-banner-info" id="daily-challenge-info"></div>
-          <div class="lobby-banner-actions">
-            <button type="button" class="hud-btn daily-launch-btn" id="daily-launch-btn">📅 启动今日固定种子挑战</button>
           </div>
         </div>
         <div class="char-grid" id="char-grid"></div>
@@ -390,6 +383,27 @@
               <small id="char-launch-sub">开始第 1 海域潜航</small>
             </button>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- V8.7 First-Visit Novice / Veteran Experience Selector -->
+    <section class="modal-backdrop" id="experience-modal" hidden>
+      <div class="modal-panel exp-panel">
+        <p class="modal-kicker">⚓ ABYSS-07 · 深渊潜航令</p>
+        <h1>您是第一次玩肉鸽卡牌游戏吗？</h1>
+        <p class="modal-sub">我们会根据您的经验决定是否开启第 1 战手把手教学（之后随时可在顶栏「❓ 引导」重温）。</p>
+        <div class="exp-choice-grid">
+          <button type="button" class="exp-choice-card is-novice" id="exp-novice-btn">
+            <span class="exp-choice-icon">🟢</span>
+            <strong>我是新手 · 开启手把手教学</strong>
+            <small>进入第 1 场战斗后，分 5 步手把手带您认识电力出牌、怪物特性、反应堆控压、免费节点与协议骰。</small>
+          </button>
+          <button type="button" class="exp-choice-card is-veteran" id="exp-veteran-btn">
+            <span class="exp-choice-icon">🔵</span>
+            <strong>我是老手 · 直接开始深潜</strong>
+            <small>跳过基础教学，直接自由选择干员出征深渊，享受快节奏构筑与控压博弈。</small>
+          </button>
         </div>
       </div>
     </section>
