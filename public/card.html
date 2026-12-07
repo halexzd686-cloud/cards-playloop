@@ -38,7 +38,6 @@
         <button type="button" class="hud-btn" id="tutorial-btn" title="重温新手 5 步手把手引导">❓ 引导</button>
         <button type="button" class="hud-btn speed-toggle-btn" id="speed-toggle" title="切换战斗动画速度（1× 原速 / 2× 快速）">⏩ 1×</button>
         <button type="button" class="hud-btn" id="bgm-toggle" title="开关深海动态音乐">🎵 音乐</button>
-        <button type="button" class="hud-btn" id="bgm-next-btn" title="切换深海背景音乐曲风（4 首风格曲目随机/手动轮换）">⏭ 换曲</button>
         <button type="button" class="hud-btn" id="sfx-toggle" title="开关音效">🔊 音效</button>
         <button type="button" class="hud-btn" id="new-run-btn" title="切换潜航角色或重新开始远征">🧑‍🚀 选角/重开</button>
       </div>
@@ -76,12 +75,12 @@
           <div class="core-shield-ring" id="core-shield-ring" hidden></div>
           <span class="core-tag" id="player-char-tag">领航员 · 诺亚</span>
         </div>
-        <!-- V9.1 Docked Player Vitals directly beneath Player Mech -->
+        <!-- V9.2 Breathable Docked Player Vitals Panel -->
         <div class="player-vitals-panel">
           <div class="player-hp-row">
             <div class="vital-box hp-box">
               <div class="vital-head">
-                <span>核心生命</span>
+                <span class="player-passive-inline" id="player-passive-chip">🧭 均衡导航</span>
                 <strong id="player-hp-text">80 / 80</strong>
               </div>
               <div class="vital-track"><div class="vital-fill hp-fill" id="player-hp-fill"></div></div>
@@ -98,13 +97,10 @@
               <div class="vital-fill corrupt-fill" id="corrupt-fill"></div>
             </div>
           </div>
+          <div class="resonance-badge stable" id="resonance-badge">🔵 净化稳定 · 侵蚀 ≥50% 攻击 +35%</div>
         </div>
-        <div class="player-meta-row">
-          <div class="player-passive-chip" id="player-passive-chip">🧭 均衡导航</div>
-          <div class="player-debuffs" id="player-debuffs"></div>
-        </div>
-        <div class="resonance-badge stable" id="resonance-badge">🔵 净化稳定 · 侵蚀 ≥50% 攻击 +35%</div>
-        <!-- V8.2 Deep-Sea Protocol Dice Tray -->
+        <div class="player-debuffs" id="player-debuffs"></div>
+        <!-- V8.2 Deep-Sea Protocol Dice Tray (Horizontal Grid) -->
         <div class="dice-tray" id="dice-tray" aria-label="深海协议骰"></div>
       </div>
 
@@ -361,15 +357,15 @@
       <div class="modal-panel char-lobby-panel">
         <div class="codex-head">
           <div>
-            <p class="modal-kicker">🧑‍🚀 ABYSS-07 · 深渊潜航令</p>
+            <p class="modal-kicker" id="lobby-dev-trigger">🧑‍🚀 ABYSS-07 · 深渊潜航令</p>
             <h1>选择干员出征深渊</h1>
           </div>
           <div class="codex-controls">
             <button type="button" class="hud-btn daily-launch-btn" id="daily-launch-btn" title="今日固定种子挑战：同日同图同卡池">📅 今日挑战</button>
             <button type="button" class="hud-btn" id="lobby-archive-btn" title="查看已打捞的黑匣子日志与 4 大结局档案墙">🏛️ 档案</button>
-            <label class="codex-toggle" title="开启后可直接试玩全部 6 位角色，关闭恢复通关递进解锁">
+            <label class="codex-toggle" id="char-unlock-all-wrap" hidden title="开发者测试模式：开启后可直接试玩全部 6 位角色">
               <input type="checkbox" id="char-unlock-all-toggle">
-              <span>🔓 试玩全解锁</span>
+              <span>🔧 测试全解锁</span>
             </label>
           </div>
         </div>

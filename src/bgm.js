@@ -26,12 +26,51 @@
     }),
   });
 
-  const TRACK_STYLES = Object.freeze([
-    Object.freeze({ id: 'sonar_voyage', name: '深海潜航', tempoMult: 1, transpose: 1 }),
-    Object.freeze({ id: 'azure_drift', name: '幽蓝漂流', tempoMult: 1.08, transpose: 1.125 }),
-    Object.freeze({ id: 'wreckage_echo', name: '沉船回响', tempoMult: 0.96, transpose: 0.89 }),
-    Object.freeze({ id: 'rift_pulse', name: '裂隙脉动', tempoMult: 0.88, transpose: 1.2 }),
-  ]);
+  // V9.2 Hollow Deep-Sea Ambient Profiles by Dive Depth (Acts 1–6)
+  // Designed for serene, cavernous underwater silence & sparse harmonic resonance (zero harsh buzzing).
+  const DEPTH_PROFILES = Object.freeze({
+    1: Object.freeze({
+      act: 1, name: '浅海前哨 · 200m', rootHz: 110, filterHz: 920, stepMs: 1150,
+      scale: Object.freeze([1, 1.125, 1.25, 1.5, 1.667]), // warm major pentatonic
+      droneWave: 'sine', pingWave: 'sine', echoFeedback: 0.36, echoWet: 0.42,
+      pingChanceStep: 3, // sparse droplets
+    }),
+    2: Object.freeze({
+      act: 2, name: '暮光暗流 · 1000m', rootHz: 92.5, filterHz: 720, stepMs: 1220,
+      scale: Object.freeze([1, 1.125, 1.2, 1.5, 1.6]), // melancholic minor pentatonic
+      droneWave: 'sine', pingWave: 'triangle', echoFeedback: 0.42, echoWet: 0.48,
+      pingChanceStep: 4,
+    }),
+    3: Object.freeze({
+      act: 3, name: '午夜海沟 · 2500m', rootHz: 73.42, filterHz: 520, stepMs: 1320,
+      scale: Object.freeze([1, 1.067, 1.2, 1.333, 1.5]), // dark phrygian stillness
+      droneWave: 'sine', pingWave: 'sine', echoFeedback: 0.48, echoWet: 0.54,
+      pingChanceStep: 5,
+    }),
+    4: Object.freeze({
+      act: 4, name: '极渊禁区 · 4000m', rootHz: 61.74, filterHz: 440, stepMs: 1400,
+      scale: Object.freeze([1, 1.067, 1.2, 1.414, 1.5]), // cavernous hollow tritone
+      droneWave: 'sine', pingWave: 'sine', echoFeedback: 0.52, echoWet: 0.58,
+      pingChanceStep: 5,
+    }),
+    5: Object.freeze({
+      act: 5, name: '深渊母巢 · 6000m', rootHz: 55.0, filterHz: 400, stepMs: 1440,
+      scale: Object.freeze([1, 1.067, 1.2, 1.414, 1.5]), // deep abyssal void
+      droneWave: 'sine', pingWave: 'sine', echoFeedback: 0.55, echoWet: 0.62,
+      pingChanceStep: 6,
+    }),
+    6: Object.freeze({
+      act: 6, name: '终局裂隙 · ∞m', rootHz: 49.0, filterHz: 380, stepMs: 1480,
+      scale: Object.freeze([1, 1.059, 1.189, 1.414, 1.498]), // solemn singularity
+      droneWave: 'sine', pingWave: 'sine', echoFeedback: 0.58, echoWet: 0.65,
+      pingChanceStep: 6,
+    }),
+  });
+
+  function getDepthProfile(act) {
+    const key = Math.min(6, Math.max(1, Math.trunc(Number(act)) || 1));
+    return DEPTH_PROFILES[key] || DEPTH_PROFILES[1];
+  }
 
   function getZoneProfile(zoneId) {
     return typeof zoneId === 'string' && Object.hasOwn(ZONE_PROFILES, zoneId)
@@ -57,6 +96,7 @@
 
   function createBgmEngine({
     storage,
+    ambientMode = false,
     AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext || null,
     setIntervalFn = (callback, delay) => globalThis.setInterval(callback, delay),
     clearIntervalFn = handle => globalThis.clearInterval(handle),
@@ -91,23 +131,23 @@
     let ducked = false;
     let playing = false;
     let stepIndex = 0;
-    let trackIndex = 0;
+    let depthProfile = DEPTH_PROFILES[1];
 
     let ctx;
     let master;
     let filter;
+    let echoDelay;
+    let echoFilter;
+    let echoFeedback;
+    let echoWet;
     let compressor;
     let pendingResume;
     let scheduler;
     const voices = new Set();
 
-    function currentTrack() {
-      return TRACK_STYLES[trackIndex] || TRACK_STYLES[0];
-    }
-
     function stepMs() {
-      const base = boss ? Math.round(profile.stepMs * 0.68) : profile.stepMs;
-      return trackIndex === 0 ? base : Math.round(base * currentTrack().tempoMult);
+      if (ambientMode) return depthProfile.stepMs;
+      return boss ? Math.round(profile.stepMs * 0.68) : profile.stepMs;
     }
 
     function masterLevel() {
@@ -134,8 +174,31 @@
         master.gain.value = masterLevel();
         filter = context.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.value = profile.filterHz;
+        filter.frequency.value = ambientMode ? depthProfile.filterHz : profile.filterHz;
         filter.connect(master);
+
+        // Cavernous underwater echo-reverb feedback loop for ambientMode
+        if (ambientMode && typeof context.createDelay === 'function') {
+          try {
+            echoDelay = context.createDelay(1.5);
+            echoDelay.delayTime.value = 0.44;
+            echoFilter = context.createBiquadFilter();
+            echoFilter.type = 'lowpass';
+            echoFilter.frequency.value = 600;
+            echoFeedback = context.createGain();
+            echoFeedback.gain.value = depthProfile.echoFeedback;
+            echoWet = context.createGain();
+            echoWet.gain.value = depthProfile.echoWet;
+            filter.connect(echoDelay);
+            echoDelay.connect(echoFilter);
+            echoFilter.connect(echoFeedback);
+            echoFeedback.connect(echoDelay);
+            echoFilter.connect(echoWet);
+            echoWet.connect(master);
+          } catch {
+            echoDelay = echoFilter = echoFeedback = echoWet = undefined;
+          }
+        }
 
         let output = context.destination;
         try {
@@ -159,10 +222,14 @@
     }
 
     function disconnectGraph() {
+      echoDelay?.disconnect();
+      echoFilter?.disconnect();
+      echoFeedback?.disconnect();
+      echoWet?.disconnect();
       filter?.disconnect();
       master?.disconnect();
       compressor?.disconnect();
-      filter = master = compressor = undefined;
+      echoDelay = echoFilter = echoFeedback = echoWet = filter = master = compressor = undefined;
     }
 
     function resumeContext() {
@@ -217,97 +284,83 @@
       source.stop(time + duration);
     }
 
+    function scheduleAmbientStep() {
+      const time = ctx.currentTime;
+      const step = stepIndex++;
+      const seconds = stepMs() / 1000;
+      const dp = depthProfile;
+
+      // Layer 1 — Slow Breathing Abyssal Drone (every 8 steps, long 9s+ fade in/out, ultra-smooth sine)
+      if (step % 8 === 0) {
+        const subMult = dp.act >= 3 ? 0.5 : 1;
+        tone(time, {
+          frequency: dp.rootHz * subMult,
+          duration: seconds * 8.4, attack: seconds * 2.8,
+          peak: 0.22, type: dp.droneWave, drone: true,
+        });
+        // Hollow fifth or minor-sixth ghost overtone (very soft)
+        const harm = dp.act >= 4 ? 1.498 : 1.5;
+        tone(time, {
+          frequency: dp.rootHz * harm,
+          duration: seconds * 7.6, attack: seconds * 3.2,
+          peak: 0.085, type: 'sine', drone: false,
+        });
+      }
+
+      // Layer 2 — Sparse Isolated Underwater Droplet / Distant Sonar Resonance (generous silence between notes!)
+      const gap = dp.pingChanceStep;
+      if (step % gap === 1) {
+        const noteIdx = Math.floor(step / gap) % dp.scale.length;
+        const interval = dp.scale[(noteIdx * 2) % dp.scale.length];
+        // Shallow: clear higher droplet (3x); Deep: cavernous mid-low echo (2x)
+        const register = dp.act <= 2 ? (step % 2 === 0 ? 3 : 2) : (dp.act >= 5 && step % 12 === 1 ? 4 : 2);
+        tone(time, {
+          frequency: dp.rootHz * register * interval,
+          duration: seconds * 2.4, attack: seconds * 0.22,
+          peak: dp.act >= 4 ? 0.09 : 0.11, type: dp.pingWave,
+        });
+      }
+
+      // Layer 3 — Distant Hull Resonance / Whale-like Glide (Act 2+, very rare: once every 12 steps)
+      if (dp.act >= 2 && step % 12 === 6) {
+        tone(time, {
+          frequency: dp.rootHz * 1.2, endFrequency: dp.rootHz * 1.0,
+          duration: seconds * 3.6, attack: seconds * 1.2,
+          peak: 0.11, type: 'sine',
+        });
+      }
+
+      // Layer 4 — Boss / Act 6 Solemn Slow Heartbeat Sub-Pulse (never fast or noisy!)
+      if (boss || dp.act === 6) {
+        if (step % 4 === 0) {
+          tone(time, {
+            frequency: dp.rootHz * 0.5, endFrequency: dp.rootHz * 0.42,
+            duration: seconds * 0.85, attack: 0.04,
+            peak: boss ? 0.22 : 0.14, type: 'sine',
+          });
+        } else if (boss && step % 4 === 1) {
+          // Soft second heartbeat ("lub-dub ... silence ... silence")
+          tone(time, {
+            frequency: dp.rootHz * 0.46, endFrequency: dp.rootHz * 0.38,
+            duration: seconds * 0.65, attack: 0.05,
+            peak: 0.13, type: 'sine',
+          });
+        }
+      }
+    }
+
     function scheduleStep() {
       if (!playing || !enabled || ctx?.state !== 'running') return;
+      if (ambientMode) {
+        scheduleAmbientStep();
+        return;
+      }
 
       const time = ctx.currentTime;
       const step = stepIndex++;
       const seconds = stepMs() / 1000;
-      const track = currentTrack();
-      const pitchShift = track.transpose;
 
-      if (trackIndex === 1) {
-        // Track 1 — Azure Drift: gentle pentatonic arpeggio + warm sine octaves
-        if (step % 4 === 0) {
-          tone(time, {
-            frequency: dronePitch(profile) * pitchShift, duration: seconds * 4.2, attack: seconds * 1.1,
-            peak: 0.24, type: 'sine', drone: true,
-          });
-          tone(time, {
-            frequency: dronePitch(profile) * pitchShift * 1.25, duration: seconds * 3.8, attack: seconds * 1.2,
-            peak: 0.13, type: 'triangle', drone: false,
-          });
-        }
-        if (boss || step % 2 === 0) {
-          const bassRatio = step % 8 < 4 ? 1 : 0.875;
-          tone(time, {
-            frequency: profile.rootHz * pitchShift * bassRatio,
-            duration: seconds * 0.85, attack: 0.04, peak: 0.2, type: 'sine',
-          });
-        }
-        const driftOrder = [0, 2, 3, 4, 3, 2, 1, 2];
-        const interval = profile.scale[driftOrder[step % driftOrder.length] % profile.scale.length];
-        tone(time, {
-          frequency: profile.rootHz * pitchShift * (step % 4 === 3 ? 4 : 2) * interval,
-          duration: seconds * 0.95, attack: 0.05, peak: 0.15, type: 'sine',
-        });
-        return;
-      }
-
-      if (trackIndex === 2) {
-        // Track 2 — Wreckage Echo: moody syncopated bass + metallic bell harmonics
-        if (step % 6 === 0) {
-          tone(time, {
-            frequency: dronePitch(profile) * pitchShift, duration: seconds * 5.2, attack: seconds * 1.2,
-            peak: 0.26, type: 'triangle', drone: true,
-          });
-        }
-        if (boss || step % 3 === 0 || step % 6 === 4) {
-          const bMult = step % 6 === 4 ? 0.75 : 1;
-          tone(time, {
-            frequency: profile.rootHz * pitchShift * bMult, endFrequency: profile.rootHz * pitchShift * bMult * 0.96,
-            duration: seconds * 0.55, attack: 0.02, peak: 0.26, type: profile.pulseWave,
-          });
-        }
-        if (step % 3 === 1 || step % 8 === 5) {
-          const interval = profile.scale[(step * 2) % profile.scale.length];
-          tone(time, {
-            frequency: profile.rootHz * pitchShift * 3 * interval,
-            duration: seconds * 1.35, attack: 0.015, peak: 0.16, type: 'sine',
-          });
-          tone(time, {
-            frequency: profile.rootHz * pitchShift * 4.5 * interval,
-            duration: seconds * 0.85, attack: 0.01, peak: 0.07, type: 'triangle',
-          });
-        }
-        return;
-      }
-
-      if (trackIndex === 3) {
-        // Track 3 — Rift Pulse: driving sci-fi synth pulse + climbing arpeggio
-        if (step % 4 === 0) {
-          tone(time, {
-            frequency: dronePitch(profile) * pitchShift * 0.5, duration: seconds * 3.6, attack: seconds * 0.5,
-            peak: 0.26, type: 'sawtooth', drone: true,
-          });
-        }
-        tone(time, {
-          frequency: profile.rootHz * pitchShift * (step % 2 === 0 ? 0.75 : 1),
-          endFrequency: profile.rootHz * pitchShift * 0.7,
-          duration: seconds * 0.36, attack: 0.012, peak: boss ? 0.28 : 0.2, type: 'triangle',
-        });
-        if (step % 2 === 1 || boss) {
-          const interval = profile.scale[(step + (step % 3)) % profile.scale.length];
-          const reg = step % 6 === 5 ? 4 : 2;
-          tone(time, {
-            frequency: profile.rootHz * pitchShift * reg * interval,
-            duration: seconds * 0.45, attack: 0.015, peak: 0.16, type: 'sawtooth',
-          });
-        }
-        return;
-      }
-
-      // Track 0 (Default) — Warm Chord Pad (root drone + harmonic fifth companion).
+      // Layer 1 — Warm Chord Pad (root drone + harmonic fifth companion).
       if (step % 4 === 0) {
         tone(time, {
           frequency: dronePitch(profile), duration: seconds * 3.8, attack: seconds * 0.9,
@@ -430,26 +483,27 @@
       closeContext(context);
     }
 
-    function setTrack(index) {
-      const nextIdx = ((Math.trunc(Number(index)) || 0) % TRACK_STYLES.length + TRACK_STYLES.length) % TRACK_STYLES.length;
+    function setDepth(act, { boss: bossFlag, zoneId } = {}) {
       const prevStep = stepMs();
-      trackIndex = nextIdx;
-      stepIndex = 0;
+      const prevDepth = depthProfile;
+      depthProfile = getDepthProfile(act);
+      if (zoneId !== undefined) profile = getZoneProfile(zoneId);
+      if (bossFlag !== undefined) boss = Boolean(bossFlag);
+
+      if (ambientMode && ctx && depthProfile !== prevDepth) {
+        if (filter) updateParam(filter.frequency, depthProfile.filterHz, 0.5);
+        if (echoFeedback) updateParam(echoFeedback.gain, depthProfile.echoFeedback, 0.5);
+        if (echoWet) updateParam(echoWet.gain, depthProfile.echoWet, 0.5);
+        const subMult = depthProfile.act >= 3 ? 0.5 : 1;
+        for (const voice of voices) {
+          if (voice.drone) updateParam(voice.source.frequency, depthProfile.rootHz * subMult, 0.6);
+        }
+      }
       if (scheduler && prevStep !== stepMs()) {
         stopScheduler();
         startScheduler(false);
       }
-      return currentTrack();
-    }
-
-    function nextTrack() {
-      return setTrack(trackIndex + 1);
-    }
-
-    function randomizeTrack(rng = Math.random) {
-      const choices = TRACK_STYLES.map((_, i) => i).filter(i => i !== trackIndex);
-      const picked = choices[Math.floor((typeof rng === 'function' ? rng() : Math.random()) * choices.length)] ?? 0;
-      return setTrack(picked);
+      return depthProfile;
     }
 
     function getState() {
@@ -464,10 +518,8 @@
       setVolume,
       setDucked,
       setMood,
-      getTrack: () => currentTrack(),
-      setTrack,
-      nextTrack,
-      randomizeTrack,
+      setDepth,
+      getDepth: () => depthProfile,
       start,
       stop,
       dispose,
@@ -475,7 +527,7 @@
     };
   }
 
-  const API = { BGM_ENABLED_KEY, BGM_VOLUME_KEY, DEFAULT_VOLUME, DUCK_FACTOR, ZONE_PROFILES, TRACK_STYLES, getZoneProfile, createBgmEngine };
+  const API = { BGM_ENABLED_KEY, BGM_VOLUME_KEY, DEFAULT_VOLUME, DUCK_FACTOR, ZONE_PROFILES, DEPTH_PROFILES, getZoneProfile, getDepthProfile, createBgmEngine };
   globalThis.AbyssBgm = API;
   if (typeof module !== 'undefined') module.exports = API;
 })();

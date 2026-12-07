@@ -273,7 +273,7 @@
   }
 
   const audio = AudioMod?.createAudioEngine?.() || null;
-  const bgm = BgmMod?.createBgmEngine?.() || null;
+  const bgm = BgmMod?.createBgmEngine?.({ ambientMode: true }) || null;
 
   let selectedCharId = 'selene';
   function getActiveCharDef() {
@@ -2450,10 +2450,10 @@
       <div class="intent-badge"></div>
       ${spriteHtml}
       <div class="enemy-name">${enemy.name}</div>
-      ${traitHtml}
       <div class="enemy-hp-track"><div class="enemy-hp-fill"></div></div>
       <div class="enemy-hp-text"></div>
-      <div class="enemy-statuses"></div>`;
+      <div class="enemy-statuses"></div>
+      ${traitHtml}`;
     div.addEventListener('click', () => {
       if (selectedHandIdx !== null && !div.classList.contains('dead')) {
         executeCard(selectedHandIdx, enemy.id);
@@ -3353,8 +3353,7 @@
   function startBattleForNode(node) {
     const actMeta = Run.ACTS.find((a) => a.act === run.act) || Run.ACTS[0];
     $('deck-app').dataset.zone = actMeta.zone || 'shallow';
-    bgm?.setMood?.({ zoneId: actMeta.zone || 'shallow', boss: node.type === 'boss' });
-    bgm?.randomizeTrack?.();
+    bgm?.setDepth?.(run.act, { zoneId: actMeta.zone || 'shallow', boss: node.type === 'boss' });
     const enemies = Battle.createEncounter(
       run.act,
       node.type,
@@ -3401,11 +3400,22 @@
   }
 
   // ===== V8.4 Character Selection & Progressive Unlock Lobby =====
+  const urlParams = new URLSearchParams(window.location.search);
+  let devUnlockMode = urlParams.get('dev') === '1' || urlParams.get('debug') === '1';
+  let devClickCount = 0;
+  let devClickTimer = null;
+
   function renderCharacterLobby() {
     if (!Characters) return;
-    const progress = Characters.loadCharacterProgress();
+    let progress = Characters.loadCharacterProgress();
+    const toggleWrap = $('char-unlock-all-wrap');
     const toggle = $('char-unlock-all-toggle');
-    if (toggle) toggle.checked = Boolean(progress.unlockAllPreview);
+    if (toggleWrap) toggleWrap.hidden = !devUnlockMode;
+    if (!devUnlockMode && progress.unlockAllPreview) {
+      Characters.setUnlockAllPreview?.(false);
+      progress = Characters.loadCharacterProgress();
+    }
+    if (toggle) toggle.checked = Boolean(devUnlockMode && progress.unlockAllPreview);
 
     const grid = $('char-grid');
     grid.replaceChildren();
@@ -3941,7 +3951,20 @@
     }
   }
 
+  $('lobby-dev-trigger')?.addEventListener('click', () => {
+    devClickCount += 1;
+    clearTimeout(devClickTimer);
+    devClickTimer = setTimeout(() => { devClickCount = 0; }, 2200);
+    if (devClickCount >= 5) {
+      devClickCount = 0;
+      devUnlockMode = !devUnlockMode;
+      if (!devUnlockMode) Characters?.setUnlockAllPreview?.(false);
+      audio?.playUiClick?.();
+      renderCharacterLobby();
+    }
+  });
   $('char-unlock-all-toggle')?.addEventListener('change', (e) => {
+    if (!devUnlockMode) return;
     Characters?.setUnlockAllPreview?.(e.target.checked);
     renderCharacterLobby();
   });
@@ -4505,17 +4528,6 @@
   $('bgm-toggle').addEventListener('click', () => {
     bgm?.toggleEnabled?.();
     $('bgm-toggle').textContent = bgm?.isEnabled?.() ? '🎵 音乐' : '🔇 音乐';
-  });
-  $('bgm-next-btn')?.addEventListener('click', () => {
-    if (!bgm) return;
-    if (!bgm.isEnabled?.()) {
-      bgm.setEnabled?.(true);
-      $('bgm-toggle').textContent = '🎵 音乐';
-    }
-    bgm.start?.();
-    const track = bgm.nextTrack?.();
-    audio?.playUiClick?.();
-    if (track?.name) showBanner(`🎵 切换曲风：${track.name}`, 1200);
   });
   $('sfx-toggle').addEventListener('click', () => {
     audio?.toggleMute?.();

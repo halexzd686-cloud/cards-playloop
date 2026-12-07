@@ -3587,15 +3587,16 @@ html, body {
   padding-top: 96px;
 }
 .player-side {
-  width: 340px;
+  width: 392px;
   align-items: center;
   justify-content: flex-start;
-  gap: 6px;
+  gap: 10px;
 }
 .core-rig {
   width: 176px;
   height: 176px;
   margin-top: 10px;
+  margin-bottom: 14px;
   flex: none;
 }
 .core-img {
@@ -3607,16 +3608,16 @@ html, body {
   align-items: flex-start;
   justify-content: center;
   min-width: 440px;
-  gap: 24px;
+  gap: 28px;
 }
 .enemy-unit {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  width: 184px;
+  width: 192px;
   padding: 0 8px 8px;
-  gap: 5px;
+  gap: 7px;
 }
 .enemy-unit .intent-badge {
   min-height: 26px;
@@ -3648,22 +3649,22 @@ html, body {
   min-height: 22px;
 }
 
-/* 3. Docked Player Vitals Panel directly beneath Player Mech */
+/* 3. Breathable Docked Player Vitals Panel & Side-by-Side Dice Grid */
 .player-vitals-panel {
-  width: 300px;
+  width: 324px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: 12px;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 13px;
   background: rgba(6, 20, 34, 0.84);
   border: 1px solid rgba(94, 234, 212, 0.28);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.44);
 }
 .player-hp-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 .player-hp-row .hp-box {
   flex: 1;
@@ -3674,27 +3675,50 @@ html, body {
   padding: 4px 10px;
   font-size: 13px;
 }
+.player-passive-inline {
+  font-weight: 700;
+  color: #a5f3fc;
+  letter-spacing: 0.2px;
+}
 .player-vitals-panel .vital-head {
-  font-size: 11px;
-  margin-bottom: 3px;
+  font-size: 11.5px;
+  margin-bottom: 4px;
 }
 .player-vitals-panel .vital-track {
   height: 8px;
 }
-.player-meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 22px;
+.player-vitals-panel .resonance-badge {
+  width: 100%;
+  text-align: center;
+  font-size: 10.5px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border-width: 1px;
+  margin-top: 1px;
 }
-.player-side .resonance-badge {
-  font-size: 11px;
-  padding: 3px 10px;
+.player-side .player-debuffs {
+  min-height: 0;
+}
+.player-side .player-debuffs:empty {
+  display: none;
 }
 .player-side .dice-tray {
+  width: 384px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin-top: 2px;
+}
+.player-side .dice-tray .die-btn {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+}
+.player-side .dice-tray .die-label {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 4. Compact Filled Black Market Shop Grid (Eliminates Empty Right Void) */
